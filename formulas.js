@@ -29,7 +29,8 @@ function calculateRouteFuel(rows, baseRate, carFormulas = [1, 2, 3, 4], isMiles 
     let totalRawKm = 0;
     let kharkivKyivKm = 0;
     const isStandardCar = carFormulas.some(id => id >= 1 && id <= 4);
-    const multiplier = isMiles ? 1.61 : 1;
+    const multiplier = isMiles ? 1.6 : 1;
+    const distanceDecimals = isMiles ? 3 : 1;
 
     if (!Array.isArray(rows) && !(rows && typeof rows.forEach === 'function')) {
         return { calculatedResults: [], totalFuel: 0 };
@@ -58,7 +59,8 @@ function calculateRouteFuel(rows, baseRate, carFormulas = [1, 2, 3, 4], isMiles 
             }
         }
 
-        const tripVal = tripValRaw * multiplier; 
+        // Split the odometer's own units; convert miles only in the fuel formula.
+        const tripVal = tripValRaw;
         totalRawKm += tripVal;
         totalTkm += tkmVal;
 
@@ -102,10 +104,10 @@ function calculateRouteFuel(rows, baseRate, carFormulas = [1, 2, 3, 4], isMiles 
     let motoCity = 0;
 
     if (isStandardCar) {
-        bz = parseFloat(totalBzKm.toFixed(1));
-        city = parseFloat(totalCityKm.toFixed(1));
-        highway = parseFloat(totalHighwayKm.toFixed(1));
-        cityKyiv = parseFloat(totalCityKyivKm.toFixed(1));
+        bz = parseFloat(totalBzKm.toFixed(distanceDecimals));
+        city = parseFloat(totalCityKm.toFixed(distanceDecimals));
+        highway = parseFloat(totalHighwayKm.toFixed(distanceDecimals));
+        cityKyiv = parseFloat(totalCityKyivKm.toFixed(distanceDecimals));
         motoBz = 0;
         motoCity = 0;
     } else if (carFormulas.includes(8) || carFormulas.includes(9)) {
@@ -114,26 +116,26 @@ function calculateRouteFuel(rows, baseRate, carFormulas = [1, 2, 3, 4], isMiles 
         highway = 0;
         cityKyiv = 0;
         if (carFormulas.includes(9) && isMotoBzRoute) {
-            motoBz = parseFloat((totalRawKm * 0.80).toFixed(1));
-            motoCity = parseFloat((totalRawKm * 0.20).toFixed(1));
+            motoBz = parseFloat((totalRawKm * 0.80).toFixed(distanceDecimals));
+            motoCity = parseFloat((totalRawKm * 0.20).toFixed(distanceDecimals));
         } else if (carFormulas.includes(8)) {
-            motoBz = parseFloat(totalRawKm.toFixed(1));
+            motoBz = parseFloat(totalRawKm.toFixed(distanceDecimals));
             motoCity = 0;
         }
     }
 
-    const targetTotalKm = parseFloat((totalRawKm - kharkivKyivKm).toFixed(1));
-    let currentSum = parseFloat((bz + city + highway + cityKyiv + motoBz + motoCity).toFixed(1));
-    let diff = parseFloat((targetTotalKm - currentSum).toFixed(1));
+    const targetTotalKm = parseFloat((totalRawKm - kharkivKyivKm).toFixed(distanceDecimals));
+    let currentSum = parseFloat((bz + city + highway + cityKyiv + motoBz + motoCity).toFixed(distanceDecimals));
+    let diff = parseFloat((targetTotalKm - currentSum).toFixed(distanceDecimals));
 
-    if (Math.abs(diff) >= 0.1) {
-        if (highway > 0) highway = parseFloat((highway + diff).toFixed(1));
-        else if (motoBz > 0) motoBz = parseFloat((motoBz + diff).toFixed(1));
-        else if (city > 0) city = parseFloat((city + diff).toFixed(1));
-        else if (bz > 0) bz = parseFloat((bz + diff).toFixed(1));
+    if (Math.abs(diff) >= Math.pow(10, -distanceDecimals)) {
+        if (highway > 0) highway = parseFloat((highway + diff).toFixed(distanceDecimals));
+        else if (motoBz > 0) motoBz = parseFloat((motoBz + diff).toFixed(distanceDecimals));
+        else if (city > 0) city = parseFloat((city + diff).toFixed(distanceDecimals));
+        else if (bz > 0) bz = parseFloat((bz + diff).toFixed(distanceDecimals));
     }
 
-    const kharkivKyivCity = Number((kharkivKyivKm * 0.12).toFixed(1));
+    const kharkivKyivCity = Number((kharkivKyivKm * 0.12).toFixed(distanceDecimals));
     const kmMap = {
         bz: bz,
         city: city,
@@ -142,7 +144,7 @@ function calculateRouteFuel(rows, baseRate, carFormulas = [1, 2, 3, 4], isMiles 
         motoBz: motoBz,
         motoCity: motoCity,
         kharkivKyivCity,
-        kharkivKyivHighway: Number((kharkivKyivKm - kharkivKyivCity).toFixed(1)),
+        kharkivKyivHighway: Number((kharkivKyivKm - kharkivKyivCity).toFixed(distanceDecimals)),
         work: totalTkm,
         cargoTransport: totalTkm
     };
@@ -170,7 +172,7 @@ function calculateRouteFuel(rows, baseRate, carFormulas = [1, 2, 3, 4], isMiles 
             if (formula.type === 'cargoTransport') {
                 resVal = (km * 0.9) / 100;
             } else {
-                resVal = (km * baseRate / 100) * formula.coeff;
+                resVal = (km * multiplier * baseRate / 100) * formula.coeff;
             }
             totalFuel += resVal;
         }
@@ -195,13 +197,14 @@ function calculateRouteFuel(rows, baseRate, carFormulas = [1, 2, 3, 4], isMiles 
                 resVal = totalFuel * 0.05;
             } else {
                 km = kmMap[formula.type] || 0;
-                resVal = (km * baseRate / 100) * formula.coeff;
+                resVal = (km * multiplier * baseRate / 100) * formula.coeff;
             }
 
             calculatedResults.push({
                 id: fId,
                 label: formula.label,
                 km: km,
+                distanceMultiplier: multiplier,
                 textOp: formula.textOp || "",
                 type: formula.type,
                 resVal: resVal

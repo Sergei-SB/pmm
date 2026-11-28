@@ -142,7 +142,7 @@ function printCarCardReport() {
         : (formulasContainer ? formulasContainer.innerHTML : '');
 
     const sumKm = document.getElementById('sum-km')?.textContent || '0';
-    const printKm = daily && car.isMiles ? fmt(Number(sumKm) * 1.61, 1) : sumKm;
+    const printKm = sumKm;
     const sumFuel = document.getElementById('sum-fuel')?.textContent || '0';
     const sumFuelRound = document.getElementById('sum-fuel-round')?.textContent || '0';
     const fuelStart = document.getElementById('fuel-start')?.value || '0';
@@ -211,7 +211,7 @@ function printCarCardReport() {
                     </div>
 
                     <div class="summary-box">
-                        Всього пройдено: ${printKm} км &nbsp;|&nbsp; Витрачено: ${sumFuel} л (&approx; ${sumFuelRound} л) &nbsp;|&nbsp; Залишок: ${fuelLeft} л (Поч: ${fuelStart} л, Отрим: ${fuelReceived} л)
+                        Всього пройдено: ${printKm} ${car.isMiles ? 'mil' : 'км'} &nbsp;|&nbsp; Витрачено: ${sumFuel} л (&approx; ${sumFuelRound} л) &nbsp;|&nbsp; Залишок: ${fuelLeft} л (Поч: ${fuelStart} л, Отрим: ${fuelReceived} л)
                     </div>
                 </div>
 
@@ -346,7 +346,7 @@ function fmt(val, decimals = 2) {
 
 function fmtKm(val, isMiles = false) {
     if (isNaN(val)) return val;
-    const dec = isMiles ? 1 : 0;
+    const dec = isMiles ? 3 : 0;
     return parseFloat(Number(val).toFixed(dec)).toString();
 }
 
@@ -1342,9 +1342,9 @@ function updateRouteTotals(renderRestoredDays = false) {
     if (fuelSummaryLine) {
         fuelSummaryLine.style.display = 'none';
         if (isMilesCar) {
-            let convertedKm = totalKm * 1.61;
+            let convertedKm = totalKm * 1.6;
             fuelSummaryLine.innerHTML = `
-                <span>Всього пройдено: <strong id="sum-km">${totalKm}</strong> mil * 1.61 = <strong>${fmt(convertedKm, 1)}</strong> км</span>
+                <span>Всього пройдено: <strong id="sum-km">${totalKm}</strong> mil × 1,6 = <strong>${fmt(convertedKm, 1)}</strong> км</span>
                 <span>Витрачено <strong id="sum-fuel-copy">${calcResult.totalFuel.toFixed(2)}</strong> л &approx; <strong id="sum-fuel-round-copy">${totalFuelRounded}</strong> л</span>
             `;
         } else {
@@ -1414,7 +1414,7 @@ function updateRouteTotals(renderRestoredDays = false) {
                     <div class="calc-row">
                         <span class="c-label">${item.label}</span>
                         <span class="c-km">${fmtKm(item.km, isMilesCar)}</span>
-                        <span class="c-rate">* <span class="current-base-rate">${fmt(baseRate, 1).replace('.', ',')}</span> / 100</span>
+                        <span class="c-rate">${isMilesCar ? '× 1,6 ' : ''}* <span class="current-base-rate">${fmt(baseRate, 1).replace('.', ',')}</span> / 100</span>
                         <span class="c-mod">${item.textOp}</span>
                         <span class="c-eq">=</span>
                         <span class="c-val">${fmt(item.resVal, 2)} л</span>

@@ -151,7 +151,7 @@ function refreshDriverRouteView(car) {
         input.disabled = !rowCanEdit;
         input.readOnly = !rowCanEdit;
         const total = sourceRoute.querySelector('.total-col')?.value;
-        const km = total && !sourceRoute.driverReadingIsBaseline ? evaluateExpression(total) * (inMiles ? 1.61 : 1) : null;
+        const km = total && !sourceRoute.driverReadingIsBaseline ? evaluateExpression(total) * (inMiles ? 1.6 : 1) : null;
         const error = sourceRoute.driverReadingError;
         input.setAttribute('aria-invalid', String(Boolean(error)));
         row.cells[3].textContent = error || (km === null ? '—' : km.toLocaleString('uk-UA', { maximumFractionDigits: 2 }));

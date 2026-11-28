@@ -46,7 +46,8 @@
                 tkm: evaluateExpression(row.querySelector('.row-tkm')?.value)
             })).filter(route => route.km || route.tkm);
             const result = calculateRouteFuel(routes, baseRate, carFormulas, isMiles);
-            group.distance = routes.reduce((sum, route) => sum + route.km, 0) * (isMiles ? 1.61 : 1);
+            group.distance = routes.reduce((sum, route) => sum + route.km, 0);
+            group.isMiles = Boolean(isMiles);
             group.result = result;
             totalFuelCents += Math.round(result.totalFuel * 100);
             for (const item of result.calculatedResults) {
@@ -81,12 +82,13 @@
             .map(item => {
                 const rate = item.type === 'cargoTransport' ? '0,9' : formatNumber(baseRate, 6);
                 const modifier = item.textOp ? ' ' + item.textOp : '';
-                return `${formatNumber(item.km)} × ${rate} / 100${modifier} = ${formatNumber(item.resVal)}`;
+                const conversion = group.isMiles && item.type !== 'cargoTransport' ? ' × 1,6' : '';
+                return `${formatNumber(item.km, 3)}${conversion} × ${rate} / 100${modifier} = ${formatNumber(item.resVal)}`;
             });
         const fuel = group.result.totalFuel;
         const fuelLabel = formulas.length ? 'Разом' : 'Витрачено';
         const parts = [
-            `${formatNumber(group.distance)} км ·`,
+            `${formatNumber(group.distance)} ${group.isMiles ? 'mil' : 'км'} ·`,
             ...formulas.map((formula, index) => formula + (index === formulas.length - 1 ? ' ·' : ';')),
             `${fuelLabel} ${formatNumber(fuel)} л ≈ ${Math.round(fuel)} л`
         ];
