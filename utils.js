@@ -53,6 +53,13 @@ function showToastNotification(message, bgColor = '#27ae60') {
 }
 window.showToastNotification = showToastNotification;
 
+function parseVehicleConsumption(value) {
+    const normalized = String(value ?? '').trim().replace(',', '.');
+    if (!/^\d+(?:\.\d+)?$/.test(normalized)) return null;
+    const number = Number(normalized);
+    return Number.isFinite(number) && number >= 0 ? number : null;
+}
+
 function tryAddCarRow() {
     const role = (typeof window.getCurrentAppRole === 'function')
         ? window.getCurrentAppRole()
@@ -176,7 +183,7 @@ function openAddCarModal() {
                 <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
                     <div>
                         <label style="display: block; font-size: 12px; font-weight: bold; color: #34495e; margin-bottom: 5px;">Базова витрата (л/100км):</label>
-                        <input type="number" step="0.1" id="newcar-consumption" value="10.0" min="1" max="99" style="width: 100%; padding: 8px 10px; border: 1px solid #bdc3c7; border-radius: 5px; font-size: 13px; font-weight: bold; box-sizing: border-box;">
+                        <input type="text" inputmode="decimal" id="newcar-consumption" value="10.0" style="width: 100%; padding: 8px 10px; border: 1px solid #bdc3c7; border-radius: 5px; font-size: 13px; font-weight: bold; box-sizing: border-box;">
                     </div>
                     <div>
                         <label style="display: block; font-size: 12px; font-weight: bold; color: #34495e; margin-bottom: 5px;">Водій:</label>
@@ -198,6 +205,7 @@ function openAddCarModal() {
     const catSelect = modal.querySelector('#newcar-category');
     const fuelSelect = modal.querySelector('#newcar-fuel');
     const consInput = modal.querySelector('#newcar-consumption');
+    consInput.addEventListener('input', () => consInput.setCustomValidity(''));
     const plateInput = modal.querySelector('#newcar-plate');
 
     catSelect.addEventListener('change', () => {
@@ -238,7 +246,13 @@ function openAddCarModal() {
         const modelVal = modal.querySelector('#newcar-model').value.trim() || `Новий авто (${selName})`;
         const subVal = modal.querySelector('#newcar-subdivision').value.trim() || 'РМТЗ';
         const fuelVal = fuelSelect.value;
-        const consVal = parseFloat(consInput.value) || 10.0;
+        const consVal = parseVehicleConsumption(consInput.value);
+        if (consVal === null || consVal < 1 || consVal > 99) {
+            consInput.setCustomValidity('Введіть витрату від 1 до 99. Дробову частину можна вводити комою або крапкою.');
+            consInput.reportValidity();
+            return;
+        }
+        consInput.setCustomValidity('');
         const driverVal = modal.querySelector('#newcar-driver').value.trim() || 'Водій';
 
         let vehicleTypeUA = TOWED_VEHICLE_TYPES[selKey.toLowerCase()] || "легковий";
@@ -291,9 +305,8 @@ function executeAddCarWithCategory(categoryKey, vehicleTypeStr, categoryDisplayN
     const finalModel = customDetails.model || `Новий авто (${categoryDisplayName})`;
     const finalSubdivision = customDetails.subdivision || "РМТЗ";
     const finalFuel = customDetails.fuelType || (upperKey === 'MOTORCYCLE' || upperKey === 'QUAD' ? "АБ" : "ДП");
-    const finalConsumption = (customDetails.consumption !== undefined && !isNaN(customDetails.consumption))
-        ? Number(customDetails.consumption)
-        : ((upperKey === 'MOTORCYCLE' || upperKey === 'QUAD') ? 4.0 : (vehicleTypeStr === 'вантажний' ? 25.0 : 10.0));
+    const finalConsumption = parseVehicleConsumption(customDetails.consumption)
+        ?? ((upperKey === 'MOTORCYCLE' || upperKey === 'QUAD') ? 4.0 : (vehicleTypeStr === 'вантажний' ? 25.0 : 10.0));
     const finalDriver = customDetails.driver || "Водій";
 
     const newCar = {

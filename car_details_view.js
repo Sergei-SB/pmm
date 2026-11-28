@@ -344,7 +344,12 @@ window.updateCarPropertyFromDetails = function(prop, val) {
     else if (prop === 'engineVolume') car.engineVolume = parseFloat(val) || val;
     else if (prop === 'kw') car.kw = parseFloat(val) || val;
     else if (prop === 'engineNo') car.engineNo = val;
-    else if (prop === 'consumption') car.consumption = parseFloat(val) || val;
+    else if (prop === 'consumption') {
+        const parsed = parseVehicleConsumption(val);
+        if (String(val).trim() === '') car.consumption = '';
+        else if (parsed !== null) car.consumption = parsed;
+        else return; // Keep the last complete value while a comma/dot is being typed.
+    }
     else if (prop === 'passportNo') car.passportNo = val;
 
     if (typeof saveCarsToStorage === 'function') saveCarsToStorage();
