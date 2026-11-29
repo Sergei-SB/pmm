@@ -82,6 +82,17 @@ test('Generator totals recover old report rows by serial and count each month on
     }));
     assert.equal(c.generatorFirstRefuelDates().get('73'), '2026-11-12');
 });
+test('A stale saved serial cannot replace the current inventory serial or merge different units',()=>{
+    const {c,values,inventory,period,storageKey}=fixture();
+    inventory[0].serialNumber='0251-05203 202212030533';
+    inventory.push({uniqueId:'gen_2',category:'Генератор',model:'OTHER',serialNumber:'202212030533',subdivision:'ВТО'});
+    values.set(storageKey,JSON.stringify({gen_1:{serialNumber:'202212030533',p1Fuel:'60'},gen_2:{p1Fuel:'100'}}));
+    const rows=c.getEquipmentReportItems(period);
+    assert.equal(rows.find(r=>r.uniqueId==='gen_1').serialNumber,'0251-05203 202212030533');
+    assert.equal(rows.find(r=>r.uniqueId==='gen_2').serialNumber,'202212030533');
+    assert.equal(JSON.parse(values.get(storageKey)).gen_1.p1Fuel,'60');
+});
+
 test('Report serial numbers come from equipment without changing identifiers or registry data',()=>{
     const {c,inventory,period}=fixture();const rows=c.getEquipmentReportItems(period);
     assert.equal(rows[0].serialNumber,'GEN-001');assert.equal(rows[1].serialNumber,'PUMP-001');
@@ -190,7 +201,7 @@ test('Identical models and serials create independent report rows in every equip
 
 test('Suggestions identify excluded rows and restore their original financial values',()=>{
     const {c,period,values,storageKey}=fixture();
-    values.set(storageKey,JSON.stringify({gen_1:{_excluded:true,p1Fuel:'42',serialNumber:'SN42'}}));
+    values.set(storageKey,JSON.stringify({gen_1:{_excluded:true,p1Fuel:'42',serialNumber:'SN42',_equipment:{serialNumber:'SN42'}}}));
     const option=c.searchEquipmentReportGenerators(period,'SN42')[0];assert.equal(option.status,'restore');assert.equal(option.fromInventory,true);
     c.addEquipmentReportGenerator({},option.uniqueId,period);
     assert.equal(c.searchEquipmentReportGenerators(period,'SN42')[0].status,'edit');assert.equal(JSON.parse(values.get(storageKey)).gen_1.p1Fuel,'42');
@@ -200,7 +211,7 @@ test('Report searches combine subdivision, partial model and partial serial, ign
     const {c,inventory,period,values,storageKey}=fixture();
     inventory.push({uniqueId:'web_1',category:'Webasto',model:'Webasto Air TOP',subdivision:'ВТО',serialNumber:'WF-8002-A'});
     inventory.push({uniqueId:'saw_1',category:'Бензопила',model:'STIHL MS 180',subdivision:'',serialNumber:'ABC-123'});
-    values.set(storageKey,JSON.stringify({pump_1:{serialNumber:'REPORT-99'},gen_1:{_excluded:true}}));
+    values.set(storageKey,JSON.stringify({pump_1:{serialNumber:'REPORT-99',_equipment:{serialNumber:'REPORT-99'}},gen_1:{_excluded:true}}));
     const items=c.getEquipmentReportItems(period);
     assert.equal(c.filterEquipmentReportItems(items,'ВТО',' air ','wf-8')[0].uniqueId,'web_1');
     assert.equal(c.filterEquipmentReportItems(items,'ВТО','air','9').length,0);

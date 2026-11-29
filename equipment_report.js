@@ -150,7 +150,7 @@ function getEquipmentReportItems(period, includeExcluded = false) {
     const items = getAllEquipmentItemsUnified().map(item => ({...item, ...data[item.uniqueId]?._equipment,
         uniqueId: item.uniqueId,
         subdivision: item.inventoryLocation ?? data[item.uniqueId]?.subdivision ?? data[item.uniqueId]?._equipment?.subdivision ?? item.subdivision ?? '',
-        serialNumber: data[item.uniqueId]?.serialNumber ?? item.serialNumber ?? item.rawItem?.serialNumber ?? '',
+        serialNumber: data[item.uniqueId]?._equipment?.serialNumber ?? item.serialNumber ?? item.rawItem?.serialNumber ?? '',
         waybillNumber: data[item.uniqueId]?.waybillNumber ?? ''}));
     for (const [id, row] of Object.entries(data)) {
         if (['Генератор','Webasto','Теплова пушка','Бензопила','Помпа'].includes(row?._equipment?.category) && !items.some(item => item.uniqueId === id)) {
@@ -180,7 +180,7 @@ function searchEquipmentReportGenerators(period, query = '', category = 'Ген�
         !/знищ/ui.test(String(item.note || item.rawItem?.note || ''))).map(item => {
         const source = inventory.find(row => row.uniqueId === item.uniqueId);
         return {...item, fromInventory: !!source, sourceModel: source?.model || '',
-            serialNumber: data[item.uniqueId]?.serialNumber ?? item.serialNumber ?? '',
+            serialNumber: item.serialNumber ?? '',
             status: data[item.uniqueId]?._excluded ? 'restore' : 'edit'};
     }).filter(item => !needle || normalizeEquipmentGeneratorSearch(
         [item.model,item.sourceModel,item.serialNumber,item.subdivision].join(' ')).includes(needle))
@@ -935,7 +935,7 @@ function renderEquipmentReportView() {
             <td><span style="background: #e8f8f5; padding: 2px 6px; border-radius: 4px; font-size: 11px; color: #16a085; font-weight: bold;">${equipmentReportEscape(item.category)}</span></td>
             <td class="eq-report-identifier">${equipmentReportEscape(item.subdivision)}</td>
             <td><strong>${equipmentReportEscape(item.model)}</strong></td>
-            <td class="eq-report-identifier">${equipmentReportEscape(itemData.serialNumber ?? item.serialNumber ?? '')}</td>
+            <td class="eq-report-identifier">${equipmentReportEscape(item.serialNumber ?? '')}</td>
             <td style="text-align: center;" class="eq-row-fuel-type">${equipmentReportEscape(item.fuelType)}</td>
             <td><input type="text" class="eq-rep-input" data-id="${item.uniqueId}" data-field="prevFuel" value="${itemData.prevFuel || ''}" style="width: 100%; text-align: center; border: 1px solid #ccc; padding: 4px; ${itemData._autoCarried ? 'background-color: #f0fdf4;' : ''}" ${eqLock}></td>
             <td><input type="text" class="eq-rep-input" data-id="${item.uniqueId}" data-field="prevOil" value="${itemData.prevOil || ''}" style="width: 100%; text-align: center; border: 1px solid #ccc; padding: 4px;" ${eqLock}></td>
