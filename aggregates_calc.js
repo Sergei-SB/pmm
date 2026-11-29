@@ -834,8 +834,9 @@ function updateAggregateReceiptDates() {
         }
         const days = Number(document.getElementById(`b-days-${row}`)?.value);
         const date = aggregateReceiptDate(row);
-        nextDate = Number.isInteger(days) && days > 0 && Number.isFinite(date)
-            ? date + days * 86400000 : NaN;
+        const start = aggregateScheduleStart(nextDate, date);
+        nextDate = Number.isInteger(days) && days > 0 && Number.isFinite(start)
+            ? start + days * 86400000 : NaN;
     }
 }
 
@@ -862,6 +863,14 @@ function aggregateScheduledDays(row, firstDatedRow) {
     const days = parseInt(document.getElementById(`b-days-${row}`)?.value, 10) || 0;
     const spent = Number(document.getElementById(`b-spent-${row}`)?.value) || 0;
     return row < firstDatedRow && spent <= 0 ? 0 : days;
+}
+
+function aggregateScheduleStart(nextDate, receiptDate) {
+    if (!Number.isFinite(nextDate)) return receiptDate;
+    if (!Number.isFinite(receiptDate)) return nextDate;
+    // Receipt dates are actual refuelling dates and may overlap the previous
+    // balance block. A new schedule block must never repeat an already used day.
+    return Math.max(nextDate, receiptDate);
 }
 
 function triggerRecalc() {
@@ -1133,7 +1142,7 @@ function displayCalcResults(eq, totalMotoHours, daysCount, totalFuel, totalOil, 
         let pDays = aggregateScheduledDays(i, firstDatedRow);
         if (pDays <= 0) continue;
         const receiptDate = aggregateReceiptDate(i);
-        if (Number.isFinite(receiptDate)) dayDate = receiptDate;
+        dayDate = aggregateScheduleStart(dayDate, receiptDate);
 
         for (let d = 0; d < pDays; d++) {
             let dayIdx = globalDayCounter;
