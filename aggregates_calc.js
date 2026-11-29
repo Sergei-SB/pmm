@@ -835,7 +835,7 @@ function updateAggregateReceiptDates() {
         const days = Number(document.getElementById(`b-days-${row}`)?.value);
         const date = aggregateReceiptDate(row);
         nextDate = Number.isInteger(days) && days > 0 && Number.isFinite(date)
-            ? date + (days - 1) * 86400000 : NaN;
+            ? date + days * 86400000 : NaN;
     }
 }
 
