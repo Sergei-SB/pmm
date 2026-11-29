@@ -309,6 +309,49 @@ function getSavedCardRouteRows(rows, daily) {
     return rows;
 }
 
+function resolveCardPeriodCarry(previous, current, previousPeriod) {
+    if (!previous?.topFields) return current;
+    const before = previous.topFields;
+    const next = current ? JSON.parse(JSON.stringify(current)) : {topFields: {}, rows: []};
+    const top = next.topFields ||= {};
+    const number = value => Number(String(value ?? '').replace(',', '.'));
+    const equal = (a,b) => a !== '' && a != null && b !== '' && b != null && number(a) === number(b);
+    const noActivity = !(next.rows || []).some(row =>
+        row.inputs?.slice(2, 6).some(value => evaluateExpression(value) !== 0) ||
+        (row.driverOdometer && !equal(row.driverOdometer, before.odo2)) ||
+        (row.inputs?.length > 8 && row.inputs.slice(7, 9).some(value => evaluateExpression(value) !== 0)));
+    // Repair the old empty-period clone only when all duplicated balances match.
+    // An independent receipt or a period with recorded driving is retained.
+    const clonedEmptyPeriod = Boolean(current && noActivity &&
+        equal(top.odo1, before.odo2) && equal(top.odo2, before.odo2) &&
+        equal(top.fuelStart, before.fuelStart) && equal(top.fuelReceived, before.fuelReceived) &&
+        evaluateExpression(before.fuelSpent) !== 0 && evaluateExpression(top.fuelSpent) === 0 &&
+        equal(top.savedFuelLeft, evaluateExpression(top.fuelStart) + evaluateExpression(top.fuelReceived)));
+    if (clonedEmptyPeriod) {
+        top.fuelStart = ''; top.fuelReceived = '';
+        if (equal(top.adblueStart, before.adblueStart) && equal(top.adblueReceived, before.adblueReceived)) {
+            top.adblueStart = ''; top.adblueReceived = '';
+        }
+    }
+    for (const [opening, closing, source] of [
+        ['fuelStart','savedFuelLeft','savedFuelLeft'],
+        ['adblueStart','savedAdblueLeft','savedAdblueLeft'],
+        ['odo1','odo2','odo2']
+    ]) {
+        const value = before[source];
+        if (value === '' || value == null) continue;
+        const marker = top.carry?.[opening];
+        const automatic = marker?.period === previousPeriod && equal(top[opening], marker.value);
+        if (top[opening] === '' || top[opening] == null || automatic || (clonedEmptyPeriod && opening === 'odo1')) {
+            top[opening] = value;
+            (top.carry ||= {})[opening] = {period: previousPeriod, value};
+            if (!current || clonedEmptyPeriod) top[closing] = value;
+        }
+    }
+    if (!current) { top.fuelReceived = ''; top.adblueReceived = ''; top.fuelSpent = '0'; }
+    return next;
+}
+
 function loadCarDataForActivePeriod() {
     loadedCarRouteKey = null;
     if (typeof currentCarId === 'undefined' || !currentCarId) return;
@@ -373,14 +416,17 @@ function loadCarDataForActivePeriod() {
     let prevEndOdo = '';
     let prevLeftFuel = '';
     let prevLeftAdblue = '';
+    let previousSnapshot = null;
 
     if (prevKey) {
         try {
             const sharing = window.vehicleCardSharing;
-            const prevStored = localStorage.getItem(getRoutesKey(currentCarId, prevKey)) || sharing?.previous(currentCarId, prevKey);
+            const sharedPrevious = sharing?.previous(currentCarId, prevKey);
+            const prevStored = sharedPrevious || localStorage.getItem(getRoutesKey(currentCarId, prevKey));
             if (prevStored) {
                 const prevData = JSON.parse(prevStored);
                 if (prevData && prevData.topFields) {
+                    previousSnapshot = prevData;
                     if (prevData.topFields.odo2 !== undefined && prevData.topFields.odo2 !== '') {
                         prevEndOdo = prevData.topFields.odo2;
                     }
@@ -413,6 +459,14 @@ function loadCarDataForActivePeriod() {
         } catch (e) {}
     }
 
+    periodData = resolveCardPeriodCarry(previousSnapshot, periodData, prevKey);
+    for (const [field, id] of [['fuelStart','fuel-start'],['adblueStart','adblue-start'],['odo1','odo-1']]) {
+        const element = document.getElementById(id);
+        if (!element) continue;
+        const marker = periodData?.topFields?.carry?.[field];
+        if (marker) { element.dataset.carryPeriod = marker.period; element.dataset.carryValue = String(marker.value); }
+        else { delete element.dataset.carryPeriod; delete element.dataset.carryValue; }
+    }
     const odo1El = document.getElementById('odo-1');
     if (odo1El) {
         delete odo1El.dataset.trailerBaseEdited;
@@ -570,6 +624,12 @@ function saveCarRoutesForPeriod(periodToSave, carIdToSave, isManualSave = false)
         savedAdblueLeft: savedAdblueLeftVal,
         updatedAt: new Date().toISOString()
     };
+    for (const [field, id] of [['fuelStart','fuel-start'],['adblueStart','adblue-start'],['odo1','odo-1']]) {
+        const element = document.getElementById(id);
+        if (element?.dataset?.carryPeriod && element.value === element.dataset.carryValue) {
+            (topFields.carry ||= {})[field] = {period: element.dataset.carryPeriod, value: element.value};
+        }
+    }
 
     const isTowed = typeof getTowedVehicleCategory === 'function' &&
         getTowedVehicleCategory(carsData.find(car => Number(car.id) === Number(targetCarId)));
