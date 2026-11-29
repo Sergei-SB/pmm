@@ -13,12 +13,12 @@ function fixture(rows){
 }
 test('Six days from 11.11 end on 16.11; next ten days start 17.11 then 27.11',()=>{
  const {c,fields}=fixture([[6,'11.11'],[10,'16.11',true],[0,'26.11',true]]);
- c.updateAggregateReceiptDates();assert.equal(fields['b-receipt-date-2'].value,'17.11');assert.equal(fields['b-receipt-date-3'].value,'27.11');
- c.updateAggregateReceiptDates();assert.equal(fields['b-receipt-date-2'].value,'17.11');
+ c.updateAggregateReceiptDates();assert.equal(fields['b-receipt-date-2'].value,'16.11');assert.equal(fields['b-receipt-date-3'].value,'26.11');
+ c.updateAggregateReceiptDates();assert.equal(fields['b-receipt-date-2'].value,'16.11');
 });
 test('Final interval 27.11 through 30.11 counts both endpoints and renders four dates',()=>{
  const {c,fields}=fixture([[3,'27.11'],[0,'30.11',true]]);
- c.updateAggregateReceiptDates();assert.equal(fields['b-days-1'].value,'4');assert.equal(fields['b-receipt-date-2'].value,'01.12');
+ c.updateAggregateReceiptDates();assert.equal(fields['b-days-1'].value,'4');assert.equal(fields['b-receipt-date-2'].value,'30.11');
  const dates=Array.from({length:Number(fields['b-days-1'].value)},(_,i)=>new Date(c.aggregateReceiptDate(1)+i*86400000).toISOString().slice(5,10));
  assert.deepEqual(dates,['11-27','11-28','11-29','11-30']);
  c.updateAggregateReceiptDates();assert.equal(fields['b-days-1'].value,'4');
@@ -30,7 +30,7 @@ test('Inclusive month-end correction leaves shorter periods and earlier blocks u
 });
 test('Saved overlapping receipts 11.11, 20.11, 28.11 produce 27 unique days through 07.12',()=>{
  const {c,fields}=fixture([[9,'11.11'],[10,'20.11'],[8,'28.11'],[0,'',true]]);
- c.updateAggregateReceiptDates();assert.equal(fields['b-receipt-date-4'].value,'08.12');
+ c.updateAggregateReceiptDates();assert.equal(fields['b-receipt-date-4'].value,'07.12');
  let next=NaN;const dates=[];
  for(let row=1;row<=3;row++){
   next=c.aggregateScheduleStart(next,c.aggregateReceiptDate(row));
@@ -50,6 +50,6 @@ test('Schedule respects later receipt gaps, missing dates and the year boundary'
 });
 test('Automatic dates advance across months and preserve manually entered receipt dates',()=>{
  const {c,fields}=fixture([[2,'29.11'],[3,'',true],[1,'10.12'],[1,'',true]]);
- c.updateAggregateReceiptDates();assert.equal(fields['b-receipt-date-2'].value,'01.12');assert.equal(fields['b-receipt-date-3'].value,'10.12');assert.equal(fields['b-receipt-date-4'].value,'11.12');
- fields['b-days-1'].value='1';c.updateAggregateReceiptDates();assert.equal(fields['b-receipt-date-2'].value,'30.11');
+ c.updateAggregateReceiptDates();assert.equal(fields['b-receipt-date-2'].value,'30.11');assert.equal(fields['b-receipt-date-3'].value,'10.12');assert.equal(fields['b-receipt-date-4'].value,'10.12');
+ fields['b-days-1'].value='3';c.updateAggregateReceiptDates();assert.equal(fields['b-receipt-date-2'].value,'01.12');
 });

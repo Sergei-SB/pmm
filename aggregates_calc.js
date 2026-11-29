@@ -830,7 +830,7 @@ function updateAggregateReceiptDates() {
         if (!input) break;
         if (input.dataset.auto === 'true' || (!input.value && input.dataset.auto !== 'false')) {
             input.value = Number.isFinite(nextDate)
-                ? new Date(nextDate).toISOString().slice(5, 10).split('-').reverse().join('.') : '';
+                ? new Date(nextDate - 86400000).toISOString().slice(5, 10).split('-').reverse().join('.') : '';
             input.dataset.auto = 'true';
         }
         const days = Number(document.getElementById(`b-days-${row}`)?.value);
@@ -849,6 +849,7 @@ function includeAggregateMonthEndDay() {
         if (Number(document.getElementById(`b-days-${row}`)?.value) > 0) lastRow = row;
     }
     if (!lastRow) return;
+    if (document.getElementById(`b-receipt-date-${lastRow}`)?.dataset.auto === 'true') return;
     const input = document.getElementById(`b-days-${lastRow}`);
     const start = aggregateReceiptDate(lastRow);
     if (!Number.isFinite(start)) return;
