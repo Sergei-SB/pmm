@@ -8,13 +8,25 @@ function fixture(rows){
  const fields={};rows.forEach(([days,date,auto],i)=>{fields[`b-days-${i+1}`]={value:String(days)};fields[`b-receipt-date-${i+1}`]={value:date,dataset:auto?{auto:'true'}:{}};});
  const c={document:{getElementById:id=>fields[id]},Intl,Date};vm.createContext(c);
  const ast=ts.createSourceFile('aggregates_calc.js',fs.readFileSync(path.join(__dirname,'../aggregates_calc.js'),'utf8'),ts.ScriptTarget.Latest,true);
- for(const name of ['aggregateReceiptDayMonth','aggregateReceiptDate','updateAggregateReceiptDates','aggregateScheduleStart'])vm.runInContext(ast.statements.find(n=>ts.isFunctionDeclaration(n)&&n.name?.text===name).getText(ast),c);
+ for(const name of ['aggregateReceiptDayMonth','aggregateReceiptDate','updateAggregateReceiptDates','aggregateScheduleStart','includeAggregateMonthEndDay'])vm.runInContext(ast.statements.find(n=>ts.isFunctionDeclaration(n)&&n.name?.text===name).getText(ast),c);
  return {c,fields};
 }
 test('Six days from 11.11 end on 16.11; next ten days start 17.11 then 27.11',()=>{
  const {c,fields}=fixture([[6,'11.11'],[10,'16.11',true],[0,'26.11',true]]);
  c.updateAggregateReceiptDates();assert.equal(fields['b-receipt-date-2'].value,'17.11');assert.equal(fields['b-receipt-date-3'].value,'27.11');
  c.updateAggregateReceiptDates();assert.equal(fields['b-receipt-date-2'].value,'17.11');
+});
+test('Final interval 27.11 through 30.11 counts both endpoints and renders four dates',()=>{
+ const {c,fields}=fixture([[3,'27.11'],[0,'30.11',true]]);
+ c.updateAggregateReceiptDates();assert.equal(fields['b-days-1'].value,'4');assert.equal(fields['b-receipt-date-2'].value,'01.12');
+ const dates=Array.from({length:Number(fields['b-days-1'].value)},(_,i)=>new Date(c.aggregateReceiptDate(1)+i*86400000).toISOString().slice(5,10));
+ assert.deepEqual(dates,['11-27','11-28','11-29','11-30']);
+ c.updateAggregateReceiptDates();assert.equal(fields['b-days-1'].value,'4');
+});
+test('Inclusive month-end correction leaves shorter periods and earlier blocks unchanged',()=>{
+ const {c,fields}=fixture([[3,'27.11'],[2,'02.12']]);c.updateAggregateReceiptDates();
+ assert.equal(fields['b-days-1'].value,'3');assert.equal(fields['b-days-2'].value,'2');
+ const feb=fixture([[1,'27.02']]);feb.c.updateAggregateReceiptDates();assert.equal(feb.fields['b-days-1'].value,'2');
 });
 test('Saved overlapping receipts 11.11, 20.11, 28.11 produce 27 unique days through 07.12',()=>{
  const {c,fields}=fixture([[9,'11.11'],[10,'20.11'],[8,'28.11'],[0,'',true]]);

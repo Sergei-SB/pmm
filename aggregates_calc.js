@@ -823,6 +823,7 @@ function pickAggregateReceiptDate(picker, row) {
 }
 
 function updateAggregateReceiptDates() {
+    includeAggregateMonthEndDay();
     let nextDate = NaN;
     for (let row = 1; row <= 10; row++) {
         const input = document.getElementById(`b-receipt-date-${row}`);
@@ -838,6 +839,23 @@ function updateAggregateReceiptDates() {
         nextDate = Number.isInteger(days) && days > 0 && Number.isFinite(start)
             ? start + days * 86400000 : NaN;
     }
+}
+
+function includeAggregateMonthEndDay() {
+    // Correct a final month-end interval entered as end minus start: both
+    // the receipt day and the last day of the month belong to that interval.
+    let lastRow = 0;
+    for (let row = 1; row <= 10; row++) {
+        if (Number(document.getElementById(`b-days-${row}`)?.value) > 0) lastRow = row;
+    }
+    if (!lastRow) return;
+    const input = document.getElementById(`b-days-${lastRow}`);
+    const start = aggregateReceiptDate(lastRow);
+    if (!Number.isFinite(start)) return;
+    const date = new Date(start);
+    const monthEnd = Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 0);
+    const exclusiveDays = (monthEnd - start) / 86400000;
+    if (Number(input.value) === exclusiveDays) input.value = String(exclusiveDays + 1);
 }
 
 function aggregateReceiptDate(row) {
