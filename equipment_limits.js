@@ -29,3 +29,30 @@ function updateEquipmentFuelLimitCells(item, handler) {
         }
     });
 }
+function syncEquipmentModelFields(list, item, prop, value, updater, tbody) {
+    const fields = ['kw','fuelType','consumption','oilNorm10Days','orderAct'];
+    const model = String(item.model ?? '').trim().toLowerCase();
+    if (!model || (prop !== 'model' && !fields.includes(prop))) return;
+    const peers = list.filter(other => other !== item && Boolean(other.kesOnly) === Boolean(item.kesOnly) && String(other.model ?? '').trim().toLowerCase() === model);
+    if (prop === 'model') {
+        for (const field of fields) {
+            const values = new Set(peers.map(other => String(other[field] ?? '').trim()).filter(Boolean));
+            if (values.size === 1) item[field] = values.values().next().value;
+        }
+        if (typeof applyEquipmentFuelLimits === 'function') applyEquipmentFuelLimits(item,12,true);
+    } else {
+        for (const other of peers) {
+            other[prop] = value;
+            if (prop === 'consumption') { applyEquipmentFuelLimits(other,12,true); updateEquipmentFuelLimitCells(other,updater); }
+            const cell = document.querySelector?.(`#${tbody} input[oninput^="${updater}(${Number(other.id)}, '${prop}',"]`);
+            if (cell) { cell.value = value; if (prop === 'orderAct') updateGeneratorOrderActLink(cell); }
+        }
+    }
+}
+
+function equipmentOrderActCell(item, updater) {
+    const escape = value => String(value ?? '').replaceAll('&','&amp;').replaceAll('"','&quot;').replaceAll('<','&lt;').replaceAll('>','&gt;');
+    const url = generatorOrderActUrl(item.orderAct);
+    return `<div style="display:flex;align-items:center;gap:4px"><input type="text" class="table-cell-input" aria-label="Наказ/ Акт" value="${escape(item.orderAct)}" oninput="${updater}(${Number(item.id)}, 'orderAct', this.value); updateGeneratorOrderActLink(this)" style="flex:1;min-width:0;width:100%;box-sizing:border-box;padding:3px"><a href="${escape(url)}" target="_blank" rel="noopener noreferrer" title="Відкрити посилання" aria-label="Відкрити посилання"${url?'':' hidden'}>↗</a></div>`;
+}
+
