@@ -9,19 +9,22 @@ function fixture(){
     return {c,nodes};
 }
 
-test('Fuel always has one decimal in both hour modes, including manual verification',()=>{
+test('Fuel retains the precise product in both hour modes and manual verification',()=>{
  const {c,nodes}=fixture();
  for(const integer of [true,false]){
   assert.equal(c.aggregateFuelForMode(12,1.35,integer),16.2);
-  assert.equal(c.aggregateFuelForMode(9,1.35,integer),12.2);
-  assert.equal(c.formatAggregateDailyFuel(12),'12.0 л');
+  assert.equal(c.aggregateFuelForMode(9,1.35,integer),12.15);
+  assert.equal(c.aggregateFuelForMode(8,1.35,integer),10.8);
+  assert.equal(c.aggregateFuelForMode(11,1.35,integer),14.85);
+  assert.equal(c.formatAggregateDailyFuel(c.aggregateFuelForMode(8,1.35,integer)),'10.80 л');
+  assert.equal(c.formatAggregateDailyFuel(12),'12.00 л');
   c._isIntegerHours=integer;c._manualMotoHours={'1_0':12,'1_1':9};c.getSelectedEquipment=()=>({consumption:1.35});
   nodes['b-days-1']={value:'2'};nodes['b-spent-1']={value:'0'};
   for(const id of ['row-fuel-1-0','row-fuel-1-1','agg-daily-total-fuel'])nodes[id]={};
   c.onManualMotoHourChange(1,0,'12');
-  assert.equal(nodes['row-fuel-1-0'].textContent,'16.2 л');
-  assert.equal(nodes['row-fuel-1-1'].textContent,'12.2 л');
-  assert.equal(nodes['agg-daily-total-fuel'].textContent,'28.4 л');
+  assert.equal(nodes['row-fuel-1-0'].textContent,'16.20 л');
+  assert.equal(nodes['row-fuel-1-1'].textContent,'12.15 л');
+  assert.equal(nodes['agg-daily-total-fuel'].textContent,'28.35 л');
  }
 });
 test('Editing the upper balance immediately updates daily fuel up to the hours limit', () => {
@@ -40,7 +43,7 @@ test('Editing the upper balance immediately updates daily fuel up to the hours l
     assert.equal(fuel.reduce((sum, value) => sum + Math.round(value * 10), 0), 1134);
     nodes['b-end-1'].value = '60';
     c.calculateVariantBRow(1);
-    assert.equal(fuel.reduce((sum,value)=>sum+value,0),hours.reduce((sum,value)=>sum+Math.round((value*1.35+Number.EPSILON)*10)/10,0));
+    assert.equal(fuel.reduce((sum,value)=>sum+value,0),hours.reduce((sum,value)=>sum+Number((value*1.35).toFixed(8)),0));
     assert.ok(fuel.every(value => value <= 16.2));
 });
 
@@ -51,13 +54,13 @@ test('The four screenshot periods respect the chosen whole or tenth hour mode',(
  });nodes['calc-max-daily-hours']={value:'12'};
  let captured;c.displayCalcResults=(...args)=>captured=args;c.triggerRecalc();
  assert.equal(c._isIntegerHours,true);assert.equal(captured[2],30);
- assert.equal(captured[5].reduce((a,b)=>a+b,0),captured[6].reduce((sum,h)=>sum+Math.round((h*1.35+Number.EPSILON)*10)/10,0));
+ assert.equal(captured[5].reduce((a,b)=>a+b,0),captured[6].reduce((sum,h)=>sum+Number((h*1.35).toFixed(8)),0));
  assert.ok(captured[6].every(Number.isInteger));
- captured[5].forEach((fuel,i)=>assert.ok(Math.abs(fuel-Math.round((captured[6][i]*1.35+Number.EPSILON)*10)/10)<1e-6));
+ captured[5].forEach((fuel,i)=>assert.ok(Math.abs(fuel-Number((captured[6][i]*1.35).toFixed(8)))<1e-6));
  assert.ok(captured[6].every(hours=>hours<=12+1e-8));
  c._isIntegerHours=false;c.triggerRecalc();assert.equal(c._isIntegerHours,false);
  assert.ok(captured[6].every(hours=>Math.abs(hours*10-Math.round(hours*10))<1e-6));
- captured[5].forEach((fuel,i)=>assert.ok(Math.abs(fuel-Math.round((captured[6][i]*1.35+Number.EPSILON)*10)/10)<1e-6));
+ captured[5].forEach((fuel,i)=>assert.ok(Math.abs(fuel-Number((captured[6][i]*1.35).toFixed(8)))<1e-6));
 });
 
 test('Integer and decimal schedules calculate fuel from the same hours shown to the user',()=>{
@@ -69,7 +72,7 @@ test('Integer and decimal schedules calculate fuel from the same hours shown to 
   let captured;c.displayCalcResults=(...args)=>captured=args;c.triggerRecalc();
   const fuels=captured[5],hours=captured[6];
   for(let i=0;i<hours.length;i++){
-   assert.ok(Math.abs(fuels[i]-(Math.round((hours[i]*0.45+Number.EPSILON)*10)/10))<1e-6);
+   assert.ok(Math.abs(fuels[i]-(Number((hours[i]*0.45).toFixed(8))))<1e-6);
    assert.ok(Math.abs(hours[i]*(integer?1:10)-Math.round(hours[i]*(integer?1:10)))<1e-6);
    for(let j=0;j<i;j++)if(Math.abs(hours[i]-hours[j])<1e-6)assert.equal(fuels[i],fuels[j]);
   }

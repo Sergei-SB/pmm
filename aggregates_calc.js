@@ -1098,16 +1098,16 @@ function onManualMotoHourChange(periodIdx, dayIdx, val) {
     const verifHoursEl = document.getElementById('verif-total-hours');
     const verifFuelEl = document.getElementById('verif-total-fuel');
     if (verifHoursEl) verifHoursEl.textContent = (isIntegerHours ? Math.round(totalMotoHoursAll) : totalMotoHoursAll.toFixed(1)) + ' год';
-    if (verifFuelEl) verifFuelEl.textContent = totalFuelAll.toFixed(1) + ' л';
+    if (verifFuelEl) verifFuelEl.textContent = formatAggregateDailyFuel(totalFuelAll);
     updateAggregateDailyTotals(totalMotoHoursAll, totalFuelAll, totalOilAll, isIntegerHours, hourlyRate);
 }
 
 function aggregateFuelForMode(hours, rate, integerHours) {
-    return Math.round((hours * rate + Number.EPSILON) * 10) / 10;
+    return Number((hours * rate).toFixed(8));
 }
 
 function formatAggregateDailyFuel(fuel, rate, hours) {
-    return fuel.toFixed(1) + ' л';
+    return new Intl.NumberFormat('en-US', {useGrouping:false,minimumFractionDigits:2,maximumFractionDigits:8}).format(Number(fuel.toFixed(8))) + ' л';
 }
 
 function updateAggregateDailyTotals(hours, fuel, oil, integerHours, rate) {
@@ -1229,7 +1229,7 @@ function displayCalcResults(eq, totalMotoHours, daysCount, totalFuel, totalOil, 
     const verifHoursEl = document.getElementById('verif-total-hours');
     const verifFuelEl = document.getElementById('verif-total-fuel');
     if (verifHoursEl) verifHoursEl.textContent = (isIntegerHours ? Math.round(displayTotalMotoHours) : displayTotalMotoHours.toFixed(1)) + ' год';
-    if (verifFuelEl) verifFuelEl.textContent = verificationTotalFuel.toFixed(1) + ' л';
+    if (verifFuelEl) verifFuelEl.textContent = formatAggregateDailyFuel(verificationTotalFuel);
 
     const requestedFuel = Array.from({length:10}, (_,index) => {
         const row=index+1;
