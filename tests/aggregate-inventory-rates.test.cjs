@@ -24,8 +24,25 @@ test('Editing the upper balance immediately updates daily fuel up to the hours l
     assert.equal(fuel.reduce((sum, value) => sum + Math.round(value * 10), 0), 1134);
     nodes['b-end-1'].value = '60';
     c.calculateVariantBRow(1);
-    assert.equal(fuel.reduce((sum, value) => sum + Math.round(value * 10), 0), 1070);
+    assert.equal(Math.round(fuel.reduce((sum, value) => sum + value, 0)*100), 10665);
     assert.ok(fuel.every(value => value <= 16.2));
+});
+
+test('Integer and decimal schedules calculate fuel from the same hours shown to the user',()=>{
+ for(const integer of [true,false]){
+  const {c,nodes}=fixture();c.getSelectedEquipment=()=>({consumption:0.45});c._isIntegerHours=integer;
+  c._periodRandomSeeds={1:[0.85,1.15,1.15,0.85]};c.updateVariantBSummary=()=>{};
+  for(const [key,value] of Object.entries({days:'4',start:'0',rec:'40',end:'31',spent:'9'}))nodes['b-'+key+'-1']={value,dataset:{}};
+  nodes['calc-max-daily-hours']={value:'10'};
+  let captured;c.displayCalcResults=(...args)=>captured=args;c.triggerRecalc();
+  const fuels=captured[5],hours=captured[6];
+  for(let i=0;i<hours.length;i++){
+   assert.ok(Math.abs(fuels[i]-hours[i]*0.45)<1e-6);
+   assert.ok(Math.abs(hours[i]*(integer?1:10)-Math.round(hours[i]*(integer?1:10)))<1e-6);
+   for(let j=0;j<i;j++)if(Math.abs(hours[i]-hours[j])<1e-6)assert.equal(fuels[i],fuels[j]);
+  }
+  assert.equal(Math.round(fuels.reduce((a,b)=>a+b,0)*100),900);
+ }
 });
 test('Calculator uses current inventory norms with decimal commas for each category and distinct IDs',()=>{
     const {c,nodes}=fixture();let current=[];c.getAllEquipmentList=()=>current;

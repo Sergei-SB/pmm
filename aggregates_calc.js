@@ -949,7 +949,7 @@ function triggerRecalc() {
                     : (targetFuelToSpend / periodDays / hourlyRate);
                 
                 let dHours = isIntegerHours ? Math.round(parseFloat(rawVal) || 0) : (parseFloat(rawVal) || 0);
-                let dFuel = parsedNumWithOneDec(dHours * hourlyRate);
+                let dFuel = Number((dHours * hourlyRate).toFixed(6));
                 periodDailyFuels.push(dFuel);
                 periodSpentSum += dFuel;
             }
@@ -968,17 +968,17 @@ function triggerRecalc() {
 
             const weights = window._periodRandomSeeds[i];
             let remainingWeight = weights.reduce((sum, weight) => sum + weight, 0);
-            const wholeHours = isIntegerHours && Number.isInteger(hourlyRate);
-            const fuelStep = wholeHours ? hourlyRate : 0.1;
+            const hoursStep = isIntegerHours ? 1 : 0.1;
+            const fuelStep = hourlyRate * hoursStep;
             const dailyLimit = Math.floor(hourlyRate * maxDailyHours / fuelStep + 1e-9);
-            const requestedUnits = wholeHours ? Math.floor(targetFuelToSpend / fuelStep) : Math.round(targetFuelToSpend * 10);
+            const requestedUnits = Math.floor(targetFuelToSpend / fuelStep + 1e-9);
             let remaining = Math.min(requestedUnits, dailyLimit * periodDays);
 
             for (let d = 0; d < periodDays; d++) {
                 const minimum = Math.max(0, remaining - dailyLimit * (periodDays - d - 1));
                 const desired = Math.round(remaining * weights[d] / remainingWeight);
                 const allocated = Math.max(minimum, Math.min(dailyLimit, remaining, desired));
-                periodDailyFuels.push(wholeHours ? allocated * hourlyRate : allocated / 10);
+                periodDailyFuels.push(Number((allocated * fuelStep).toFixed(6)));
                 remaining -= allocated;
                 remainingWeight -= weights[d];
             }
@@ -991,7 +991,7 @@ function triggerRecalc() {
             let dHours = periodDailyFuels[d] / hourlyRate;
             if (dHours > maxDailyHours && !isVerification) {
                 dHours = maxDailyHours;
-                periodDailyFuels[d] = parsedNumWithOneDec(dHours * hourlyRate);
+                periodDailyFuels[d] = Number((dHours * hourlyRate).toFixed(6));
             }
             if (isIntegerHours && !isVerification) {
                 dHours = Math.round(dHours);
@@ -1058,7 +1058,7 @@ function onManualMotoHourChange(periodIdx, dayIdx, val) {
                 : document.getElementById(`row-hours-${i}-${d}`)?.value;
             
             let dHours = isIntegerHours ? Math.round(parseFloat(manualVal) || 0) : (parseFloat(manualVal) || 0);
-            let dFuel = parsedNumWithOneDec(dHours * hourlyRate);
+            let dFuel = Number((dHours * hourlyRate).toFixed(6));
             periodDailyFuels.push(dFuel);
             periodSpentSum += dFuel;
         }
@@ -1073,7 +1073,7 @@ function onManualMotoHourChange(periodIdx, dayIdx, val) {
             const dHours = isIntegerHours ? Math.round(hours) : hours;
             totalMotoHoursAll += dHours;
 
-            let adaptedFuel = parsedNumWithOneDec(dHours * hourlyRate);
+            let adaptedFuel = Number((dHours * hourlyRate).toFixed(6));
             let adaptedOil = periodOil * (periodSpentSum > 0 ? (periodDailyFuels[d] / periodSpentSum) : 0);
 
             const fuelCell = document.getElementById(`row-fuel-${i}-${d}`);
@@ -1101,7 +1101,7 @@ function onManualMotoHourChange(periodIdx, dayIdx, val) {
 }
 
 function formatAggregateDailyFuel(fuel, rate, hours) {
-    return fuel.toFixed(Number.isInteger(rate) && Number.isInteger(hours) && Number.isInteger(fuel) ? 0 : 1) + ' л';
+    return new Intl.NumberFormat('en-US', {useGrouping:false, maximumFractionDigits:6}).format(fuel) + ' л';
 }
 
 function updateAggregateDailyTotals(hours, fuel, oil, integerHours, rate) {
@@ -1187,11 +1187,11 @@ function displayCalcResults(eq, totalMotoHours, daysCount, totalFuel, totalOil, 
 
             let effectiveH = isVerification 
                 ? (isIntegerHours ? Math.round(parseFloat(window._manualMotoHours?.[mInputKey] !== undefined ? window._manualMotoHours[mInputKey] : hVal) || 0) : (parseFloat(window._manualMotoHours?.[mInputKey] !== undefined ? window._manualMotoHours[mInputKey] : hVal) || 0))
-                : (isIntegerHours ? Math.round(hVal) : hVal);
+                : (isIntegerHours ? Math.round(hVal) : parsedNumWithOneDec(hVal));
 
             displayTotalMotoHours += parseFloat(effectiveH) || 0;
 
-            let adaptedFuel = isVerification ? parsedNumWithOneDec(effectiveH * hourlyRate) : (dailyFuels[dayIdx] || 0);
+            let adaptedFuel = Number((effectiveH * hourlyRate).toFixed(6));
             verificationTotalFuel += adaptedFuel;
 
             let rawOil = dailyOils[dayIdx] || 0;
