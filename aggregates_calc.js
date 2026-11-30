@@ -922,17 +922,6 @@ function triggerRecalc() {
         window._periodRandomSeeds = {};
     }
 
-    if (!isVerification && isIntegerHours) {
-        for (let row = 1; row <= 10; row++) {
-            const days = Number(document.getElementById(`b-days-${row}`)?.value);
-            const spent = Number(document.getElementById(`b-spent-${row}`)?.value);
-            if (days > 0 && spent > 0 && Math.abs(spent / hourlyRate - Math.round(spent / hourlyRate)) > 1e-7) {
-                isIntegerHours = false;
-                window._isIntegerHours = false;
-                break;
-            }
-        }
-    }
     let globalDayIndex = 0;
 
     for (let i = 1; i <= 10; i++) {
@@ -992,13 +981,6 @@ function triggerRecalc() {
                 periodDailyFuels.push(Number((allocated * fuelStep).toFixed(6)));
                 remaining -= allocated;
                 remainingWeight -= weights[d];
-            }
-            // Keep the balance total: a fractional final hour carries the remainder.
-            let remainder = Math.max(0, Math.min(targetFuelToSpend, hourlyRate * maxDailyHours * periodDays) - periodDailyFuels.reduce((sum, fuel) => sum + fuel, 0));
-            for (let d = periodDays - 1; d >= 0 && remainder > 1e-8; d--) {
-                const addition = Math.min(remainder, Math.max(0, hourlyRate * maxDailyHours - periodDailyFuels[d]));
-                periodDailyFuels[d] = Number((periodDailyFuels[d] + addition).toFixed(6));
-                remainder -= addition;
             }
             targetFuelToSpend = periodDailyFuels.reduce((sum, fuel) => sum + fuel, 0);
         }
@@ -1192,20 +1174,20 @@ function displayCalcResults(eq, totalMotoHours, daysCount, totalFuel, totalOil, 
             if (isVerification) {
                 let rawVal = (window._manualMotoHours && window._manualMotoHours[mInputKey] !== undefined) 
                     ? window._manualMotoHours[mInputKey] 
-                    : (isIntegerHours ? Math.round(hVal) : parseFloat(hVal.toFixed(6)));
+                    : (isIntegerHours ? Math.round(hVal) : parseFloat(hVal.toFixed(1)));
                 
                 let currentVal = isIntegerHours ? Math.round(parseFloat(rawVal) || 0) : (parseFloat(Number(rawVal).toFixed(1)) || 0);
 
                 let stepVal = isIntegerHours ? "1" : "0.1";
                 motoCellContent = `<input type="number" id="row-hours-${i}-${d}" step="${stepVal}" min="0" value="${currentVal}" oninput="onManualMotoHourChange(${i}, ${d}, this.value)" style="width: 70px; border: 1px solid #bdc3c7; border-radius: 3px; text-align: center; font-size: 11px; padding: 2px;"> м/г`;
             } else {
-                let formattedH = isIntegerHours ? Math.round(hVal) : parseFloat(hVal.toFixed(6));
+                let formattedH = isIntegerHours ? Math.round(hVal) : parseFloat(hVal.toFixed(1));
                 motoCellContent = `${formattedH} м/г`;
             }
 
             let effectiveH = isVerification 
                 ? (isIntegerHours ? Math.round(parseFloat(window._manualMotoHours?.[mInputKey] !== undefined ? window._manualMotoHours[mInputKey] : hVal) || 0) : (parseFloat(window._manualMotoHours?.[mInputKey] !== undefined ? window._manualMotoHours[mInputKey] : hVal) || 0))
-                : (isIntegerHours ? Math.round(hVal) : hVal);
+                : (isIntegerHours ? Math.round(hVal) : parsedNumWithOneDec(hVal));
 
             displayTotalMotoHours += parseFloat(effectiveH) || 0;
 
@@ -1243,8 +1225,16 @@ function displayCalcResults(eq, totalMotoHours, daysCount, totalFuel, totalOil, 
     if (verifHoursEl) verifHoursEl.textContent = (isIntegerHours ? Math.round(displayTotalMotoHours) : displayTotalMotoHours.toFixed(1)) + ' год';
     if (verifFuelEl) verifFuelEl.textContent = verificationTotalFuel.toFixed(1) + ' л';
 
+    const requestedFuel = Array.from({length:10}, (_,index) => {
+        const row=index+1;
+        return aggregateScheduledDays(row, firstDatedRow)>0 ? Number(document.getElementById(`b-spent-${row}`)?.value)||0 : 0;
+    }).reduce((sum,value)=>sum+value,0);
+    const difference = Number((requestedFuel-verificationTotalFuel).toFixed(6));
+    const formatNotice = !isVerification && Math.abs(difference)>0.000001
+        ? `<p style="margin:8px 0;font-size:12px;">За балансом: ${formatAggregateDailyFuel(requestedFuel)}. За ${isIntegerHours?'цілими':'десятими'} мотогодинами: ${formatAggregateDailyFuel(verificationTotalFuel)}. Різниця: ${formatAggregateDailyFuel(difference)}.</p>` : '';
     box.innerHTML = `
         <div style="background: white; padding: 15px; border-radius: 6px; border: 1px solid #dcdcdc;">
+            ${formatNotice}
             <!-- ШАПКА ТАБЛИЦІ З ПЕРЕМИКАЧАМИ ТА КНОПКОЮ ПЕРЕРАХУНКУ -->
             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; border-bottom: 1px solid #eee; padding-bottom: 8px; flex-wrap: wrap; gap: 8px;">
                 <div style="display: flex; align-items: center; gap: 10px;">
