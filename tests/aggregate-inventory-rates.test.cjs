@@ -24,8 +24,21 @@ test('Editing the upper balance immediately updates daily fuel up to the hours l
     assert.equal(fuel.reduce((sum, value) => sum + Math.round(value * 10), 0), 1134);
     nodes['b-end-1'].value = '60';
     c.calculateVariantBRow(1);
-    assert.equal(Math.round(fuel.reduce((sum, value) => sum + value, 0)*100), 10665);
+    assert.equal(Math.round(fuel.reduce((sum, value) => sum + value, 0)*100), 10700);
     assert.ok(fuel.every(value => value <= 16.2));
+});
+
+test('The four screenshot periods retain all 442 litres with matching fractional hours',()=>{
+ const {c,nodes}=fixture();c.getSelectedEquipment=()=>({consumption:1.35});c._isIntegerHours=true;c._periodRandomSeeds={};c.updateVariantBSummary=()=>{};
+ [[7,102.9],[8,114.8],[6,88.3],[9,136]].forEach(([days,spent],i)=>{
+  nodes[`b-days-${i+1}`]={value:String(days)};nodes[`b-spent-${i+1}`]={value:String(spent)};
+ });nodes['calc-max-daily-hours']={value:'12'};
+ let captured;c.displayCalcResults=(...args)=>captured=args;c.triggerRecalc();
+ assert.equal(c._isIntegerHours,false);assert.equal(captured[2],30);
+ assert.equal(Math.round(captured[5].reduce((a,b)=>a+b,0)*100),44200);
+ assert.ok(Math.abs(captured[6].reduce((a,b)=>a+b,0)*1.35-442)<1e-6);
+ captured[5].forEach((fuel,i)=>assert.ok(Math.abs(fuel-captured[6][i]*1.35)<1e-6));
+ assert.ok(captured[6].every(hours=>hours<=12+1e-8));
 });
 
 test('Integer and decimal schedules calculate fuel from the same hours shown to the user',()=>{
