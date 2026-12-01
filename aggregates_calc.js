@@ -28,6 +28,7 @@ function saveAggCalcState() {
                 receiptDate: document.getElementById(`b-receipt-date-${i}`)?.dataset.auto === 'true'
                     ? '' : document.getElementById(`b-receipt-date-${i}`)?.value || '',
                 end: document.getElementById(`b-end-${i}`)?.value || '',
+                manualEnd: document.getElementById(`b-end-${i}`)?.dataset.manualEnd === 'true',
                 spent: document.getElementById(`b-spent-${i}`)?.value || ''
             });
         }
@@ -255,7 +256,7 @@ function renderAggregatesCalcView() {
                 <td style="padding: 2px; border: 1px solid #bdc3c7;"><input type="number" step="0.1" id="b-start-${i}" data-auto="${rowData.autoStart === true}" value="${rowData.start || ''}" oninput="this.dataset.auto='false'; calculateVariantBRow(${i})" style="width: 100%; border: none; text-align: center; font-size: 11px; padding: 3px;" placeholder=""></td>
                 <td style="padding: 2px; border: 1px solid #bdc3c7;"><input type="number" step="0.1" id="b-rec-${i}" value="${rowData.rec || ''}" oninput="calculateVariantBRow(${i})" style="width: 100%; border: none; text-align: center; font-size: 11px; padding: 3px;" placeholder=""></td>
                 <td style="padding:2px;"><div style="display:flex;align-items:center;position:relative;"><input type="text" inputmode="numeric" maxlength="5" placeholder="дд.мм" id="b-receipt-date-${i}" aria-label="Дата отримання пального, рядок ${i}" value="${aggregateReceiptDayMonth(rowData.receiptDate)}" oninput="formatAggregateReceiptInput(this); onDaysInputChange(${i})" style="width:100%;box-sizing:border-box;font-size:11px;padding:2px;"><input type="date" aria-label="Вибрати дату в календарі, рядок ${i}" onchange="pickAggregateReceiptDate(this,${i})" style="position:absolute;right:0;bottom:0;width:1px;height:1px;opacity:0;" tabindex="-1"><button type="button" aria-label="Відкрити календар" onclick="openAggregateReceiptPicker(this.previousElementSibling)" style="padding:0 3px;cursor:pointer;">📅</button></div></td>
-                <td style="padding: 2px; border: 1px solid #bdc3c7;"><input type="number" step="0.1" id="b-end-${i}" value="${rowData.end || ''}" onfocus="this.dataset.editing='true'" oninput="calculateVariantBRow(${i})" onblur="this.dataset.editing='false'; calculateVariantBRow(${i})" onkeydown="if(event.key==='Enter') this.blur()" style="width: 100%; border: none; text-align: center; font-size: 11px; padding: 3px;" placeholder=""></td>
+                <td style="padding: 2px; border: 1px solid #bdc3c7;"><input type="number" step="0.1" id="b-end-${i}" data-manual-end="${rowData.manualEnd === true}" value="${rowData.end || ''}" onfocus="this.dataset.editing='true'" oninput="this.dataset.manualEnd='true'; calculateVariantBRow(${i})" onblur="this.dataset.editing='false'; calculateVariantBRow(${i})" onkeydown="if(event.key==='Enter') this.blur()" style="width: 100%; border: none; text-align: center; font-size: 11px; padding: 3px;" placeholder=""></td>
                 <td style="padding: 2px; border: 1px solid #bdc3c7;"><input type="number" step="0.1" id="b-spent-${i}" value="${rowData.spent || ''}" readonly style="width: 100%; border: none; text-align: center; font-size: 11px; padding: 3px; font-weight: bold; color: #c0392b; background: #f9f9f9;" placeholder=""></td>
             </tr>
         `;
@@ -384,7 +385,7 @@ function resetAggregatesCalc() {
             receiptDate.value = '';
             delete receiptDate.dataset.auto;
         }
-        if (endIn) endIn.value = '';
+        if (endIn) { endIn.value = ''; delete endIn.dataset.manualEnd; }
         if (spentIn) spentIn.value = '';
     }
 
@@ -1128,7 +1129,7 @@ function syncAggregateFuelToBalance(periodFuel) {
         if (Object.hasOwn(periodFuel,row)) {
             const fuel = Number(periodFuel[row].toFixed(8));
             if (spent) spent.value = precise(fuel);
-            if (end && start && start.value !== '') end.value = precise((Number(start.value)||0)+(Number(received?.value)||0)-fuel);
+            if (end && end.dataset?.manualEnd !== 'true' && start && start.value !== '') end.value = precise((Number(start.value)||0)+(Number(received?.value)||0)-fuel);
         }
         if (end?.value !== '' && end?.value != null) previousEnd = Number(end.value);
     }

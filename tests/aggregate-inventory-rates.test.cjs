@@ -74,6 +74,19 @@ test('Typing, clearing and entering a decimal closing balance never overwrites t
  input.dataset.editing='false';c.calculateVariantBRow(1);
  assert.equal(input.value,'27.7');assert.equal(nodes['b-spent-1'].value,'12.3');
 });
+
+test('Explicit manual end 9 is retained in verification mode after blur, recalculation and save',()=>{
+ const {c,nodes}=fixture();c.getSelectedEquipment=()=>({consumption:1});c._isIntegerHours=true;c._isVerificationMode=true;
+ c._manualMotoHours=Object.fromEntries(Array.from({length:8},(_,i)=>[`1_${i}`,8]));
+ for(const [key,value]of Object.entries({days:'8',start:'12',rec:'60',end:'9',spent:'63'}))nodes[`b-${key}-1`]={value,dataset:{}};
+ nodes['b-end-1'].dataset.manualEnd='true';nodes['b-end-1'].dataset.editing='false';
+ nodes['b-start-2']={value:'8',dataset:{auto:'true'}};c.displayCalcResults=()=>{};
+ c.calculateVariantBRow(1);assert.equal(nodes['b-end-1'].value,'9');assert.equal(nodes['b-start-2'].value,'9');
+ c.triggerRecalc();assert.equal(nodes['b-end-1'].value,'9');
+ c.onManualMotoHourChange(1,0,'9');assert.equal(nodes['b-end-1'].value,'9');
+ let saved;c.localStorage.setItem=(key,value)=>saved=JSON.parse(value);c.saveAggCalcState();
+ assert.equal(saved.rows[0].end,'9');assert.equal(saved.rows[0].manualEnd,true);
+});
 test('Editing the upper balance immediately updates daily fuel up to the hours limit', () => {
     const {c, nodes} = fixture();
     c.getSelectedEquipment = () => ({consumption: 1.35});
