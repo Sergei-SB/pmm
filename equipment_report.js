@@ -814,12 +814,13 @@ function mergeFluidMaps(targetMap, sourceMap) {
     return targetMap;
 }
 
-function filterEquipmentReportItems(items, subdivision = 'all', model = '', serial = '', waybill = '') {
+function filterEquipmentReportItems(items, subdivision = 'all', model = '', serial = '', waybill = '', category = 'all') {
     const normalize = normalizeEquipmentGeneratorSearch;
     const waybillQuery = normalize(waybill);
     return items.filter(item => {
         const unit = String(item.subdivision || '').trim();
-        return (subdivision === 'all' || (subdivision === '__unassigned__' ? !unit : unit === subdivision)) &&
+        return (category === 'all' || item.category === category) &&
+            (subdivision === 'all' || (subdivision === '__unassigned__' ? !unit : unit === subdivision)) &&
             normalize(item.model).includes(normalize(model)) && normalize(item.serialNumber).includes(normalize(serial)) &&
             normalize(item.waybillNumber).includes(waybillQuery);
     });
@@ -872,14 +873,15 @@ function renderEquipmentReportView() {
         .map(item => String(item.subdivision || '').trim()).filter(Boolean))]
         .sort((a,b) => a.localeCompare(b,'uk')).map(unit => `<option value="${equipmentReportEscape(unit)}"></option>`).join('');
     const models = document.getElementById('eq-report-model-options');
-    const modelOptions = [...new Set(filterEquipmentReportItems(items, selectedSub).map(item => item.model).filter(Boolean))]
+    const categoryQuery = document.getElementById('eq-report-category-search')?.value || 'all';
+    const modelOptions = [...new Set(filterEquipmentReportItems(items, selectedSub, '', '', '', categoryQuery).map(item => item.model).filter(Boolean))]
         .sort((a,b) => String(a).localeCompare(String(b),'uk',{numeric:true}))
         .map(model => `<option value="${equipmentReportEscape(model)}"></option>`).join('');
     if (models && models.innerHTML !== modelOptions) models.innerHTML = modelOptions;
     const modelQuery = document.getElementById('eq-report-model-search')?.value || '';
     const serialQuery = document.getElementById('eq-report-serial-search')?.value || '';
     const waybillQuery = document.getElementById('eq-report-waybill-search')?.value || '';
-    const filteredItems = filterEquipmentReportItems(items, selectedSub, modelQuery, serialQuery, waybillQuery);
+    const filteredItems = filterEquipmentReportItems(items, selectedSub, modelQuery, serialQuery, waybillQuery, categoryQuery);
     const resultStatus = document.getElementById('eq-report-search-status');
     if (resultStatus) resultStatus.textContent = `Знайдено: ${filteredItems.length} із ${items.length}` + (filteredItems.length ? '' : '. Змініть або очистьте фільтри.');
 
@@ -1086,7 +1088,8 @@ function updateEquipmentReportTotals() {
         footerLabel = `ВСЬОГО ПО ПІДРОЗДІЛУ (${subFilterEl.value === '__unassigned__' ? 'Без підрозділу' : equipmentReportEscape(subFilterEl.value)}):`;
     }
     if (document.getElementById('eq-report-model-search')?.value || document.getElementById('eq-report-serial-search')?.value ||
-        document.getElementById('eq-report-waybill-search')?.value) {
+        document.getElementById('eq-report-waybill-search')?.value ||
+        (document.getElementById('eq-report-category-search')?.value || 'all') !== 'all') {
         footerLabel = 'ВСЬОГО ЗА ФІЛЬТРОМ:';
     }
 

@@ -658,7 +658,7 @@
                     <thead>
                         <tr style="background-color: #2e7d32; color: white;">
                             <th rowspan="2" style="padding: 6px 4px; width: 35px;">№</th>
-                            <th rowspan="2" style="padding: 6px 4px; width: 95px;">Категорія</th>
+                            <th rowspan="2" style="padding: 6px 4px; width: 95px;">Категорія<select class="eq-report-search" id="eq-report-category-search" aria-label="Пошук за категорією" onchange="changeEquipmentReportFilter('category',this.value)" style="display:block;width:100%;margin-top:5px;padding:4px;box-sizing:border-box"><option value="all">Усі</option><option>Генератор</option><option>Webasto</option><option>Теплова пушка</option><option>Бензопила</option><option>Помпа</option></select></th>
                             <th rowspan="2" style="padding: 6px 4px; width: 100px;">Підрозділ<select class="eq-report-search" id="eq-report-subdivision-search" aria-label="Пошук за підрозділом" onchange="changeEquipmentReportFilter('subdivision',this.value)" style="display:block;width:100%;margin-top:5px;padding:4px;box-sizing:border-box"><option value="all">Усі</option></select></th>
                             <th rowspan="2" style="padding: 6px 4px; min-width: 180px;">Модель обладнання<input class="eq-report-search" id="eq-report-model-search" type="search" list="eq-report-model-options" aria-label="Пошук за моделлю обладнання" placeholder="Назва або вибір зі списку…" autocomplete="off" oninput="changeEquipmentReportFilter('model',this.value)" style="display:block;width:100%;margin-top:5px;padding:4px;box-sizing:border-box"><datalist id="eq-report-model-options"></datalist></th>
                             <th rowspan="2" style="padding: 6px 4px; min-width: 140px;">Серійний номер<input class="eq-report-search" id="eq-report-serial-search" type="search" aria-label="Пошук за серійним номером" placeholder="Введіть цифри або букви…" autocomplete="off" oninput="changeEquipmentReportFilter('serial',this.value)" style="display:block;width:100%;margin-top:5px;padding:4px;box-sizing:border-box"></th>
@@ -881,7 +881,7 @@
     <script src="admin_layout.js?v=20261026-dual-admin"></script>
     <script src="permissions_registry.js"></script>
     <script src="broadcast_mail.js?v=20261114-developer-recipient"></script>
-    <script src="equipment_report.js?v=20261130-inventory-serial"></script>
+    <script src="equipment_report.js?v=20261202-category-filter"></script>
     <script src="equipment_range_report.js?v=20261117"></script>
     <script src="driver_routes.js?v=20261128-miles-16"></script>
     <script src="route_trailer.js?v=20261110-daily-routes"></script>
