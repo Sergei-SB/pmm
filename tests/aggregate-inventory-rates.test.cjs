@@ -9,6 +9,17 @@ function fixture(){
     return {c,nodes};
 }
 
+test('Fuel rounds daily products and summed totals to hundredths in both hour modes',()=>{
+ const {c}=fixture();
+ for(const mode of [true,false]){
+  for(const [hours,expected]of [[9.5,12.83],[11.1,14.99],[7.9,10.67],[10.5,14.18],[9.7,13.10]]){
+   const fuel=c.aggregateFuelForMode(hours,1.35,mode);assert.equal(fuel,expected);
+   assert.match(c.formatAggregateDailyFuel(fuel),/^\d+\.\d{2} л$/);
+  }
+ }
+ assert.equal(c.formatAggregateDailyFuel(424.845),'424.85 л');
+});
+
 test('Fuel retains the precise product in both hour modes and manual verification',()=>{
  const {c,nodes}=fixture();
  for(const integer of [true,false]){
@@ -117,7 +128,7 @@ test('Editing the upper balance immediately updates daily fuel up to the hours l
     assert.equal(fuel.reduce((sum, value) => sum + Math.round(value * 10), 0), 1134);
     nodes['b-end-1'].value = '60';
     c.calculateVariantBRow(1);
-    assert.equal(fuel.reduce((sum,value)=>sum+value,0),hours.reduce((sum,value)=>sum+Number((value*1.35).toFixed(8)),0));
+    assert.equal(fuel.reduce((sum,value)=>sum+value,0),hours.reduce((sum,value)=>sum+Math.round((value*1.35+1e-10)*100)/100,0));
     assert.ok(fuel.every(value => value <= 16.2));
 });
 
@@ -128,13 +139,13 @@ test('The four screenshot periods respect the chosen whole or tenth hour mode',(
  });nodes['calc-max-daily-hours']={value:'12'};
  let captured;c.displayCalcResults=(...args)=>captured=args;c.triggerRecalc();
  assert.equal(c._isIntegerHours,true);assert.equal(captured[2],30);
- assert.equal(captured[5].reduce((a,b)=>a+b,0),captured[6].reduce((sum,h)=>sum+Number((h*1.35).toFixed(8)),0));
+ assert.equal(captured[5].reduce((a,b)=>a+b,0),captured[6].reduce((sum,h)=>sum+Math.round((h*1.35+1e-10)*100)/100,0));
  assert.ok(captured[6].every(Number.isInteger));
- captured[5].forEach((fuel,i)=>assert.ok(Math.abs(fuel-Number((captured[6][i]*1.35).toFixed(8)))<1e-6));
+ captured[5].forEach((fuel,i)=>assert.ok(Math.abs(fuel-Math.round((captured[6][i]*1.35+1e-10)*100)/100)<1e-6));
  assert.ok(captured[6].every(hours=>hours<=12+1e-8));
  c._isIntegerHours=false;c.triggerRecalc();assert.equal(c._isIntegerHours,false);
  assert.ok(captured[6].every(hours=>Math.abs(hours*10-Math.round(hours*10))<1e-6));
- captured[5].forEach((fuel,i)=>assert.ok(Math.abs(fuel-Number((captured[6][i]*1.35).toFixed(8)))<1e-6));
+ captured[5].forEach((fuel,i)=>assert.ok(Math.abs(fuel-Math.round((captured[6][i]*1.35+1e-10)*100)/100)<1e-6));
 });
 
 test('Integer and decimal schedules calculate fuel from the same hours shown to the user',()=>{
@@ -146,11 +157,11 @@ test('Integer and decimal schedules calculate fuel from the same hours shown to 
   let captured;c.displayCalcResults=(...args)=>captured=args;c.triggerRecalc();
   const fuels=captured[5],hours=captured[6];
   for(let i=0;i<hours.length;i++){
-   assert.ok(Math.abs(fuels[i]-(Number((hours[i]*0.45).toFixed(8))))<1e-6);
+   assert.ok(Math.abs(fuels[i]-(Math.round((hours[i]*0.45+1e-10)*100)/100))<1e-6);
    assert.ok(Math.abs(hours[i]*(integer?1:10)-Math.round(hours[i]*(integer?1:10)))<1e-6);
    for(let j=0;j<i;j++)if(Math.abs(hours[i]-hours[j])<1e-6)assert.equal(fuels[i],fuels[j]);
   }
-  assert.equal(Math.round(fuels.reduce((a,b)=>a+b,0)*100),900);
+  assert.equal(Math.round(fuels.reduce((a,b)=>a+b,0)*100),hours.reduce((sum,h)=>sum+Math.round((h*0.45+1e-10)*100),0));
  }
 });
 test('Calculator uses current inventory norms with decimal commas for each category and distinct IDs',()=>{

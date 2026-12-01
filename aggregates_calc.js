@@ -1143,11 +1143,11 @@ function syncAggregateFuelToBalance(periodFuel) {
 }
 
 function aggregateFuelForMode(hours, rate, integerHours) {
-    return Number((hours * rate).toFixed(8));
+    return Math.round((hours * rate + 1e-10) * 100) / 100;
 }
 
 function formatAggregateDailyFuel(fuel, rate, hours) {
-    return new Intl.NumberFormat('en-US', {useGrouping:false,minimumFractionDigits:2,maximumFractionDigits:8}).format(Number(fuel.toFixed(8))) + ' л';
+    return new Intl.NumberFormat('en-US', {useGrouping:false,minimumFractionDigits:2,maximumFractionDigits:2}).format(Number(fuel.toFixed(8))) + ' л';
 }
 
 function updateAggregateDailyTotals(hours, fuel, oil, integerHours, rate) {
