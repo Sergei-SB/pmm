@@ -924,6 +924,7 @@ function triggerRecalc() {
         window._periodRandomSeeds = {};
     }
 
+    window._aggCapacityIssues = [];
     let globalDayIndex = 0;
 
     for (let i = 1; i <= 10; i++) {
@@ -951,7 +952,7 @@ function triggerRecalc() {
                     ? window._manualMotoHours[mInputKey] 
                     : (targetFuelToSpend / periodDays / hourlyRate);
                 
-                let dHours = isIntegerHours ? Math.round(parseFloat(rawVal) || 0) : parsedNumWithOneDec(parseFloat(rawVal) || 0);
+                let dHours = isIntegerHours ? Math.round(parseFloat(rawVal) || 0) : Number((parseFloat(rawVal) || 0).toFixed(10));
                 periodHours.push(dHours);
                 let dFuel = aggregateFuelForMode(dHours, hourlyRate, isIntegerHours);
                 periodDailyFuels.push(dFuel);
@@ -972,17 +973,18 @@ function triggerRecalc() {
 
             const weights = window._periodRandomSeeds[i];
             let remainingWeight = weights.reduce((sum, weight) => sum + weight, 0);
-            const hoursStep = isIntegerHours ? 1 : 0.1;
+            if (targetFuelToSpend > hourlyRate * maxDailyHours * periodDays + 1e-8) window._aggCapacityIssues.push({row:i,requested:targetFuelToSpend,capacity:hourlyRate*maxDailyHours*periodDays,days:periodDays});
+            const hoursStep = isIntegerHours ? 1 : 0.00000001 / hourlyRate;
             const fuelStep = hourlyRate * hoursStep;
             const dailyLimit = Math.floor(hourlyRate * maxDailyHours / fuelStep + 1e-9);
-            const requestedUnits = Math.floor(targetFuelToSpend / fuelStep + 1e-9);
+            const requestedUnits = isIntegerHours ? Math.floor(targetFuelToSpend / fuelStep + 1e-9) : Math.round(targetFuelToSpend / fuelStep);
             let remaining = Math.min(requestedUnits, dailyLimit * periodDays);
 
             for (let d = 0; d < periodDays; d++) {
                 const minimum = Math.max(0, remaining - dailyLimit * (periodDays - d - 1));
                 const desired = Math.round(remaining * weights[d] / remainingWeight);
                 const allocated = Math.max(minimum, Math.min(dailyLimit, remaining, desired));
-                periodDailyFuels.push(Number((allocated * fuelStep).toFixed(6)));
+                periodDailyFuels.push(Number((allocated * fuelStep).toFixed(8)));
                 remaining -= allocated;
                 remainingWeight -= weights[d];
             }
@@ -1033,7 +1035,7 @@ function onManualMotoHourChange(periodIdx, dayIdx, val) {
     if (!window._manualMotoHours) window._manualMotoHours = {};
     let isIntegerHours = !!window._isIntegerHours;
     let rawNum = parseFloat(val) || 0;
-    let parsedVal = isIntegerHours ? Math.round(rawNum) : parsedNumWithOneDec(rawNum);
+    let parsedVal = isIntegerHours ? Math.round(rawNum) : Number(rawNum.toFixed(10));
     window._manualMotoHours[`${periodIdx}_${dayIdx}`] = parsedVal;
     saveAggCalcState();
     
@@ -1065,7 +1067,7 @@ function onManualMotoHourChange(periodIdx, dayIdx, val) {
                 ? window._manualMotoHours[mInputKey] 
                 : document.getElementById(`row-hours-${i}-${d}`)?.value;
             
-            let dHours = isIntegerHours ? Math.round(parseFloat(manualVal) || 0) : parsedNumWithOneDec(parseFloat(manualVal) || 0);
+            let dHours = isIntegerHours ? Math.round(parseFloat(manualVal) || 0) : Number((parseFloat(manualVal) || 0).toFixed(10));
             let dFuel = aggregateFuelForMode(dHours, hourlyRate, isIntegerHours);
             periodDailyFuels.push(dFuel);
             periodSpentSum += dFuel;
@@ -1079,7 +1081,7 @@ function onManualMotoHourChange(periodIdx, dayIdx, val) {
         for (let d = 0; d < pDays; d++) {
             let mInputKey = `${i}_${d}`;
             const hours = parseFloat(window._manualMotoHours[mInputKey] ?? document.getElementById(`row-hours-${i}-${d}`)?.value) || 0;
-            const dHours = isIntegerHours ? Math.round(hours) : parsedNumWithOneDec(hours);
+            const dHours = isIntegerHours ? Math.round(hours) : Number(hours.toFixed(10));
             totalMotoHoursAll += dHours;
 
             let adaptedFuel = aggregateFuelForMode(dHours, hourlyRate, isIntegerHours);
@@ -1098,7 +1100,7 @@ function onManualMotoHourChange(periodIdx, dayIdx, val) {
     updateVariantBSummary();
     saveAggCalcState();
     const topHoursEl = document.getElementById('top-total-hours');
-    if (topHoursEl) topHoursEl.textContent = (isIntegerHours ? Math.round(totalMotoHoursAll) : totalMotoHoursAll.toFixed(1)) + ' год';
+    if (topHoursEl) topHoursEl.textContent = (isIntegerHours ? Math.round(totalMotoHoursAll) : parseFloat(totalMotoHoursAll.toFixed(10))) + ' год';
 
     const oilTotalEl = document.getElementById('oil-total-val');
     const oilAvgEl = document.getElementById('oil-avg-val');
@@ -1107,7 +1109,7 @@ function onManualMotoHourChange(periodIdx, dayIdx, val) {
 
     const verifHoursEl = document.getElementById('verif-total-hours');
     const verifFuelEl = document.getElementById('verif-total-fuel');
-    if (verifHoursEl) verifHoursEl.textContent = (isIntegerHours ? Math.round(totalMotoHoursAll) : totalMotoHoursAll.toFixed(1)) + ' год';
+    if (verifHoursEl) verifHoursEl.textContent = (isIntegerHours ? Math.round(totalMotoHoursAll) : parseFloat(totalMotoHoursAll.toFixed(10))) + ' год';
     if (verifFuelEl) verifFuelEl.textContent = formatAggregateDailyFuel(totalFuelAll);
     updateAggregateDailyTotals(totalMotoHoursAll, totalFuelAll, totalOilAll, isIntegerHours, hourlyRate);
 }
@@ -1152,7 +1154,7 @@ function formatAggregateDailyFuel(fuel, rate, hours) {
 
 function updateAggregateDailyTotals(hours, fuel, oil, integerHours, rate) {
     const totals = {
-        'agg-daily-total-hours': (integerHours ? hours.toFixed(0) : parseFloat(hours.toFixed(6))) + ' м/г',
+        'agg-daily-total-hours': (integerHours ? hours.toFixed(0) : parseFloat(hours.toFixed(10))) + ' м/г',
         'agg-daily-total-fuel': formatAggregateDailyFuel(fuel, rate, hours),
         'agg-daily-total-oil': oil.toFixed(2) + ' л'
     };
@@ -1220,20 +1222,20 @@ function displayCalcResults(eq, totalMotoHours, daysCount, totalFuel, totalOil, 
             if (isVerification) {
                 let rawVal = (window._manualMotoHours && window._manualMotoHours[mInputKey] !== undefined) 
                     ? window._manualMotoHours[mInputKey] 
-                    : (isIntegerHours ? Math.round(hVal) : parseFloat(hVal.toFixed(1)));
+                    : (isIntegerHours ? Math.round(hVal) : parseFloat(hVal.toFixed(10)));
                 
-                let currentVal = isIntegerHours ? Math.round(parseFloat(rawVal) || 0) : (parseFloat(Number(rawVal).toFixed(1)) || 0);
+                let currentVal = isIntegerHours ? Math.round(parseFloat(rawVal) || 0) : (parseFloat(Number(rawVal).toFixed(10)) || 0);
 
-                let stepVal = isIntegerHours ? "1" : "0.1";
+                let stepVal = isIntegerHours ? "1" : "any";
                 motoCellContent = `<input type="number" id="row-hours-${i}-${d}" step="${stepVal}" min="0" value="${currentVal}" oninput="onManualMotoHourChange(${i}, ${d}, this.value)" style="width: 70px; border: 1px solid #bdc3c7; border-radius: 3px; text-align: center; font-size: 11px; padding: 2px;"> м/г`;
             } else {
-                let formattedH = isIntegerHours ? Math.round(hVal) : parseFloat(hVal.toFixed(1));
+                let formattedH = isIntegerHours ? Math.round(hVal) : parseFloat(hVal.toFixed(10));
                 motoCellContent = `${formattedH} м/г`;
             }
 
             let effectiveH = isVerification 
                 ? (isIntegerHours ? Math.round(parseFloat(window._manualMotoHours?.[mInputKey] !== undefined ? window._manualMotoHours[mInputKey] : hVal) || 0) : (parseFloat(window._manualMotoHours?.[mInputKey] !== undefined ? window._manualMotoHours[mInputKey] : hVal) || 0))
-                : (isIntegerHours ? Math.round(hVal) : parsedNumWithOneDec(hVal));
+                : (isIntegerHours ? Math.round(hVal) : hVal);
 
             displayTotalMotoHours += parseFloat(effectiveH) || 0;
 
@@ -1263,12 +1265,12 @@ function displayCalcResults(eq, totalMotoHours, daysCount, totalFuel, totalOil, 
 
     const topHoursEl = document.getElementById('top-total-hours');
     const topDaysSubEl = document.getElementById('top-total-days-sub');
-    if (topHoursEl) topHoursEl.textContent = (isIntegerHours ? Math.round(displayTotalMotoHours) : displayTotalMotoHours.toFixed(1)) + ' год';
+    if (topHoursEl) topHoursEl.textContent = (isIntegerHours ? Math.round(displayTotalMotoHours) : parseFloat(displayTotalMotoHours.toFixed(10))) + ' год';
     if (topDaysSubEl) topDaysSubEl.textContent = `(${daysCount} дн)`;
 
     const verifHoursEl = document.getElementById('verif-total-hours');
     const verifFuelEl = document.getElementById('verif-total-fuel');
-    if (verifHoursEl) verifHoursEl.textContent = (isIntegerHours ? Math.round(displayTotalMotoHours) : displayTotalMotoHours.toFixed(1)) + ' год';
+    if (verifHoursEl) verifHoursEl.textContent = (isIntegerHours ? Math.round(displayTotalMotoHours) : parseFloat(displayTotalMotoHours.toFixed(10))) + ' год';
     if (verifFuelEl) verifFuelEl.textContent = formatAggregateDailyFuel(verificationTotalFuel);
 
     const requestedFuel = Array.from({length:10}, (_,index) => {
@@ -1281,6 +1283,7 @@ function displayCalcResults(eq, totalMotoHours, daysCount, totalFuel, totalOil, 
     box.innerHTML = `
         <div style="background: white; padding: 15px; border-radius: 6px; border: 1px solid #dcdcdc;">
             ${formatNotice}
+            ${(window._aggCapacityIssues || []).map(issue => `<p role="alert" style="color:#b03a2e;font-size:12px">Рядок ${issue.row}: за ${issue.days} днів при ліміті ${document.getElementById('calc-max-daily-hours')?.value || 24} м/г можна витратити максимум ${formatAggregateDailyFuel(issue.capacity)}, задано ${formatAggregateDailyFuel(issue.requested)}. Збільште кількість днів або ліміт годин, щоб узгодити розрахунок.</p>`).join('')}
             <!-- ШАПКА ТАБЛИЦІ З ПЕРЕМИКАЧАМИ ТА КНОПКОЮ ПЕРЕРАХУНКУ -->
             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; border-bottom: 1px solid #eee; padding-bottom: 8px; flex-wrap: wrap; gap: 8px;">
                 <div style="display: flex; align-items: center; gap: 10px;">
