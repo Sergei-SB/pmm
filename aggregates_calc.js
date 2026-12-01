@@ -454,7 +454,7 @@ function calculateVariantBRow(rowIdx, skipPropagate) {
 
     if (!isNaN(startVal) && !isNaN(endVal)) {
         let spent = startVal + recVal - endVal;
-        spentInput.value = Math.max(0, spent).toFixed(1);
+            spentInput.value = String(Number(Math.max(0, spent).toFixed(8)));
     } else {
         spentInput.value = '';
     }
@@ -462,7 +462,7 @@ function calculateVariantBRow(rowIdx, skipPropagate) {
     if (!skipPropagate && rowIdx < 10) {
         let nextStartInput = document.getElementById(`b-start-${rowIdx + 1}`);
         if (nextStartInput && (!nextStartInput.value || nextStartInput.dataset.auto === 'true')) {
-            nextStartInput.value = Number.isNaN(endVal) ? '' : endVal.toFixed(1);
+            nextStartInput.value = Number.isNaN(endVal) ? '' : String(Number(endVal.toFixed(8)));
             nextStartInput.dataset.auto = 'true';
             calculateVariantBRow(rowIdx + 1, false);
         }
@@ -540,8 +540,8 @@ function updateVariantBSummary() {
     if (dEl) dEl.textContent = totalDays;
     if (sEl) sEl.textContent = formatFuel(firstStart);
     if (rEl) rEl.textContent = formatFuel(totalRec);
-    if (eEl) eEl.textContent = formatFuel(lastEnd);
-    if (spEl) spEl.textContent = formatFuel(totalSpent);
+    if (eEl) eEl.textContent = formatAggregateDailyFuel(lastEnd).replace(' л','');
+    if (spEl) spEl.textContent = formatAggregateDailyFuel(totalSpent).replace(' л','');
 }
 
 // Випадаючий список агрегатів
@@ -915,6 +915,7 @@ function triggerRecalc() {
     let allDailyHours = [];
     let allDailyOils = [];
     let allDayColors = [];
+    const calculatedPeriodFuel = {};
 
     const periodColors = ['#ffffff', '#f4f6f7', '#eaf2f8', '#fef9e7', '#f2f4f4'];
 
@@ -1008,7 +1009,8 @@ function triggerRecalc() {
             globalDayIndex++;
         }
 
-        totalFuelAll += allDailyFuels.slice(-periodDays).reduce((sum,fuel)=>sum+fuel,0);
+        calculatedPeriodFuel[i] = allDailyFuels.slice(-periodDays).reduce((sum,fuel)=>sum+fuel,0);
+        totalFuelAll += calculatedPeriodFuel[i];
         totalOilAll += periodOil;
     }
 
@@ -1019,7 +1021,9 @@ function triggerRecalc() {
     if (oilTotalEl) oilTotalEl.textContent = (isIntegerHours ? Math.round(totalOilAll) : totalOilAll.toFixed(2)) + ' л';
     if (oilAvgEl) oilAvgEl.textContent = `Сер. розхід: ${(totalDaysCount > 0 ? (isIntegerHours ? Math.round(totalOilAll / totalDaysCount) : (totalOilAll / totalDaysCount).toFixed(2)) : 0)} л/д`;
 
+    syncAggregateFuelToBalance(calculatedPeriodFuel);
     updateVariantBSummary();
+    saveAggCalcState();
     displayCalcResults(eq, totalMotoHoursAll, totalDaysCount, totalFuelAll, totalOilAll, allDailyFuels, allDailyHours, allDailyOils, allDayColors);
 }
 
@@ -1043,6 +1047,7 @@ function onManualMotoHourChange(periodIdx, dayIdx, val) {
     let totalFuelAll = 0;
     let totalOilAll = 0;
     let globalDayCounter = 0;
+    const calculatedPeriodFuel = {};
     const firstDatedRow = aggregateFirstDatedRow();
 
     for (let i = 1; i <= 10; i++) {
@@ -1066,6 +1071,7 @@ function onManualMotoHourChange(periodIdx, dayIdx, val) {
         }
 
         let periodOil = baseOilNorm10Days > 0 ? (baseOilNorm10Days / 120) * (periodSpentSum / hourlyRate) : periodSpentSum * 0.025;
+        calculatedPeriodFuel[i] = periodSpentSum;
         totalOilAll += periodOil;
         totalFuelAll += periodSpentSum;
 
@@ -1087,6 +1093,9 @@ function onManualMotoHourChange(periodIdx, dayIdx, val) {
         }
     }
 
+    syncAggregateFuelToBalance(calculatedPeriodFuel);
+    updateVariantBSummary();
+    saveAggCalcState();
     const topHoursEl = document.getElementById('top-total-hours');
     if (topHoursEl) topHoursEl.textContent = (isIntegerHours ? Math.round(totalMotoHoursAll) : totalMotoHoursAll.toFixed(1)) + ' год';
 
@@ -1100,6 +1109,27 @@ function onManualMotoHourChange(periodIdx, dayIdx, val) {
     if (verifHoursEl) verifHoursEl.textContent = (isIntegerHours ? Math.round(totalMotoHoursAll) : totalMotoHoursAll.toFixed(1)) + ' год';
     if (verifFuelEl) verifFuelEl.textContent = formatAggregateDailyFuel(totalFuelAll);
     updateAggregateDailyTotals(totalMotoHoursAll, totalFuelAll, totalOilAll, isIntegerHours, hourlyRate);
+}
+
+function syncAggregateFuelToBalance(periodFuel) {
+    const precise = value => String(Number(value.toFixed(8)));
+    let previousEnd;
+    for (let row = 1; row <= 10; row++) {
+        const start = document.getElementById(`b-start-${row}`);
+        const received = document.getElementById(`b-rec-${row}`);
+        const end = document.getElementById(`b-end-${row}`);
+        const spent = document.getElementById(`b-spent-${row}`);
+        if (start && previousEnd !== undefined && (start.dataset?.auto === 'true' || start.value === '')) {
+            start.value = precise(previousEnd);
+            if (start.dataset) start.dataset.auto = 'true';
+        }
+        if (Object.hasOwn(periodFuel,row)) {
+            const fuel = Number(periodFuel[row].toFixed(8));
+            if (spent) spent.value = precise(fuel);
+            if (end && start && start.value !== '') end.value = precise((Number(start.value)||0)+(Number(received?.value)||0)-fuel);
+        }
+        if (end?.value !== '' && end?.value != null) previousEnd = Number(end.value);
+    }
 }
 
 function aggregateFuelForMode(hours, rate, integerHours) {

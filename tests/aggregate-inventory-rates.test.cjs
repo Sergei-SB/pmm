@@ -27,6 +27,34 @@ test('Fuel retains the precise product in both hour modes and manual verificatio
   assert.equal(nodes['agg-daily-total-fuel'].textContent,'28.35 л');
  }
 });
+
+test('Daily fuel transfers exactly to the upper row, closing balance, next opening and unrounded footer',()=>{
+ const {c,nodes}=fixture();c.getSelectedEquipment=()=>({consumption:0.3});c._isIntegerHours=true;c._integerFuelSummary=true;
+ c._periodRandomSeeds={1:[1,1,1,1]};nodes['calc-max-daily-hours']={value:'12'};
+ for(const [key,value]of Object.entries({days:'4',start:'0',rec:'40',end:'27.5',spent:'12.5'}))nodes[`b-${key}-1`]={value,dataset:{}};
+ nodes['b-receipt-date-1']={value:'27.11',dataset:{}};
+ nodes['b-start-2']={value:'27.5',dataset:{auto:'true'}};
+ for(const id of ['sum-b-spent','sum-b-end'])nodes[id]={};
+ let captured;c.displayCalcResults=(...args)=>captured=args;c.triggerRecalc();
+ const sum=captured[5].reduce((a,b)=>a+b,0);
+ assert.ok(Math.abs(sum-12.3)<1e-8);
+ assert.equal(nodes['b-spent-1'].value,'12.3');assert.equal(nodes['b-end-1'].value,'27.7');
+ assert.equal(nodes['b-start-2'].value,'27.7');assert.equal(nodes['sum-b-spent'].textContent,'12.30');assert.equal(nodes['sum-b-end'].textContent,'27.70');
+ c.triggerRecalc();assert.equal(nodes['b-spent-1'].value,'12.3');
+ c._isVerificationMode=true;c._manualMotoHours={'1_0':10,'1_1':10,'1_2':10,'1_3':10};
+ c.onManualMotoHourChange(1,0,'11');assert.equal(nodes['b-spent-1'].value,'12.3');
+});
+
+test('Transferring multiple periods preserves receipts and carries recalculated balances forward',()=>{
+ const {c,nodes}=fixture();
+ for(const [row,start,rec,end]of [[1,'0','40','27.5'],[2,'27.5','10','20']]){
+  nodes[`b-start-${row}`]={value:start,dataset:{auto:row===2?'true':'false'}};
+  nodes[`b-rec-${row}`]={value:rec};nodes[`b-end-${row}`]={value:end};nodes[`b-spent-${row}`]={value:''};
+ }
+ c.syncAggregateFuelToBalance({1:12.3,2:17.55});
+ assert.equal(nodes['b-start-2'].value,'27.7');assert.equal(nodes['b-end-2'].value,'20.15');
+ assert.equal(nodes['b-rec-1'].value,'40');assert.equal(nodes['b-rec-2'].value,'10');
+});
 test('Editing the upper balance immediately updates daily fuel up to the hours limit', () => {
     const {c, nodes} = fixture();
     c.getSelectedEquipment = () => ({consumption: 1.35});
