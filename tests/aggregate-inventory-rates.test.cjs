@@ -28,7 +28,7 @@ test('Fuel retains the precise product in both hour modes and manual verificatio
  }
 });
 
-test('Daily fuel transfers exactly to the upper row, closing balance, next opening and unrounded footer',()=>{
+test('Daily fuel transfers exactly while the independent upper summary switch controls display only',()=>{
  const {c,nodes}=fixture();c.getSelectedEquipment=()=>({consumption:0.3});c._isIntegerHours=true;c._integerFuelSummary=true;
  c._periodRandomSeeds={1:[1,1,1,1]};nodes['calc-max-daily-hours']={value:'12'};
  for(const [key,value]of Object.entries({days:'4',start:'0',rec:'40',end:'27.5',spent:'12.5'}))nodes[`b-${key}-1`]={value,dataset:{}};
@@ -39,7 +39,13 @@ test('Daily fuel transfers exactly to the upper row, closing balance, next openi
  const sum=captured[5].reduce((a,b)=>a+b,0);
  assert.ok(Math.abs(sum-12.3)<1e-8);
  assert.equal(nodes['b-spent-1'].value,'12.3');assert.equal(nodes['b-end-1'].value,'27.7');
- assert.equal(nodes['b-start-2'].value,'27.7');assert.equal(nodes['sum-b-spent'].textContent,'12.30');assert.equal(nodes['sum-b-end'].textContent,'27.70');
+ assert.equal(nodes['b-start-2'].value,'27.7');assert.equal(nodes['sum-b-spent'].textContent,'12');assert.equal(nodes['sum-b-end'].textContent,'28');
+ c._integerFuelSummary=false;c.updateVariantBSummary();
+ assert.equal(nodes['sum-b-spent'].textContent,'12.3');assert.equal(nodes['sum-b-end'].textContent,'27.7');
+ assert.equal(nodes['b-spent-1'].value,'12.3');assert.equal(nodes['b-end-1'].value,'27.7');
+ c._integerFuelSummary=true;c.updateVariantBSummary();
+ assert.equal(nodes['sum-b-spent'].textContent,'12');assert.equal(nodes['sum-b-end'].textContent,'28');
+ assert.equal(c._isIntegerHours,true);
  c.triggerRecalc();assert.equal(nodes['b-spent-1'].value,'12.3');
  c._isVerificationMode=true;c._manualMotoHours={'1_0':10,'1_1':10,'1_2':10,'1_3':10};
  c.onManualMotoHourChange(1,0,'11');assert.equal(nodes['b-spent-1'].value,'12.3');

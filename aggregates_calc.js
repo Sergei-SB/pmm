@@ -540,8 +540,8 @@ function updateVariantBSummary() {
     if (dEl) dEl.textContent = totalDays;
     if (sEl) sEl.textContent = formatFuel(firstStart);
     if (rEl) rEl.textContent = formatFuel(totalRec);
-    if (eEl) eEl.textContent = formatAggregateDailyFuel(lastEnd).replace(' л','');
-    if (spEl) spEl.textContent = formatAggregateDailyFuel(totalSpent).replace(' л','');
+    if (eEl) eEl.textContent = formatFuel(lastEnd);
+    if (spEl) spEl.textContent = formatFuel(totalSpent);
 }
 
 // Випадаючий список агрегатів
