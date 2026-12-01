@@ -1128,8 +1128,15 @@ function syncAggregateFuelToBalance(periodFuel) {
         }
         if (Object.hasOwn(periodFuel,row)) {
             const fuel = Number(periodFuel[row].toFixed(8));
-            if (spent) spent.value = precise(fuel);
-            if (end && end.dataset?.manualEnd !== 'true' && start && start.value !== '') end.value = precise((Number(start.value)||0)+(Number(received?.value)||0)-fuel);
+            const manualBalance = end?.dataset?.manualEnd === 'true' && end.value !== '' && start?.value !== '';
+            if (manualBalance) {
+                // A user-entered closing balance defines the actual row expenditure.
+                // Keep the separate hours calculation visible for reconciliation.
+                if (spent) spent.value = precise((Number(start.value)||0)+(Number(received?.value)||0)-(Number(end.value)||0));
+            } else {
+                if (spent) spent.value = precise(fuel);
+                if (end && start && start.value !== '') end.value = precise((Number(start.value)||0)+(Number(received?.value)||0)-fuel);
+            }
         }
         if (end?.value !== '' && end?.value != null) previousEnd = Number(end.value);
     }

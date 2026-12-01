@@ -81,11 +81,25 @@ test('Explicit manual end 9 is retained in verification mode after blur, recalcu
  for(const [key,value]of Object.entries({days:'8',start:'12',rec:'60',end:'9',spent:'63'}))nodes[`b-${key}-1`]={value,dataset:{}};
  nodes['b-end-1'].dataset.manualEnd='true';nodes['b-end-1'].dataset.editing='false';
  nodes['b-start-2']={value:'8',dataset:{auto:'true'}};c.displayCalcResults=()=>{};
- c.calculateVariantBRow(1);assert.equal(nodes['b-end-1'].value,'9');assert.equal(nodes['b-start-2'].value,'9');
+ c.calculateVariantBRow(1);assert.equal(nodes['b-end-1'].value,'9');assert.equal(nodes['b-start-2'].value,'9');assert.equal(nodes['b-spent-1'].value,'63');
  c.triggerRecalc();assert.equal(nodes['b-end-1'].value,'9');
  c.onManualMotoHourChange(1,0,'9');assert.equal(nodes['b-end-1'].value,'9');
  let saved;c.localStorage.setItem=(key,value)=>saved=JSON.parse(value);c.saveAggCalcState();
  assert.equal(saved.rows[0].end,'9');assert.equal(saved.rows[0].manualEnd,true);
+});
+
+test('Screenshot balances obey every row and the overall conservation formula without changing manual ends',()=>{
+ const {c,nodes}=fixture();
+ for(const [row,start,rec,end]of [[1,'0','60','10.3'],[2,'10.3','60','8.3']]){
+  nodes[`b-start-${row}`]={value:start,dataset:{auto:row===2?'true':'false'}};
+  nodes[`b-rec-${row}`]={value:rec};nodes[`b-end-${row}`]={value:end,dataset:{manualEnd:'true'}};
+  nodes[`b-spent-${row}`]={value:''};
+ }
+ c.syncAggregateFuelToBalance({1:49.7,2:61.6});
+ assert.equal(nodes['b-spent-1'].value,'49.7');assert.equal(nodes['b-spent-2'].value,'62');
+ assert.equal(nodes['b-end-2'].value,'8.3');
+ const total=Number(nodes['b-spent-1'].value)+Number(nodes['b-spent-2'].value);
+ assert.ok(Math.abs(total-111.7)<1e-8);assert.ok(Math.abs(120-total-8.3)<1e-8);
 });
 test('Editing the upper balance immediately updates daily fuel up to the hours limit', () => {
     const {c, nodes} = fixture();
