@@ -61,6 +61,19 @@ test('Transferring multiple periods preserves receipts and carries recalculated 
  assert.equal(nodes['b-start-2'].value,'27.7');assert.equal(nodes['b-end-2'].value,'20.15');
  assert.equal(nodes['b-rec-1'].value,'40');assert.equal(nodes['b-rec-2'].value,'10');
 });
+
+test('Typing, clearing and entering a decimal closing balance never overwrites the focused input',()=>{
+ const {c,nodes}=fixture();c.getSelectedEquipment=()=>({consumption:0.3});c._isIntegerHours=true;
+ nodes['calc-max-daily-hours']={value:'12'};
+ for(const [key,value]of Object.entries({days:'4',start:'0',rec:'40',end:'27.5',spent:'12.5'}))nodes[`b-${key}-1`]={value,dataset:{}};
+ const input=nodes['b-end-1'];input.id='b-end-1';input.dataset.editing='true';c.document.activeElement=input;
+ c.displayCalcResults=()=>{};
+ for(const value of ['','2','27','27.5']){
+  input.value=value;c.calculateVariantBRow(1);assert.equal(input.value,value);
+ }
+ input.dataset.editing='false';c.calculateVariantBRow(1);
+ assert.equal(input.value,'27.7');assert.equal(nodes['b-spent-1'].value,'12.3');
+});
 test('Editing the upper balance immediately updates daily fuel up to the hours limit', () => {
     const {c, nodes} = fixture();
     c.getSelectedEquipment = () => ({consumption: 1.35});
