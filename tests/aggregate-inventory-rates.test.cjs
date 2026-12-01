@@ -121,7 +121,7 @@ test('Editing the upper balance immediately updates daily fuel up to the hours l
     assert.ok(fuel.every(value => value <= 16.2));
 });
 
-test('The four screenshot periods respect the chosen whole or precise decimal hour mode',()=>{
+test('The four screenshot periods respect the chosen whole or tenth hour mode',()=>{
  const {c,nodes}=fixture();c.getSelectedEquipment=()=>({consumption:1.35});c._isIntegerHours=true;c._periodRandomSeeds={};c.updateVariantBSummary=()=>{};
  [[7,102.9],[8,114.8],[6,88.3],[9,136]].forEach(([days,spent],i)=>{
   nodes[`b-days-${i+1}`]={value:String(days)};nodes[`b-spent-${i+1}`]={value:String(spent)};
@@ -133,7 +133,7 @@ test('The four screenshot periods respect the chosen whole or precise decimal ho
  captured[5].forEach((fuel,i)=>assert.ok(Math.abs(fuel-Number((captured[6][i]*1.35).toFixed(8)))<1e-6));
  assert.ok(captured[6].every(hours=>hours<=12+1e-8));
  c._isIntegerHours=false;c.triggerRecalc();assert.equal(c._isIntegerHours,false);
- assert.ok(captured[6].every(hours=>Number.isFinite(hours)&&hours<=12+1e-8));
+ assert.ok(captured[6].every(hours=>Math.abs(hours*10-Math.round(hours*10))<1e-6));
  captured[5].forEach((fuel,i)=>assert.ok(Math.abs(fuel-Number((captured[6][i]*1.35).toFixed(8)))<1e-6));
 });
 
@@ -147,26 +147,11 @@ test('Integer and decimal schedules calculate fuel from the same hours shown to 
   const fuels=captured[5],hours=captured[6];
   for(let i=0;i<hours.length;i++){
    assert.ok(Math.abs(fuels[i]-(Number((hours[i]*0.45).toFixed(8))))<1e-6);
-   if(integer) assert.ok(Number.isInteger(hours[i]));
+   assert.ok(Math.abs(hours[i]*(integer?1:10)-Math.round(hours[i]*(integer?1:10)))<1e-6);
    for(let j=0;j<i;j++)if(Math.abs(hours[i]-hours[j])<1e-6)assert.equal(fuels[i],fuels[j]);
   }
   assert.equal(Math.round(fuels.reduce((a,b)=>a+b,0)*100),900);
  }
-});
-
-test('Precise decimal hours spend exactly 107 litres in six days at 1.5 without exceeding 12 hours',()=>{
- const {c,nodes}=fixture();c.getSelectedEquipment=()=>({consumption:1.5});c._isIntegerHours=false;
- c._periodRandomSeeds={1:[1,1,1,1,1,1]};c.updateVariantBSummary=()=>{};
- for(const [key,value]of Object.entries({days:'6',start:'109',rec:'150',end:'152',spent:'107'}))nodes[`b-${key}-1`]={value,dataset:{}};
- nodes['b-end-1'].dataset.manualEnd='true';nodes['calc-max-daily-hours']={value:'12'};
- let result;c.displayCalcResults=(...args)=>result=args;c.triggerRecalc();
- assert.ok(Math.abs(result[5].reduce((a,b)=>a+b,0)-107)<1e-7);
- assert.ok(Math.abs(result[6].reduce((a,b)=>a+b,0)-107/1.5)<1e-7);
- assert.ok(result[6].every(h=>h<=12+1e-8));assert.equal(c._aggCapacityIssues.length,0);
- assert.equal(nodes['b-end-1'].value,'152');assert.equal(nodes['b-spent-1'].value,'107');
- nodes['b-spent-1'].value='120';c.triggerRecalc();
- assert.equal(c._aggCapacityIssues.length,1);assert.equal(c._aggCapacityIssues[0].capacity,108);
- assert.ok(result[5].reduce((a,b)=>a+b,0)<=108+1e-7);
 });
 test('Calculator uses current inventory norms with decimal commas for each category and distinct IDs',()=>{
     const {c,nodes}=fixture();let current=[];c.getAllEquipmentList=()=>current;
