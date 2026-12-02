@@ -728,9 +728,10 @@ function getAllEquipmentItemsUnified() {
                 const noteStr = String(item.note || "").toLowerCase();
                 if (noteStr.includes('знищ')) return; // Пропускаємо знищені позиції
 
-                const actualSub = String(item.locationSubdivision ?? item.subdivision ?? item.sub ?? '').trim();
+                const actualSub = [item.locationSubdivision, item.subdivision, item.sub]
+                    .map(value => String(value ?? '').trim()).find(value => value && !/^[-–—]+$/.test(value)) || '';
                 allItems.push({
-                    uniqueId: `${src.type}_${item.id || index}`,
+                    uniqueId: `${src.type}_${item.id ?? index}`,
                     category: src.type,
                     subdivision: actualSub,
                     inventoryLocation: actualSub,
@@ -844,10 +845,7 @@ function renderEquipmentReportView() {
     const periodStr = periodInput ? periodInput.value.trim() : (activeEquipmentReportPeriod || "01.10-10.10");
     updateEquipmentReportHeaders();
 
-    const items = getEquipmentReportItems(periodStr).filter(item => {
-        const unit = String(item.subdivision ?? '').trim();
-        return unit !== '' && !/^[-–—]+$/.test(unit);
-    });
+    const items = getEquipmentReportItems(periodStr);
 
     const subFilterEl = document.getElementById('equipment-subdivision-filter');
     const currentSubVal = subFilterEl ? subFilterEl.value : 'all';
@@ -856,11 +854,13 @@ function renderEquipmentReportView() {
         const subs = new Set();
         items.forEach(i => { if (i.subdivision) subs.add(i.subdivision.trim()); });
         let opts = '<option value="all">Усі</option>';
+        const hasUnassigned = items.some(item => !String(item.subdivision || '').trim());
+        if (hasUnassigned) opts += '<option value="__unassigned__">Без підрозділу</option>';
         subs.forEach(sub => {
             opts += `<option value="${equipmentReportEscape(sub)}">${equipmentReportEscape(sub)}</option>`;
         });
         subFilterEl.innerHTML = opts;
-        if (subs.has(currentSubVal) || currentSubVal === 'all') {
+        if (subs.has(currentSubVal) || currentSubVal === 'all' || (hasUnassigned && currentSubVal === '__unassigned__')) {
             subFilterEl.value = currentSubVal;
         }
     }

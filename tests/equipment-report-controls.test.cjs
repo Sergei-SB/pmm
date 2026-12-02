@@ -16,6 +16,24 @@ function fixture(role='admin') {
     const storageKey='equipment_report_data_'+period;
     return {c,values,listeners,inventory,period,storageKey,setInputs:items=>{inputs=items.map(([id,field,value])=>({value,getAttribute:name=>name==='data-id'?id:field}));}};
 }
+test('All inventory categories enter reports automatically with blank location or no assigned unit',()=>{
+    const {c,period}=fixture();
+    const ts=require('typescript');
+    const source=fs.readFileSync(path.join(__dirname,'../equipment_report.js'),'utf8');
+    const ast=ts.createSourceFile('equipment_report.js',source,ts.ScriptTarget.Latest,true);
+    vm.runInContext(ast.statements.find(n=>ts.isFunctionDeclaration(n)&&n.name?.text==='getAllEquipmentItemsUnified').getText(ast),c);
+    for(const getter of ['getGeneratorsList','getWebastoList','getHeatersList','getChainsawsList','getPumpsList']){
+        c[getter]=()=>[{id:0,model:'Assigned',locationSubdivision:'',subdivision:'РМТЗ',serialNumber:'001'},
+            {id:2,model:'Unassigned',locationSubdivision:'',subdivision:'',serialNumber:'002'}];
+    }
+    const rows=c.getEquipmentReportItems(period);assert.equal(rows.length,10);
+    assert.equal(new Set(rows.map(row=>row.uniqueId)).size,10);
+    assert.equal(rows.filter(row=>row.subdivision==='РМТЗ').length,5);
+    assert.equal(rows.filter(row=>row.subdivision==='').length,5);
+    assert.ok(rows.some(row=>row.uniqueId==='Генератор_0'));
+    assert.ok(!source.includes('return unit !=='));
+});
+
 test('Date summary matches amounts in order and includes both boundary dates', () => {
     const {c} = fixture();
     const range = {from:'2026-11-01', to:'2026-11-15'};
