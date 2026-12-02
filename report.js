@@ -1749,6 +1749,21 @@ function calculateEquipmentSubdivisionTotals(periods, subdivision, assignedOnly 
     return totals;
 }
 
+function readSubdivisionVehicleReceipts(carId, period, reportRow) {
+    const result = {...(reportRow || {})};
+    try {
+        const sharing = window.vehicleCardSharing;
+        const key = sharing ? sharing.storageKey(carId, period) : `isolated_car_routes_${period}_${carId}`;
+        const fields = JSON.parse(localStorage.getItem(key) || 'null')?.topFields;
+        if (fields) {
+            for (const [target, source] of [['refuelFuel','fuelReceived'],['refuelAdBlue','adblueReceived'],['refuelOil','oilReceived'],['refuelWasher','washerReceived']]) {
+                if ((result[target] == null || result[target] === '') && fields[source] != null) result[target] = fields[source];
+            }
+        }
+    } catch (error) {}
+    return result;
+}
+
 function calculateSubStatsDetailed(subName, periodList) {
     let carsStat = { dpFuel: 0, abFuel: 0, adblue: 0, oilMap: {}, washerMap: {} };
     let eqStat = calculateEquipmentSubdivisionTotals(periodList, typeof subName === 'undefined' ? null : subName);
@@ -1771,21 +1786,7 @@ function calculateSubStatsDetailed(subName, periodList) {
         } catch(e) {}
 
         subCars.forEach(car => {
-            let carRec = repData[car.id];
-            if (!carRec) {
-                try {
-                    const cardRaw = localStorage.getItem(`isolated_car_routes_${p}_${car.id}`);
-                    if (cardRaw) {
-                        const cardObj = JSON.parse(cardRaw);
-                        if (cardObj && cardObj.topFields) {
-                            carRec = {
-                                refuelFuel: cardObj.topFields.fuelReceived || '',
-                                refuelAdBlue: cardObj.topFields.adblueReceived || ''
-                            };
-                        }
-                    }
-                } catch (e) {}
-            }
+            const carRec = readSubdivisionVehicleReceipts(car.id, p, repData[car.id]);
 
             if (carRec) {
                 const refFuel = evaluateExpression(carRec.refuelFuel);
