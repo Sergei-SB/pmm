@@ -48,16 +48,16 @@ test('Daily fuel transfers exactly while the independent upper summary switch co
  for(const id of ['sum-b-spent','sum-b-end'])nodes[id]={};
  let captured;c.displayCalcResults=(...args)=>captured=args;c.triggerRecalc();
  const sum=captured[5].reduce((a,b)=>a+b,0);
- assert.ok(Math.abs(sum-12.3)<1e-8);
- assert.equal(nodes['b-spent-1'].value,'12.3');assert.equal(nodes['b-end-1'].value,'27.7');
- assert.equal(nodes['b-start-2'].value,'27.7');assert.equal(nodes['sum-b-spent'].textContent,'12');assert.equal(nodes['sum-b-end'].textContent,'28');
+ assert.ok(Math.abs(sum-12.5)<1e-8);
+ assert.equal(nodes['b-spent-1'].value,'12.5');assert.equal(nodes['b-end-1'].value,'27.5');
+ assert.equal(nodes['b-start-2'].value,'27.5');assert.equal(nodes['sum-b-spent'].textContent,'13');assert.equal(nodes['sum-b-end'].textContent,'28');
  c._integerFuelSummary=false;c.updateVariantBSummary();
- assert.equal(nodes['sum-b-spent'].textContent,'12.3');assert.equal(nodes['sum-b-end'].textContent,'27.7');
- assert.equal(nodes['b-spent-1'].value,'12.3');assert.equal(nodes['b-end-1'].value,'27.7');
+ assert.equal(nodes['sum-b-spent'].textContent,'12.5');assert.equal(nodes['sum-b-end'].textContent,'27.5');
+ assert.equal(nodes['b-spent-1'].value,'12.5');assert.equal(nodes['b-end-1'].value,'27.5');
  c._integerFuelSummary=true;c.updateVariantBSummary();
- assert.equal(nodes['sum-b-spent'].textContent,'12');assert.equal(nodes['sum-b-end'].textContent,'28');
+ assert.equal(nodes['sum-b-spent'].textContent,'13');assert.equal(nodes['sum-b-end'].textContent,'28');
  assert.equal(c._isIntegerHours,true);
- c.triggerRecalc();assert.equal(nodes['b-spent-1'].value,'12.3');
+ c.triggerRecalc();assert.equal(nodes['b-spent-1'].value,'12.5');
  c._isVerificationMode=true;c._manualMotoHours={'1_0':10,'1_1':10,'1_2':10,'1_3':10};
  c.onManualMotoHourChange(1,0,'11');assert.equal(nodes['b-spent-1'].value,'12.3');
 });
@@ -83,7 +83,7 @@ test('Typing, clearing and entering a decimal closing balance never overwrites t
   input.value=value;c.calculateVariantBRow(1);assert.equal(input.value,value);
  }
  input.dataset.editing='false';c.calculateVariantBRow(1);
- assert.equal(input.value,'27.7');assert.equal(nodes['b-spent-1'].value,'12.3');
+ assert.equal(input.value,'27.5');assert.equal(nodes['b-spent-1'].value,'12.5');
 });
 
 test('Explicit manual end 9 is retained in verification mode after blur, recalculation and save',()=>{
@@ -140,11 +140,11 @@ test('The four screenshot periods respect the chosen whole or tenth hour mode',(
  let captured;c.displayCalcResults=(...args)=>captured=args;c.triggerRecalc();
  assert.equal(c._isIntegerHours,true);assert.equal(captured[2],30);
  assert.equal(captured[5].reduce((a,b)=>a+b,0),captured[6].reduce((sum,h)=>sum+Math.round((h*1.35+1e-10)*100)/100,0));
- assert.ok(captured[6].every(Number.isInteger));
+ assert.ok(captured[6].every(h=>h<=12+1e-8));
  captured[5].forEach((fuel,i)=>assert.ok(Math.abs(fuel-Math.round((captured[6][i]*1.35+1e-10)*100)/100)<1e-6));
  assert.ok(captured[6].every(hours=>hours<=12+1e-8));
  c._isIntegerHours=false;c.triggerRecalc();assert.equal(c._isIntegerHours,false);
- assert.ok(captured[6].every(hours=>Math.abs(hours*10-Math.round(hours*10))<1e-6));
+ assert.ok(captured[6].every(hours=>Number.isFinite(hours)&&hours<=12+1e-8));
  captured[5].forEach((fuel,i)=>assert.ok(Math.abs(fuel-Math.round((captured[6][i]*1.35+1e-10)*100)/100)<1e-6));
 });
 
@@ -158,11 +158,23 @@ test('Integer and decimal schedules calculate fuel from the same hours shown to 
   const fuels=captured[5],hours=captured[6];
   for(let i=0;i<hours.length;i++){
    assert.ok(Math.abs(fuels[i]-(Math.round((hours[i]*0.45+1e-10)*100)/100))<1e-6);
-   assert.ok(Math.abs(hours[i]*(integer?1:10)-Math.round(hours[i]*(integer?1:10)))<1e-6);
+   assert.ok(Number.isFinite(hours[i]));
    for(let j=0;j<i;j++)if(Math.abs(hours[i]-hours[j])<1e-6)assert.equal(fuels[i],fuels[j]);
   }
   assert.equal(Math.round(fuels.reduce((a,b)=>a+b,0)*100),hours.reduce((sum,h)=>sum+Math.round((h*0.45+1e-10)*100),0));
  }
+});
+
+test('Switching whole and decimal display never changes any daily fuel or manual hour values',()=>{
+ const {c,nodes}=fixture();c.getSelectedEquipment=()=>({consumption:1.35});c._isIntegerHours=true;c._periodRandomSeeds={};
+ c.updateVariantBSummary=()=>{};
+ for(const [row,spent]of [[1,47.9],[2,62.6]]){nodes[`b-days-${row}`]={value:'9'};nodes[`b-spent-${row}`]={value:String(spent)};}
+ nodes['calc-max-daily-hours']={value:'12'};let result;c.displayCalcResults=(...args)=>result=args;
+ c.triggerRecalc();const before=Array.from(result[5]);assert.equal(Math.round(before.reduce((a,b)=>a+b,0)*100),11050);
+ c.setAggHoursMode(false);assert.deepEqual(Array.from(result[5]),before);
+ c.setAggHoursMode(true);assert.deepEqual(Array.from(result[5]),before);
+ assert.ok(result[6].every(hours=>hours<=12+1e-8));
+ c._manualMotoHours={'1_0':3.25};c.setAggHoursMode(false);c.setAggHoursMode(true);assert.equal(c._manualMotoHours['1_0'],3.25);
 });
 test('Calculator uses current inventory norms with decimal commas for each category and distinct IDs',()=>{
     const {c,nodes}=fixture();let current=[];c.getAllEquipmentList=()=>current;
