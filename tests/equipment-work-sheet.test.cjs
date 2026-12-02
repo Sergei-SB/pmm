@@ -1,0 +1,36 @@
+const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm'),ts=require('typescript');
+function fixture(){
+ const c={Date,Number,JSON,Error,Math,evaluateExpression:v=>String(v||'').split('+').reduce((s,n)=>s+(Number(n.replace(',','.'))||0),0)};vm.createContext(c);
+ for(const [file,names]of [['equipment_report.js',['equipmentSummaryDates']],['equipment_work_sheet.js',['aggregateSheetReceipts','aggregateSheetCalculate','aggregateSheetSaveReport']]]){
+  const ast=ts.createSourceFile(file,fs.readFileSync(path.join(__dirname,'..',file),'utf8'),ts.ScriptTarget.Latest,true);
+  if(file==='equipment_work_sheet.js')vm.runInContext('const aggregateSheetRound = value => Math.round((Number(value)+1e-10)*100)/100;',c);
+  for(const name of names)vm.runInContext(ast.statements.find(n=>ts.isFunctionDeclaration(n)&&n.name?.text===name).getText(ast),c);
+ }return c;
+}
+test('Report receipts map sums to their real dates without duplication or invented dates',()=>{
+ const c=fixture();const parsed=c.aggregateSheetReceipts({p1Fuel:'140+150',p1Date:'03,11. 08,11.',p2Fuel:'100',p2Date:'15,11.'},'2026-11');
+ assert.equal(parsed.problems.length,0);assert.deepEqual(Array.from(parsed.entries,r=>[r.date,r.amount]),[['2026-11-03',140],['2026-11-08',150],['2026-11-15',100]]);
+ assert.ok(c.aggregateSheetReceipts({p1Fuel:'290',p1Date:'03,11. 08,11.'},'2026-11').problems.length);
+ assert.ok(c.aggregateSheetReceipts({p1Fuel:'40',p1Date:'03,12.'},'2026-11').problems.length);
+});
+test('Daily formulas and horizontal/vertical balance totals agree to cents',()=>{
+ const c=fixture(),state={month:'2026-11',opening:5,hours:{'2026-11-03':4,'2026-11-04':9},oil:{'2026-11-03':'0,1'}};
+ const result=c.aggregateSheetCalculate(state,[{date:'2026-11-03',amount:40}],1.35);
+ assert.equal(result.rows[2].fuel,5.4);assert.equal(result.rows[3].fuel,12.15);assert.equal(result.totalFuel,17.55);
+ assert.equal(result.totalHours,13);assert.equal(result.totalReceived,40);assert.equal(result.balance,27.45);assert.equal(result.totalOil,0.1);assert.equal(result.errors.length,0);
+ assert.equal(result.rows.length,30);assert.equal(Math.round((5+40-result.totalFuel)*100),Math.round(result.balance*100));
+});
+test('Hours above 12, invalid numbers and spending before a receipt block save',()=>{
+ const c=fixture();for(const hours of [13,-1,'bad'])assert.ok(c.aggregateSheetCalculate({month:'2026-12',opening:0,hours:{'2026-12-01':hours}},[],1).errors.length);
+ assert.ok(c.aggregateSheetCalculate({month:'2026-12',opening:0,hours:{'2026-12-01':4}},[{date:'2026-12-02',amount:40}],1).errors.length);
+});
+test('Saving changes only the chosen equipment and retains receipts, serials and other report rows',()=>{
+ const c=fixture(),data={one:{p1Fuel:'40',p1Date:'03,11.',waybillNumber:'9',serialNumber:'S-1'},two:{nextFuel:'100'}};
+ const state={month:'2026-11',opening:0,hours:{'2026-11-03':4}};
+ const result=c.aggregateSheetCalculate(state,[{date:'2026-11-03',amount:40}],1.35);
+ const saved=c.aggregateSheetSaveReport(data,'one',state,result,true);
+ assert.equal(saved.one.nextFuel,'34.6');assert.equal(saved.one.spentFuel,'5.4');assert.equal(saved.one._workSheet.totalHours,4);
+ assert.equal(saved.one.p1Fuel,'40');assert.equal(saved.one.serialNumber,'S-1');assert.equal(saved.two.nextFuel,'100');assert.equal(data.one.nextFuel,undefined);
+ assert.throws(()=>c.aggregateSheetSaveReport(data,'one',state,result,false));
+ const invalid=c.aggregateSheetCalculate({...state,hours:{'2026-11-03':13}},[],1.35);assert.throws(()=>c.aggregateSheetSaveReport(data,'one',state,invalid,true));
+});

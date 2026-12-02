@@ -178,6 +178,7 @@ function renderAggregatesCalcView() {
     const oilExpr = (savedState && savedState.oilCalcExpr) ? savedState.oilCalcExpr : '';
 
     let html = `
+        <div style="margin:0 auto 12px;max-width:1050px"><button type="button" class="action-btn" onclick="openAggregateWaybillChooser()">За № дорожнього листа</button></div>
         <div style="background: white; padding: 20px; border-radius: 6px; border: 1px solid #bdc3c7; max-width: 1050px; margin: 0 auto;">
             <!-- ЦЕНТРАЛЬНИЙ ЗАГОЛОВОК ТА КНОПКИ -->
             <div style="position: relative; display: flex; align-items: center; justify-content: space-between; border-bottom: 2px solid #2e7d32; padding-bottom: 10px; margin-bottom: 15px;">
