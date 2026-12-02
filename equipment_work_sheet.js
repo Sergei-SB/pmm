@@ -75,7 +75,7 @@ function aggregateSheetSaveReport(data,id,state,result,canEdit) {
                 button.textContent=`№ ${item.waybillNumber||'не вказано'} · ${item.model} · ${item.serialNumber||'без серійного номера'} · ${item.subdivision||'Без підрозділу'}`;
                 button.onclick=()=>{
                     const url=new URL(location.href);url.hash='aggregate-work-sheet?'+new URLSearchParams({id:item.uniqueId,month});
-                    window.open(url.href,'_blank');
+                    dialog.close();location.hash=url.hash;
                 };box.append(button);
             }
             if(!items.length)box.textContent='За цим пошуком обладнання не знайдено.';
@@ -109,7 +109,9 @@ function aggregateSheetSaveReport(data,id,state,result,canEdit) {
         root.querySelector('[data-sheet-control]').textContent=`${fmt(state.opening)} + ${fmt(result.totalReceived)} − ${fmt(result.totalFuel)} = ${fmt(result.balance)} л`;
     }
     function openFromHash() {
-        if(!location.hash.startsWith('#aggregate-work-sheet?'))return;
+        if(!location.hash.startsWith('#aggregate-work-sheet?')){
+            document.getElementById('aggregate-work-sheet-page')?.remove();document.body.classList.remove('aggregate-sheet-active');style.remove();return;
+        }
         const params=new URLSearchParams(location.hash.split('?')[1]),id=params.get('id'),month=params.get('month');
         if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(month||''))return;
         const period=equipmentFullMonth('01.'+month.slice(5)+'.'+month.slice(0,4));
@@ -165,5 +167,11 @@ function aggregateSheetSaveReport(data,id,state,result,canEdit) {
     }
     const style=document.createElement('style');style.textContent=`body.aggregate-sheet-active .view-section{display:none!important}.aggregate-sheet-page{padding:20px;max-width:1300px;margin:auto}.sheet-toolbar{display:flex;gap:10px;flex-wrap:wrap}.sheet-paper{background:white;border:1px solid #bdc3c7;padding:22px;margin:20px 0}.sheet-paper h2,.sheet-paper h3{text-align:center}.sheet-paper table{width:100%;border-collapse:collapse;font-size:12px}.sheet-paper th,.sheet-paper td{border:1px solid #89939c;padding:5px;text-align:center}.sheet-paper th{background:#e7eee9}.sheet-paper input{max-width:100%;box-sizing:border-box;border:1px solid #bdc3c7;border-radius:3px;padding:4px}.sheet-paper input[type=number]{width:80px;text-align:center}.sheet-scroll{overflow:auto}.sheet-metadata{display:flex;gap:10px;flex-wrap:wrap}.sheet-metadata label{flex:1;min-width:130px}.sheet-metadata input{display:block;width:100%}@media print{@page{size:A4 landscape;margin:10mm}body>*:not(main):not(.aggregate-sheet-page){display:none!important}main>*:not(.aggregate-sheet-page){display:none!important}.sheet-toolbar,[data-sheet-errors],[data-sheet-status],.sheet-screen-only{display:none!important}.aggregate-sheet-page{padding:0;max-width:none}.sheet-paper{border:0;margin:0;padding:0;break-after:page}.sheet-paper:last-of-type{break-after:auto}.sheet-paper table{font-size:9px}.sheet-paper td,.sheet-paper th{padding:2px}.sheet-paper input{border:0;padding:0;font-size:9px}.sheet-paper input[type=number]{width:48px}.sheet-scroll{overflow:visible}.sheet-paper h2{font-size:16px}.sheet-paper h3{font-size:12px}}`;
     window.addEventListener('hashchange',openFromHash);
+    document.addEventListener('click',event=>{
+        if(current&&event.target.closest('.nav-btn')){
+            current.root.remove();document.body.classList.remove('aggregate-sheet-active');style.remove();
+            history.replaceState(null,'',location.pathname+location.search);current=null;
+        }
+    });
     document.addEventListener('DOMContentLoaded',()=>setTimeout(openFromHash,250));
 })();
