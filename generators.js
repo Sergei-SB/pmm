@@ -47,7 +47,7 @@ let defaultGeneratorsData = [
     { id: 42, model: "AL-KO 2500 C 2кВт", kw: "2,0", fuelType: "АБ", consumption: "0.70", max5Days: "42.00", max10Days: "84.0", max30Days: "252.0", motoHoursDay: "12", oilNorm10Days: "0.60", subdivision: "", responsiblePerson: "Шарапов О.", locationSubdivision: "", serialNumber: "G1041048", note: "" },
     { id: 43, model: "Konner&Sohnen BASIC KSB 22iS", kw: "2,0", fuelType: "АБ", consumption: "0.70", max5Days: "42.00", max10Days: "84.0", max30Days: "252.0", motoHoursDay: "12", oilNorm10Days: "0.35", subdivision: "", responsiblePerson: "Паламарчук Ігор", locationSubdivision: "", serialNumber: "sn202212030089", note: "" },
 ];
-let generatorsFilters = { model: "", subdivision: "", responsiblePerson: "", locationSubdivision: "" };
+let generatorsFilters = { model: "", subdivision: "", responsiblePerson: "", locationSubdivision: "", serialNumber: "" };
 let currentEquipmentTabName = 'generators';
 
 function getGeneratorsList() {
@@ -357,7 +357,7 @@ function renderGeneratorsView() {
             // Кнопка скидання фільтрів
             let resetBtn = document.getElementById('reset-gen-filters-btn');
             const hasFilters = (typeof hasAnyActiveExcelFilters === 'function' && hasAnyActiveExcelFilters('generators')) || 
-                               generatorsFilters.model || generatorsFilters.subdivision || generatorsFilters.responsiblePerson || generatorsFilters.locationSubdivision;
+                               generatorsFilters.model || generatorsFilters.subdivision || generatorsFilters.responsiblePerson || generatorsFilters.locationSubdivision || generatorsFilters.serialNumber;
             
             if (hasFilters) {
                 if (!resetBtn) {
@@ -369,7 +369,7 @@ function renderGeneratorsView() {
                 resetBtn.style.cssText = 'background-color: #e67e22; color: white; border: none; padding: 6px 12px; border-radius: 4px; cursor: pointer; font-size: 13px; font-weight: bold; margin-left: auto; margin-right: 10px; display: inline-flex; align-items: center; gap: 4px;';
                 resetBtn.innerHTML = '<span>🔄</span> Скинути фільтри';
                 resetBtn.onclick = () => {
-                    generatorsFilters = { model: "", subdivision: "", responsiblePerson: "", locationSubdivision: "" };
+                    generatorsFilters = { model: "", subdivision: "", responsiblePerson: "", locationSubdivision: "", serialNumber: "" };
                     if (typeof clearAllExcelFiltersForCategory === 'function') clearAllExcelFiltersForCategory('generators');
                     renderGeneratorsView();
                 };
@@ -478,6 +478,7 @@ function renderGeneratorsView() {
                             <span>Серійний номер</span>
                             ${efBtn('serialNumber', 'Серійний номер')}
                         </div>
+                        <input type="search" id="filter-gen-serial" aria-label="Пошук за серійним номером" placeholder="Фільтр..." value="${String(generatorsFilters.serialNumber || '').replaceAll('&', '&amp;').replaceAll('"', '&quot;')}" oninput="updateGenFilter('serialNumber', this.value)" style="width:100%;font-size:11px;padding:2px;border-radius:2px;border:1px solid #1b5e20;box-sizing:border-box;margin-top:2px">
                     </th>
                     <th style="width: 68px; padding: 6px 2px; overflow-wrap: anywhere;">Мотогодини<br>${efBtn('motoHours', 'Мотогодини')}</th>
                     <th style="padding: 6px 4px; min-width: 80px;">
@@ -518,6 +519,7 @@ function renderGeneratorsView() {
         if (/знищ/ui.test(String(item.note || item.comment || ''))) return false;
 
         // Построковий текстовий пошук (швидкий)
+        if (generatorsFilters.serialNumber && !String(item.serialNumber ?? '').toLocaleLowerCase().includes(generatorsFilters.serialNumber.trim().toLocaleLowerCase())) return false;
         if (generatorsFilters.model && !String(item.model || "").toLowerCase().includes(generatorsFilters.model.toLowerCase())) return false;
         if (generatorsFilters.subdivision && !String(item.subdivision || "").toLowerCase().includes(generatorsFilters.subdivision.toLowerCase())) return false;
         if (generatorsFilters.responsiblePerson && !String(item.responsiblePerson || "").toLowerCase().includes(generatorsFilters.responsiblePerson.toLowerCase())) return false;
@@ -561,7 +563,7 @@ function updateGenFilter(field, val) {
     generatorsFilters[field] = val;
     renderGeneratorsView();
     setTimeout(() => {
-        const inputMap = { model: 'filter-gen-model', subdivision: 'filter-gen-sub', responsiblePerson: 'filter-gen-resp', locationSubdivision: 'filter-gen-loc' };
+        const inputMap = { model: 'filter-gen-model', subdivision: 'filter-gen-sub', responsiblePerson: 'filter-gen-resp', locationSubdivision: 'filter-gen-loc', serialNumber: 'filter-gen-serial' };
         const el = document.getElementById(inputMap[field]);
         if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); }
     }, 0);
