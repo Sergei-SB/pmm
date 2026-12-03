@@ -168,7 +168,7 @@ function collectEquipmentReportInputs(period) {
     const data = readEquipmentReportData(period);
     document.querySelectorAll('#equipment-report-tbody .eq-rep-input').forEach(input => {
         const id = input.getAttribute('data-id'), field = input.getAttribute('data-field');
-        if (!id || !field) return;
+        if (!id || !field || data[id]?._periodLocked) return;
         if (!Object.prototype.hasOwnProperty.call(data, id)) data[id] = {};
         if (/^p[123]Date$/.test(field) && data[id][field] !== input.value) {
             data[id][field + 'Year'] = equipmentHoursMonth(period)?.month.slice(0, 4);
@@ -270,6 +270,7 @@ function setEquipmentReportItemIncluded(id, included, period = equipmentReportPe
     if (!canEditEquipmentReport()) return false;
     if (!getEquipmentReportItems(period, true).some(item => item.uniqueId === id)) return false;
     const data = collectEquipmentReportInputs(period);
+    if(data[id]?._periodLocked)return false;
     data[id] = {...(data[id] || {}), _excluded: !included};
     // Financial values remain recoverable; the equipment registry is untouched.
     localStorage.setItem('equipment_report_data_' + period, JSON.stringify(data));
@@ -647,7 +648,7 @@ function propagateNextFuelToNextPeriod(periodStr, reportData) {
 
         let changed = false;
         for (let uid in reportData) {
-            if (reportData[uid]?._excluded) continue;
+            if (reportData[uid]?._excluded || nextData[uid]?._periodLocked) continue;
             const nextVal = reportData[uid]?.nextFuel;
             if (nextVal !== undefined && nextVal !== null && String(nextVal).trim() !== '') {
                 if (!nextData[uid]) {
@@ -948,7 +949,7 @@ function renderEquipmentReportView() {
         };
 
         // Перевіряємо залишок з попереднього періоду (nextFuel попереднього стає prevFuel поточного)
-        if (prevPeriodSavedData && prevPeriodSavedData[item.uniqueId] && !prevPeriodSavedData[item.uniqueId]._excluded) {
+        if (!itemData._periodLocked && prevPeriodSavedData && prevPeriodSavedData[item.uniqueId] && !prevPeriodSavedData[item.uniqueId]._excluded) {
             const carriedFuel = prevPeriodSavedData[item.uniqueId].nextFuel;
             if (carriedFuel !== undefined && carriedFuel !== null && String(carriedFuel).trim() !== '') {
                 if (isFullEquipmentMonth(periodStr) || itemData.prevFuel === '' || itemData.prevFuel === undefined || itemData._autoCarried) {
@@ -961,7 +962,7 @@ function renderEquipmentReportView() {
         const curRole = (typeof window.getCurrentAppRole === 'function')
             ? window.getCurrentAppRole()
             : ((typeof currentRole !== 'undefined') ? currentRole : 'user');
-        const canEditEq = (curRole === 'developer') || (typeof window.canRoleEdit === 'function' ? (window.canRoleEdit(curRole, 'equipment_report') && window.canRoleDo(curRole, 'eq_report_edit')) : (curRole === 'admin'));
+        const canEditEq = !itemData._periodLocked && ((curRole === 'developer') || (typeof window.canRoleEdit === 'function' ? (window.canRoleEdit(curRole, 'equipment_report') && window.canRoleDo(curRole, 'eq_report_edit')) : (curRole === 'admin')));
         const eqLock = canEditEq ? '' : 'disabled readonly style="width: 100%; text-align: center; border: 1px solid #ccc; padding: 4px; background-color: #f1f2f6; cursor: not-allowed; color: #2c3e50;" title="Редагування доступне тільки для Адміна та Розробника"';
 
         const tr = document.createElement('tr');
@@ -970,7 +971,7 @@ function renderEquipmentReportView() {
         const hoursRecord = readEquipmentMonthlyHours(month, hoursId) ?? readEquipmentMonthlyHours(month, item.uniqueId);
         try {
             const calculated=equipmentCalculatedSnapshot(JSON.parse(localStorage.getItem('aggregate_waybill_calculator:'+month+':'+item.uniqueId)||'null'));
-            if(calculated)itemData.nextFuel=String(calculated.closing);
+            if(calculated&&!itemData._periodLocked)itemData.nextFuel=String(calculated.closing);
             else if(itemData.nextFuel==null||String(itemData.nextFuel).trim()==='')itemData.nextFuel=String(evaluateExpression(itemData.prevFuel));
         }catch(_){}
         tr.setAttribute('data-fuel-type', (item.fuelType || '').toUpperCase());
@@ -999,7 +1000,7 @@ function renderEquipmentReportView() {
         `;
         tbody.appendChild(tr);
         const hoursInput = tr.querySelector('[data-equipment-month-hours]');
-        if (hoursInput) {
+        if (hoursInput && !itemData._periodLocked) {
             hoursInput.addEventListener('focus',()=>{hoursInput.value=String((readEquipmentMonthlyHours(month,hoursId)??readEquipmentMonthlyHours(month,item.uniqueId))?.hours??'');});
             hoursInput.addEventListener('change',()=>saveEquipmentMonthlyHours(hoursInput,hoursId,item.serialNumber,periodStr));
             hoursInput.addEventListener('blur',()=>{hoursInput.value=equipmentHoursDisplay(month,hoursId,item.uniqueId);});

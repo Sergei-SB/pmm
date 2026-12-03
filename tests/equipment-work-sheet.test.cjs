@@ -144,3 +144,12 @@ test('Report reads fuel and hours directly from calculator before explicit save'
  assert.equal(c.equipmentCalculatedSnapshot({customCons:1,rows:[{start:12,rec:0,end:0}]}).closing,0);
  assert.equal(c.equipmentCalculatedSnapshot({rows:[{start:15,end:''}]}),null);
 });
+
+test('Carry cannot change a fixed period',()=>{
+ const ast=ts.createSourceFile('equipment_report.js',fs.readFileSync(path.join(__dirname,'../equipment_report.js'),'utf8'),ts.ScriptTarget.Latest,true);
+ const next={selected:{prevFuel:'12',nextFuel:'5',_periodLocked:true}};const writes=[];
+ const c={String,JSON,isFullEquipmentMonth:()=>true,equipmentFullMonth:()=> '01.12-31.12',readEquipmentReportData:()=>next,localStorage:{setItem:(...args)=>writes.push(args)}};
+ vm.createContext(c);vm.runInContext(ast.statements.find(n=>ts.isFunctionDeclaration(n)&&n.name?.text==='propagateNextFuelToNextPeriod').getText(ast),c);
+ c.propagateNextFuelToNextPeriod('01.11-30.11',{selected:{nextFuel:'99'}});
+ assert.equal(next.selected.prevFuel,'12');assert.equal(next.selected.nextFuel,'5');assert.equal(writes.length,0);
+});
