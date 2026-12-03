@@ -1,7 +1,7 @@
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm'),ts=require('typescript');
 function fixture(){
  const c={Date,Number,JSON,Error,Math,evaluateExpression:v=>String(v||'').split('+').reduce((s,n)=>s+(Number(n.replace(',','.'))||0),0)};vm.createContext(c);
- for(const [file,names]of [['equipment_report.js',['equipmentSummaryDates']],['equipment_work_sheet.js',['aggregateSheetReceipts','aggregateSheetCalculate','aggregateSheetSaveReport']]]){
+ for(const [file,names]of [['equipment_report.js',['equipmentSummaryDates']],['aggregates_calc.js',['aggregateInventoryNumber']],['equipment_work_sheet.js',['aggregateSheetReceipts','aggregateSheetCalculate','aggregateSheetSaveReport','aggregateSheetInventoryRate']]]){
   const ast=ts.createSourceFile(file,fs.readFileSync(path.join(__dirname,'..',file),'utf8'),ts.ScriptTarget.Latest,true);
   if(file==='equipment_work_sheet.js')vm.runInContext('const aggregateSheetRound = value => Math.round((Number(value)+1e-10)*100)/100;',c);
   for(const name of names)vm.runInContext(ast.statements.find(n=>ts.isFunctionDeclaration(n)&&n.name?.text===name).getText(ast),c);
@@ -12,6 +12,33 @@ test('Report receipts map sums to their real dates without duplication or invent
  assert.equal(parsed.problems.length,0);assert.deepEqual(Array.from(parsed.entries,r=>[r.date,r.amount]),[['2026-11-03',140],['2026-11-08',150],['2026-11-15',100]]);
  assert.ok(c.aggregateSheetReceipts({p1Fuel:'290',p1Date:'03,11. 08,11.'},'2026-11').problems.length);
  assert.ok(c.aggregateSheetReceipts({p1Fuel:'40',p1Date:'03,12.'},'2026-11').problems.length);
+});
+
+test('Compact work sheet reads decimal inventory rates by physical equipment, with unique serial fallback',()=>{
+ const c=fixture(),inventory=[{category:'Генератор',id:1,serialNumber:'S-1',consumption:'1,1'},{category:'Генератор',id:2,serialNumber:'S-2',consumption:'2.5'},{category:'Webasto',id:1,serialNumber:'S-1',consumption:'0.3'}];
+ assert.equal(c.aggregateSheetInventoryRate({uniqueId:'Генератор_1',category:'Генератор',serialNumber:'S-1'},inventory),1.1);
+ assert.equal(c.aggregateSheetInventoryRate({uniqueId:'archived',category:'Генератор',serialNumber:' s-2 '},inventory),2.5);
+ assert.equal(c.aggregateSheetInventoryRate({uniqueId:'Webasto_1',category:'Webasto',serialNumber:'S-1'},inventory),0.3);
+ assert.equal(c.aggregateSheetInventoryRate({uniqueId:'missing',category:'Генератор',serialNumber:'unknown'},inventory),0);
+ const duplicate=[...inventory,{category:'Генератор',id:3,serialNumber:'S-2',consumption:'3'}];
+ assert.equal(c.aggregateSheetInventoryRate({uniqueId:'missing',category:'Генератор',serialNumber:'S-2'},duplicate),0);
+});
+
+test('Editable daily cap blocks excessive hours and invalid limits without repeated warnings',()=>{
+ const c=fixture();
+ assert.ok(c.aggregateSheetCalculate({month:'2026-12',opening:100,maxDailyHours:6,hours:{'2026-12-01':7}},[],1).errors.length);
+ assert.equal(c.aggregateSheetCalculate({month:'2026-12',opening:100,maxDailyHours:6,hours:{'2026-12-01':6}},[],1).errors.length,0);
+ assert.equal(c.aggregateSheetCalculate({month:'2026-12',opening:100,maxDailyHours:13,hours:{}},[],1).errors.length,1);
+});
+
+test('Compact screen retains numbered title, six-column summary, daily controls and existing save flow',()=>{
+ const text=fs.readFileSync(path.join(__dirname,'../equipment_work_sheet.js'),'utf8');
+ assert.match(text,/РОБОЧИЙ ЛИСТ АГРЕГАТА №/);
+ assert.match(text,/Кільк\. днів','Залишок на поч\.','Отримано','Дата отримання','Залишок на кін\.','Витрачено ПММ'/);
+ assert.match(text,/Поденний розклад витрати/);
+ assert.match(text,/data-sheet-rate/);assert.match(text,/data-sheet-limit/);
+ assert.ok(!text.includes('КОРІНЕЦЬ РОБОЧОГО ЛИСТА'));
+ assert.match(text,/savedRate>0\?savedRate:rateFor\(item\)/);
 });
 test('Daily formulas and horizontal/vertical balance totals agree to cents',()=>{
  const c=fixture(),state={month:'2026-11',opening:5,hours:{'2026-11-03':4,'2026-11-04':9},oil:{'2026-11-03':'0,1'}};
