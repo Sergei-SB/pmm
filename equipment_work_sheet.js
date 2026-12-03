@@ -164,7 +164,7 @@ function aggregateSheetApplyReceipts(row,receipts,opening,month) {
     function rateFor(item) {
         return aggregateSheetInventoryRate(item,getAllEquipmentList());
     }
-    function reportFingerprint(row) {return JSON.stringify(['prevFuel','p1Fuel','p1Date','p2Fuel','p2Date','p3Fuel','p3Date','nextFuel','_workSheet'].map(key=>row?.[key]??null));}
+    function reportFingerprint(row) {return JSON.stringify(['prevFuel','p1Fuel','p1Date','p2Fuel','p2Date','p3Fuel','p3Date','nextFuel','_workSheet','_rowLocks'].map(key=>row?.[key]??null));}
     function openWaybill(item, month) {
         const input = document.getElementById('agg-waybill-number');
         if (input) { input.value = String(item.waybillNumber ?? ''); saveAggCalcState(); }
@@ -254,7 +254,7 @@ function aggregateSheetApplyReceipts(row,receipts,opening,month) {
         if(!style.isConnected)document.head.append(style);
         document.getElementById(root.id)?.remove();
         document.querySelectorAll('.view-section').forEach(el=>{el.classList.remove('active');el.style.display='none';});
-        root.innerHTML=`<div class="sheet-toolbar"><a class="action-btn" href="${esc(location.pathname)}">← До сайту</a><button type="button" class="action-btn" data-template-save ${canEdit?'':'disabled'}>💾 Зберегти у звіт</button><button type="button" class="action-btn" data-period-lock aria-pressed="${!!row._periodLocked}" ${canEdit?'':'disabled'}>${row._periodLocked?'🔒 Період зафіксовано':'🔒 Зафіксувати період'}</button><form class="sheet-number-search" data-sheet-search><input type="search" aria-label="Номер дорожнього листа" placeholder="№ дорожнього листа" list="sheet-number-options" autocomplete="off"><datalist id="sheet-number-options"></datalist><button type="submit" class="action-btn">Знайти</button></form><div class="sheet-period-control"><span>Період:</span><button type="button" data-sheet-prev aria-label="Попередній місяць">◀</button><select data-sheet-period aria-label="Період робочого листа"></select><button type="button" data-sheet-next aria-label="Наступний місяць">▶</button></div></div><div data-sheet-search-results role="status"></div><p class="template-period">${esc(period)} ${esc(month.slice(0,4))} р. | ${esc(item.category)}: ${esc(item.model)} | с/н ${esc(item.serialNumber)} | ${esc(item.subdivision||'Без підрозділу')} <span data-equipment-rates></span></p><p data-template-errors role="alert"></p><iframe title="Розрахунок робочого листа № ${esc(item.waybillNumber||'—')}" class="aggregate-template-frame"></iframe><p data-template-status role="status"></p>`;
+        root.innerHTML=`<div class="sheet-toolbar"><a class="action-btn" href="${esc(location.pathname)}">← До сайту</a><button type="button" class="action-btn" data-template-save ${canEdit?'':'disabled'}>💾 Зберегти у звіт</button><form class="sheet-number-search" data-sheet-search><input type="search" aria-label="Номер дорожнього листа" placeholder="№ дорожнього листа" list="sheet-number-options" autocomplete="off"><datalist id="sheet-number-options"></datalist><button type="submit" class="action-btn">Знайти</button></form><div class="sheet-period-control"><span>Період:</span><button type="button" data-sheet-prev aria-label="Попередній місяць">◀</button><select data-sheet-period aria-label="Період робочого листа"></select><button type="button" data-sheet-next aria-label="Наступний місяць">▶</button></div></div><div data-sheet-search-results role="status"></div><p class="template-period">${esc(period)} ${esc(month.slice(0,4))} р. | ${esc(item.category)}: ${esc(item.model)} | с/н ${esc(item.serialNumber)} | ${esc(item.subdivision||'Без підрозділу')} <span data-equipment-rates></span></p><p data-template-errors role="alert"></p><iframe title="Розрахунок робочого листа № ${esc(item.waybillNumber||'—')}" class="aggregate-template-frame"></iframe><p data-template-status role="status"></p>`;
         (document.querySelector('main')||document.body).append(root);current={root};
         if(!canEdit)root.querySelector('[data-template-status]').textContent='Захищений період: доступні перегляд і друк.';
         const periodSelect=root.querySelector('[data-sheet-period]');
@@ -347,10 +347,24 @@ function aggregateSheetApplyReceipts(row,receipts,opening,month) {
                 };
                 if(row._periodLocked)child.saveAggCalcState=()=>{};
                 child.renderAggregatesCalcView();
+                const rowLocks={...row._rowLocks};
+                const restoreRows=()=>{
+                    for(const [index,locked] of Object.entries(rowLocks)){
+                        for(const [field,prefix] of [['days','days'],['start','start'],['rec','rec'],['end','end'],['receiptDate','receipt-date'],['spent','spent']]){
+                            const input=child.document.getElementById(`b-${prefix}-${index}`);
+                            if(input){input.value=locked.row[field]??'';input.readOnly=true;}
+                        }
+                        const end=child.document.getElementById(`b-end-${index}`);if(end)end.dataset.manualEnd=String(!!locked.row.manualEnd);
+                        Object.assign(child._manualMotoHours,locked.hours||{});
+                        child.document.querySelectorAll(`[id^="row-hours-${index}-"]`).forEach(input=>{input.disabled=true;});
+                    }
+                };
+                restoreRows();
                 const originalSave=child.saveAggCalcState;
                 const signature=()=>sheetRole()+'|'+todayMonth()+'|'+localStorage.getItem(key)+'|'+JSON.stringify(readEquipmentReportData(period)[id]||{});
                 child.saveAggCalcState=(...args)=>{
                     if(!editable())return;
+                    restoreRows();
                     const result=originalSave(...args);
                     const calc=child.loadAggCalcState();
                     const closing=aggregateSheetClosingBalance(calc);
@@ -401,6 +415,31 @@ function aggregateSheetApplyReceipts(row,receipts,opening,month) {
                     }
                     const dateHeading=receiptTable.tHead?.rows[0]?.cells[0];
                     if(dateHeading){dateHeading.style.width='105px';dateHeading.style.minWidth='85px';}
+                    const heading=child.document.createElement('th');heading.textContent='';heading.style.width='24px';receiptTable.tHead.rows[0].prepend(heading);
+                    const footer=child.document.createElement('td');receiptTable.tFoot.rows[0].prepend(footer);
+                    [...receiptTable.tBodies[0].rows].forEach((tableRow,offset)=>{
+                        const index=offset+1,cell=child.document.createElement('td'),button=child.document.createElement('button');
+                        cell.style.cssText='width:24px;text-align:center;padding:0';button.type='button';button.textContent=rowLocks[index]?'🔒':'🔓';
+                        button.title=rowLocks[index]?'Період зафіксовано':'Зафіксувати цей період';button.setAttribute('aria-label',button.title+', рядок '+index);
+                        button.setAttribute('aria-pressed',String(!!rowLocks[index]));button.disabled=!!rowLocks[index]||!editable();
+                        button.style.cssText='border:0;background:transparent;padding:2px;cursor:pointer;font-size:13px';
+                        button.onclick=()=>{
+                            if(!editable()||rowLocks[index])return;
+                            child.saveAggCalcState();
+                            const calc=child.loadAggCalcState(),hours={};
+                            child.document.querySelectorAll(`[id^="row-hours-${index}-"]`).forEach(input=>{hours[input.id.replace('row-hours-','').replace('-', '_')]=Number(input.value)||0;});
+                            rowLocks[index]={row:{...calc.rows[offset],receiptDate:child.document.getElementById(`b-receipt-date-${index}`).value},hours};
+                            const fresh=readEquipmentReportData(period);
+                            fresh[id]={...fresh[id],_rowLocks:rowLocks};
+                            localStorage.setItem('equipment_report_data_'+period,JSON.stringify(fresh));
+                            current.base=reportFingerprint(fresh[id]);
+                            restoreRows();child.saveAggCalcState();
+                            button.textContent='🔒';button.disabled=true;button.setAttribute('aria-pressed','true');button.title='Період зафіксовано';
+                            child.document.getElementById('btn-reset-agg-calc').disabled=true;
+                        };
+                        cell.append(button);tableRow.prepend(cell);
+                    });
+                    if(Object.keys(rowLocks).length)child.document.getElementById('btn-reset-agg-calc').disabled=true;
                 }
                 child.document.getElementById('agg-waybill-number')?.parentElement.parentElement.remove();
                 const title=child.document.querySelector('h3');
@@ -415,7 +454,9 @@ function aggregateSheetApplyReceipts(row,receipts,opening,month) {
                 child.triggerRecalc=(...args)=>{
                     const start=child.document.getElementById('b-start-1');
                     if(start){start.value=String(opening);start.readOnly=true;start.title='Залишок на кінець попереднього місяця';}
-                    const result=recalc(...args);child.saveAggCalcState();return result;
+                    restoreRows();
+                    child.updateVariantBSummary();
+                    const result=recalc(...args);restoreRows();child.saveAggCalcState();return result;
                 };
                 child.triggerRecalc();
                 const ratesBox=child.document.getElementById('eq-rates-info-box');
@@ -439,17 +480,8 @@ function aggregateSheetApplyReceipts(row,receipts,opening,month) {
                 errors.textContent=receipts.problems.join('\n');
             }catch(error){errors.textContent='Не вдалося відкрити калькулятор: '+error.message;}
         };
-        const script=new URL('aggregates_calc.js?v=20261203-period-lock',location.href).href;
+        const script=new URL('aggregates_calc.js?v=20261203-row-locks',location.href).href;
         frame.srcdoc=`<!doctype html><html lang="uk"><meta charset="utf-8"><style>html,body{margin:0;padding:0;background:transparent;font-family:Arial,sans-serif;color:#2c3e50}.action-btn{background:#27ae60;color:white;border:0;border-radius:3px;padding:8px 12px;font-weight:bold;cursor:pointer}@media print{#btn-reset-agg-calc,.print-btn{display:none!important}[style*="overflow-y: auto"]{max-height:none!important;overflow:visible!important}table{break-inside:auto}tr{break-inside:avoid}}</style><div id="aggregates-calc-container"></div><script src="${esc(script)}"><\/script></html>`;
-        root.querySelector('[data-period-lock]').onclick=()=>{
-            if(!editable()||!child)return;
-            current.persist?.();
-            const fresh=readEquipmentReportData(period);
-            if(reportFingerprint(fresh[id])!==(current.base??base)){errors.textContent='Звіт змінився. Оновіть сторінку перед фіксацією.';return;}
-            fresh[id]={...fresh[id],prevFuel:String(opening),_periodLocked:true,_periodLockedAt:new Date().toISOString(),_workSheet:{...fresh[id]?._workSheet,calculator:child.loadAggCalcState()}};
-            localStorage.setItem('equipment_report_data_'+period,JSON.stringify(fresh));
-            current=null;openFromHash();
-        };
         root.querySelector('[data-template-save]').onclick=()=>{
             try {
                 if(!child||!latest?.days.length)throw Error('Спочатку заповніть кількість днів, дати та залишки у таблиці.');
