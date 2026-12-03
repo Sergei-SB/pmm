@@ -614,8 +614,6 @@ function propagateNextFuelToNextPeriod(periodStr, reportData) {
                 if (!nextData[uid]) {
                     nextData[uid] = { prevFuel: '', prevOil: '', p1Fuel: '', p1Oil: '', p2Fuel: '', p2Oil: '', p3Fuel: '', p3Oil: '', nextFuel: '' };
                 }
-                if (isFullEquipmentMonth(periodStr) && nextData[uid].prevFuel !== '' &&
-                    nextData[uid].prevFuel != null && !nextData[uid]._autoCarried) continue;
                 nextData[uid].prevFuel = String(nextVal).trim();
                 nextData[uid]._autoCarried = true;
                 changed = true;
@@ -914,7 +912,7 @@ function renderEquipmentReportView() {
         if (prevPeriodSavedData && prevPeriodSavedData[item.uniqueId] && !prevPeriodSavedData[item.uniqueId]._excluded) {
             const carriedFuel = prevPeriodSavedData[item.uniqueId].nextFuel;
             if (carriedFuel !== undefined && carriedFuel !== null && String(carriedFuel).trim() !== '') {
-                if (itemData.prevFuel === '' || itemData.prevFuel === undefined || itemData._autoCarried) {
+                if (isFullEquipmentMonth(periodStr) || itemData.prevFuel === '' || itemData.prevFuel === undefined || itemData._autoCarried) {
                     itemData.prevFuel = String(carriedFuel).trim();
                     itemData._autoCarried = true;
                 }

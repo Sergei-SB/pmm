@@ -1,7 +1,7 @@
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm'),ts=require('typescript');
 function fixture(){
  const c={Date,Number,JSON,Error,Math,evaluateExpression:v=>String(v||'').split('+').reduce((s,n)=>s+(Number(n.replace(',','.'))||0),0)};vm.createContext(c);
- for(const [file,names]of [['equipment_report.js',['equipmentSummaryDates']],['aggregates_calc.js',['aggregateInventoryNumber']],['equipment_work_sheet.js',['aggregateSheetReceipts','aggregateSheetCalculate','aggregateSheetSaveReport','aggregateSheetInventoryRate','aggregateSheetTemplateSeed','aggregateSheetTemplateData','aggregateSheetApplyReceipts']]]){
+ for(const [file,names]of [['equipment_report.js',['equipmentSummaryDates']],['aggregates_calc.js',['aggregateInventoryNumber']],['equipment_work_sheet.js',['aggregateSheetOpening','aggregateSheetReceipts','aggregateSheetCalculate','aggregateSheetSaveReport','aggregateSheetInventoryRate','aggregateSheetTemplateSeed','aggregateSheetTemplateData','aggregateSheetApplyReceipts']]]){
   const ast=ts.createSourceFile(file,fs.readFileSync(path.join(__dirname,'..',file),'utf8'),ts.ScriptTarget.Latest,true);
   if(file==='equipment_work_sheet.js')vm.runInContext('const aggregateSheetRound = value => Math.round((Number(value)+1e-10)*100)/100;',c);
   for(const name of names)vm.runInContext(ast.statements.find(n=>ts.isFunctionDeclaration(n)&&n.name?.text===name).getText(ast),c);
@@ -79,4 +79,25 @@ test('Saving changes only the chosen equipment and retains receipts, serials and
  assert.equal(saved.one.p1Fuel,'40');assert.equal(saved.one.serialNumber,'S-1');assert.equal(saved.two.nextFuel,'100');assert.equal(data.one.nextFuel,undefined);
  assert.throws(()=>c.aggregateSheetSaveReport(data,'one',state,result,false));
  const invalid=c.aggregateSheetCalculate({...state,hours:{'2026-11-03':13}},[],1.35);assert.throws(()=>c.aggregateSheetSaveReport(data,'one',state,invalid,true));
+});
+
+test('Previous month closing balance is authoritative including zero and overrides stale opening',()=>{
+ const c=fixture();
+ assert.equal(c.aggregateSheetOpening({prevFuel:45},{nextFuel:28.7}),28.7);
+ assert.equal(c.aggregateSheetOpening({prevFuel:45},{nextFuel:0}),0);
+ assert.equal(c.aggregateSheetOpening({prevFuel:''},{nextFuel:19}),19);
+ assert.equal(c.aggregateSheetOpening({prevFuel:45},{nextFuel:''}),45);
+ assert.equal(c.aggregateSheetOpening({prevFuel:45},{nextFuel:8,_excluded:true}),45);
+});
+
+test('Month rollover updates only selected equipment and keeps next month receipts and hours',()=>{
+ const ast=ts.createSourceFile('equipment_report.js',fs.readFileSync(path.join(__dirname,'../equipment_report.js'),'utf8'),ts.ScriptTarget.Latest,true);
+ const next={selected:{prevFuel:'45',p1Fuel:'100',_workSheet:{hours:{'2027-01-01':3}}},other:{prevFuel:'99'}};
+ const writes=[];const c={String,JSON,isFullEquipmentMonth:()=>true,equipmentFullMonth:()=> '01.01-31.01',readEquipmentReportData:()=>next,localStorage:{setItem:(k,v)=>writes.push([k,JSON.parse(v)])}};
+ vm.createContext(c);vm.runInContext(ast.statements.find(n=>ts.isFunctionDeclaration(n)&&n.name?.text==='propagateNextFuelToNextPeriod').getText(ast),c);
+ c.propagateNextFuelToNextPeriod('01.12-31.12',{selected:{nextFuel:'28.7'}});
+ assert.equal(writes[0][0],'equipment_report_data_01.01-31.01');
+ assert.equal(writes[0][1].selected.prevFuel,'28.7');assert.equal(writes[0][1].selected.p1Fuel,'100');
+ assert.equal(writes[0][1].selected._workSheet.hours['2027-01-01'],3);assert.equal(writes[0][1].other.prevFuel,'99');
+ c.propagateNextFuelToNextPeriod('01.12-31.12',{selected:{nextFuel:0}});assert.equal(writes[1][1].selected.prevFuel,'0');
 });

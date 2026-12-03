@@ -67,6 +67,12 @@ function aggregateWaybillMatches(items, number) {
     return query ? items.filter(item => normalize(item.waybillNumber) === query) : [];
 }
 
+function aggregateSheetOpening(row,previous) {
+    const carried=previous&&!previous._excluded?previous.nextFuel:undefined;
+    const present=value=>value!==undefined&&value!==null&&String(value).trim()!=='';
+    return evaluateExpression(present(carried)?carried:(present(row.prevFuel)?row.prevFuel:0));
+}
+
 function aggregateSheetTemplateSeed(row,month,opening,rate,oil,receipts) {
     const totals=new Map();
     receipts.forEach(receipt=>totals.set(receipt.date,aggregateSheetRound((totals.get(receipt.date)||0)+receipt.amount)));
@@ -207,7 +213,7 @@ function aggregateSheetApplyReceipts(row,receipts,opening,month) {
         if(!item){alert('Агрегат не знайдено у вибраному звіті.');return;}
         const report=readEquipmentReportData(period),row=report[id]||{};
         const previous=readEquipmentReportData(equipmentFullMonth(period,-1))[id];
-        const opening=evaluateExpression(row.prevFuel??previous?.nextFuel??0);
+        const opening=aggregateSheetOpening(row,previous);
         const receipts=aggregateSheetReceipts(row,month);
         const inventory=getAllEquipmentList();
         const original=inventory.find(e=>e.category===item.category&&`${e.category}_${e.id}`===id);
@@ -235,6 +241,8 @@ function aggregateSheetApplyReceipts(row,receipts,opening,month) {
                 let initial;
                 try { if(localStorage.getItem(key+':source')===base)initial=JSON.parse(localStorage.getItem(key)); } catch(_){}
                 initial=initial||row._workSheet?.calculator||seed;
+                if(evaluateExpression(initial.rows?.[0]?.start)!==opening)initial=seed;
+                initial.rows[0].start=String(opening);
                 localStorage.setItem(key,JSON.stringify(initial));localStorage.setItem(key+':source',base);
                 child.equipmentReportEscape=equipmentReportEscape;
                 child.refreshAggregateWaybillOptions=()=>{};
@@ -262,9 +270,19 @@ function aggregateSheetApplyReceipts(row,receipts,opening,month) {
                 child.document.getElementById('agg-waybill-number')?.parentElement.parentElement.remove();
                 const title=child.document.querySelector('h3');
                 if(title)title.textContent='РОБОЧИЙ ЛИСТ АГРЕГАТА № '+(item.waybillNumber||'—');
-                const header=child.document.getElementById('agg-dropdown-header');
-                header.onclick=null;header.style.cursor='default';
-                child.document.getElementById('agg-header-text').textContent=item.category+': '+item.model+' (с/н '+item.serialNumber+')';
+                const selector=child.document.getElementById('agg-dropdown-box')?.parentElement;
+                if(selector){
+                    selector.style.display='none';selector.parentElement.style.gridTemplateColumns='1fr';
+                    const rateLabel=selector.nextElementSibling?.querySelector('label');
+                    if(rateLabel)rateLabel.textContent='Розхід агрегата (год) та мастило:';
+                }
+                const recalc=child.triggerRecalc;
+                child.triggerRecalc=(...args)=>{
+                    const start=child.document.getElementById('b-start-1');
+                    if(start){start.value=String(opening);start.readOnly=true;start.title='Залишок на кінець попереднього місяця';}
+                    return recalc(...args);
+                };
+                child.triggerRecalc();
                 child.printAggregatesReport=()=>child.print();
                 if(!canEdit)child.document.querySelectorAll('input,button,[onclick]').forEach(el=>{el.disabled=true;el.removeAttribute('onclick')});
                 const resize=()=>frame.style.height=Math.ceil(child.document.body.scrollHeight)+'px';
@@ -272,7 +290,7 @@ function aggregateSheetApplyReceipts(row,receipts,opening,month) {
                 errors.textContent=receipts.problems.join('\n');
             }catch(error){errors.textContent='Не вдалося відкрити калькулятор: '+error.message;}
         };
-        const script=new URL('aggregates_calc.js?v=20261203-exact-table',location.href).href;
+        const script=new URL('aggregates_calc.js?v=20261203-month-carry',location.href).href;
         frame.srcdoc=`<!doctype html><html lang="uk"><meta charset="utf-8"><style>html,body{margin:0;padding:0;background:transparent;font-family:Arial,sans-serif;color:#2c3e50}.action-btn{background:#27ae60;color:white;border:0;border-radius:3px;padding:8px 12px;font-weight:bold;cursor:pointer}@media print{#btn-reset-agg-calc,.print-btn{display:none!important}[style*="overflow-y: auto"]{max-height:none!important;overflow:visible!important}table{break-inside:auto}tr{break-inside:avoid}}</style><div id="aggregates-calc-container"></div><script src="${esc(script)}"><\/script></html>`;
         root.querySelector('[data-template-save]').onclick=()=>{
             try {
@@ -291,6 +309,8 @@ function aggregateSheetApplyReceipts(row,receipts,opening,month) {
                 const next=aggregateSheetSaveReport(fresh,id,state,result,true);
                 aggregateSheetApplyReceipts(next[id],extracted.receipts,state.opening,month);
                 localStorage.setItem('equipment_report_data_'+period,JSON.stringify(next));
+                const monthDays=new Date(Number(month.slice(0,4)),Number(month.slice(5)),0).getDate();
+                if(latest.days.length===monthDays)propagateNextFuelToNextPeriod(period,{[id]:next[id]});
                 saveEquipmentMonthlyHours({value:String(result.totalHours)},generatorHoursIdentity(item),item.serialNumber,period);
                 current.base=reportFingerprint(next[id]);
                 localStorage.setItem(key+':source',current.base);
