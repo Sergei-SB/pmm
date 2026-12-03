@@ -358,7 +358,9 @@ function aggregateSheetApplyReceipts(row,receipts,opening,month) {
                     let balance=opening;
                     for(let index=1;index<=10;index++){
                         const start=child.document.getElementById(`b-start-${index}`),end=child.document.getElementById(`b-end-${index}`);
-                        if(!rowLocks[index]&&start){start.value=String(balance);start.dataset.auto='true';start.readOnly=true;}
+                        const locked=rowLocks[index]?.row;
+                        const fixedValues=locked&&[locked.days,locked.rec,locked.end].some(value=>value!=null&&String(value).trim()!=='');
+                        if(!fixedValues&&start){start.value=String(balance);start.dataset.auto='true';start.readOnly=true;}
                         if(end?.value.trim()!==''&&Number.isFinite(Number(end.value)))balance=Number(end.value);
                         const rec=child.document.getElementById(`b-rec-${index}`),spent=child.document.getElementById(`b-spent-${index}`);
                         if(!rowLocks[index]&&spent&&end?.value.trim()!=='')spent.value=String(aggregateSheetRound(Number(start.value)+(Number(rec?.value)||0)-Number(end.value)));
@@ -505,7 +507,7 @@ function aggregateSheetApplyReceipts(row,receipts,opening,month) {
                 errors.textContent=receipts.problems.join('\n');
             }catch(error){errors.textContent='Не вдалося відкрити калькулятор: '+error.message;}
         };
-        const script=new URL('aggregates_calc.js?v=20261203-balance-chain',location.href).href;
+        const script=new URL('aggregates_calc.js?v=20261203-empty-row-carry',location.href).href;
         frame.srcdoc=`<!doctype html><html lang="uk"><meta charset="utf-8"><style>html,body{margin:0;padding:0;background:transparent;font-family:Arial,sans-serif;color:#2c3e50}.action-btn{background:#27ae60;color:white;border:0;border-radius:3px;padding:8px 12px;font-weight:bold;cursor:pointer}@media print{#btn-reset-agg-calc,.print-btn{display:none!important}[style*="overflow-y: auto"]{max-height:none!important;overflow:visible!important}table{break-inside:auto}tr{break-inside:avoid}}</style><div id="aggregates-calc-container"></div><script src="${esc(script)}"><\/script></html>`;
         root.querySelector('[data-template-save]').onclick=()=>{
             try {
