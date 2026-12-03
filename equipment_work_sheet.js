@@ -317,6 +317,15 @@ function aggregateSheetApplyReceipts(row,receipts,opening,month) {
                     latest={days,rate:aggregateInventoryNumber(eq.consumption),problems};
                 };
                 child.renderAggregatesCalcView();
+                const receiptTable=child.document.getElementById('b-receipt-date-1')?.closest('table');
+                if(receiptTable){
+                    for(const tableRow of receiptTable.rows){
+                        const dateCell=tableRow.cells[3];
+                        if(dateCell)tableRow.insertBefore(dateCell,tableRow.cells[0]);
+                    }
+                    const dateHeading=receiptTable.tHead?.rows[0]?.cells[0];
+                    if(dateHeading){dateHeading.style.width='105px';dateHeading.style.minWidth='85px';}
+                }
                 child.document.getElementById('agg-waybill-number')?.parentElement.parentElement.remove();
                 const title=child.document.querySelector('h3');
                 if(title)title.textContent='РОБОЧИЙ ЛИСТ АГРЕГАТА № '+(item.waybillNumber||'—');
@@ -340,7 +349,7 @@ function aggregateSheetApplyReceipts(row,receipts,opening,month) {
                 errors.textContent=receipts.problems.join('\n');
             }catch(error){errors.textContent='Не вдалося відкрити калькулятор: '+error.message;}
         };
-        const script=new URL('aggregates_calc.js?v=20261203-sheet-period',location.href).href;
+        const script=new URL('aggregates_calc.js?v=20261203-date-first',location.href).href;
         frame.srcdoc=`<!doctype html><html lang="uk"><meta charset="utf-8"><style>html,body{margin:0;padding:0;background:transparent;font-family:Arial,sans-serif;color:#2c3e50}.action-btn{background:#27ae60;color:white;border:0;border-radius:3px;padding:8px 12px;font-weight:bold;cursor:pointer}@media print{#btn-reset-agg-calc,.print-btn{display:none!important}[style*="overflow-y: auto"]{max-height:none!important;overflow:visible!important}table{break-inside:auto}tr{break-inside:avoid}}</style><div id="aggregates-calc-container"></div><script src="${esc(script)}"><\/script></html>`;
         root.querySelector('[data-template-save]').onclick=()=>{
             try {
