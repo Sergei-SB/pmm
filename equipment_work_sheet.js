@@ -332,6 +332,12 @@ function aggregateSheetApplyReceipts(row,receipts,opening,month) {
                     child.saveAggCalcState();
                     localStorage.setItem(key+':source',current.base??base);
                 };
+                for(let rowIndex=1;rowIndex<=10;rowIndex++){
+                    const dateField=child.document.getElementById(`b-receipt-date-${rowIndex}`);
+                    const dateControls=dateField?.parentElement;
+                    dateControls?.querySelector('button')?.remove();
+                    dateControls?.querySelector('input[type="date"]')?.remove();
+                }
                 const receiptTable=child.document.getElementById('b-receipt-date-1')?.closest('table');
                 if(receiptTable){
                     for(const tableRow of receiptTable.rows){
@@ -364,7 +370,7 @@ function aggregateSheetApplyReceipts(row,receipts,opening,month) {
                 errors.textContent=receipts.problems.join('\n');
             }catch(error){errors.textContent='Не вдалося відкрити калькулятор: '+error.message;}
         };
-        const script=new URL('aggregates_calc.js?v=20261203-period-state',location.href).href;
+        const script=new URL('aggregates_calc.js?v=20261203-manual-date',location.href).href;
         frame.srcdoc=`<!doctype html><html lang="uk"><meta charset="utf-8"><style>html,body{margin:0;padding:0;background:transparent;font-family:Arial,sans-serif;color:#2c3e50}.action-btn{background:#27ae60;color:white;border:0;border-radius:3px;padding:8px 12px;font-weight:bold;cursor:pointer}@media print{#btn-reset-agg-calc,.print-btn{display:none!important}[style*="overflow-y: auto"]{max-height:none!important;overflow:visible!important}table{break-inside:auto}tr{break-inside:avoid}}</style><div id="aggregates-calc-container"></div><script src="${esc(script)}"><\/script></html>`;
         root.querySelector('[data-template-save]').onclick=()=>{
             try {
