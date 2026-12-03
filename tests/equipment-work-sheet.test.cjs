@@ -1,7 +1,7 @@
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm'),ts=require('typescript');
 function fixture(){
  const c={Date,Number,JSON,Error,Math,evaluateExpression:v=>String(v||'').split('+').reduce((s,n)=>s+(Number(n.replace(',','.'))||0),0)};vm.createContext(c);
- for(const [file,names]of [['equipment_report.js',['equipmentSummaryDates']],['aggregates_calc.js',['aggregateInventoryNumber']],['equipment_work_sheet.js',['aggregateSheetOpening','aggregateSheetReceipts','aggregateSheetCalculate','aggregateSheetSaveReport','aggregateSheetInventoryRate','aggregateSheetTemplateSeed','aggregateSheetTemplateData','aggregateSheetApplyReceipts']]]){
+ for(const [file,names]of [['equipment_report.js',['equipmentSummaryDates']],['aggregates_calc.js',['aggregateInventoryNumber']],['equipment_work_sheet.js',['aggregateSheetRestoreCalculator','aggregateSheetOpening','aggregateSheetReceipts','aggregateSheetCalculate','aggregateSheetSaveReport','aggregateSheetInventoryRate','aggregateSheetTemplateSeed','aggregateSheetTemplateData','aggregateSheetApplyReceipts']]]){
   const ast=ts.createSourceFile(file,fs.readFileSync(path.join(__dirname,'..',file),'utf8'),ts.ScriptTarget.Latest,true);
   if(file==='equipment_work_sheet.js')vm.runInContext('const aggregateSheetRound = value => Math.round((Number(value)+1e-10)*100)/100;',c);
   for(const name of names)vm.runInContext(ast.statements.find(n=>ts.isFunctionDeclaration(n)&&n.name?.text===name).getText(ast),c);
@@ -100,4 +100,14 @@ test('Month rollover updates only selected equipment and keeps next month receip
  assert.equal(writes[0][1].selected.prevFuel,'28.7');assert.equal(writes[0][1].selected.p1Fuel,'100');
  assert.equal(writes[0][1].selected._workSheet.hours['2027-01-01'],3);assert.equal(writes[0][1].other.prevFuel,'99');
  c.propagateNextFuelToNextPeriod('01.12-31.12',{selected:{nextFuel:0}});assert.equal(writes[1][1].selected.prevFuel,'0');
+});
+
+test('Period restore preserves all calculator rows and daily hours when opening balance changes',()=>{
+ const c=fixture();const draft={rows:Array.from({length:10},(_,i)=>({start:'38',days:i===0?'30':'',rec:i===0?'100':'',receiptDate:'01.11'})),manualMotoHours:{'1_0':8},customCons:'1.1'};
+ const restored=c.aggregateSheetRestoreCalculator(draft,null,{rows:[]},false,28.7);
+ assert.equal(restored.rows[0].start,'28.7');assert.equal(restored.rows[0].days,'30');assert.equal(restored.rows[0].rec,'100');assert.equal(restored.manualMotoHours['1_0'],8);
+ assert.equal(draft.rows[0].start,'38');
+ const saved={...draft,customCons:'2'};
+ assert.equal(c.aggregateSheetRestoreCalculator(draft,saved,draft,false,0).customCons,'2');
+ assert.equal(c.aggregateSheetRestoreCalculator(draft,saved,draft,true,0).customCons,'1.1');
 });

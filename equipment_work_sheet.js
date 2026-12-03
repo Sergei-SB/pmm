@@ -73,6 +73,14 @@ function aggregateSheetOpening(row,previous) {
     return evaluateExpression(present(carried)?carried:(present(row.prevFuel)?row.prevFuel:0));
 }
 
+function aggregateSheetRestoreCalculator(draft,saved,seed,sameSource,opening) {
+    const valid=value=>value&&Array.isArray(value.rows)&&value.rows.length===10;
+    const source=valid(draft)&&(sameSource||!valid(saved))?draft:(valid(saved)?saved:seed);
+    const result=JSON.parse(JSON.stringify(source));
+    result.rows[0].start=String(opening);
+    return result;
+}
+
 function aggregateSheetTemplateSeed(row,month,opening,rate,oil,receipts) {
     const totals=new Map();
     receipts.forEach(receipt=>totals.set(receipt.date,aggregateSheetRound((totals.get(receipt.date)||0)+receipt.amount)));
@@ -202,6 +210,7 @@ function aggregateSheetApplyReceipts(row,receipts,opening,month) {
         document.body.append(dialog);dialog.showModal();render();
     };
     function openFromHash() {
+        current?.persist?.();
         if(!location.hash.startsWith('#aggregate-work-sheet?')) {
             document.getElementById('aggregate-work-sheet-page')?.remove();
             document.body.classList.remove('aggregate-sheet-active');style.remove();current=null;return;
@@ -256,6 +265,7 @@ function aggregateSheetApplyReceipts(row,receipts,opening,month) {
             };
         }
         const search=root.querySelector('[data-sheet-search]');
+        search.querySelector('input').value=String(item.waybillNumber??'');
         const searchResults=root.querySelector('[data-sheet-search-results]');
         const options=search.querySelector('datalist');
         for(const candidate of getEquipmentReportItems(period)){
@@ -289,9 +299,9 @@ function aggregateSheetApplyReceipts(row,receipts,opening,month) {
             try {
                 child._aggregateCalcStateKey=key;child._aggregateCalcYear=month.slice(0,4);
                 let initial;
-                try { if(localStorage.getItem(key+':source')===base)initial=JSON.parse(localStorage.getItem(key)); } catch(_){}
-                initial=initial||row._workSheet?.calculator||seed;
-                if(evaluateExpression(initial.rows?.[0]?.start)!==opening)initial=seed;
+                let draft;
+                try { draft=JSON.parse(localStorage.getItem(key)); } catch(_){}
+                initial=aggregateSheetRestoreCalculator(draft,row._workSheet?.calculator,seed,localStorage.getItem(key+':source')===base,opening);
                 initial.rows[0].start=String(opening);
                 localStorage.setItem(key,JSON.stringify(initial));localStorage.setItem(key+':source',base);
                 child.equipmentReportEscape=equipmentReportEscape;
@@ -317,6 +327,11 @@ function aggregateSheetApplyReceipts(row,receipts,opening,month) {
                     latest={days,rate:aggregateInventoryNumber(eq.consumption),problems};
                 };
                 child.renderAggregatesCalcView();
+                current.persist=()=>{
+                    if(!frame.isConnected)return;
+                    child.saveAggCalcState();
+                    localStorage.setItem(key+':source',current.base??base);
+                };
                 const receiptTable=child.document.getElementById('b-receipt-date-1')?.closest('table');
                 if(receiptTable){
                     for(const tableRow of receiptTable.rows){
@@ -349,7 +364,7 @@ function aggregateSheetApplyReceipts(row,receipts,opening,month) {
                 errors.textContent=receipts.problems.join('\n');
             }catch(error){errors.textContent='Не вдалося відкрити калькулятор: '+error.message;}
         };
-        const script=new URL('aggregates_calc.js?v=20261203-date-first',location.href).href;
+        const script=new URL('aggregates_calc.js?v=20261203-period-state',location.href).href;
         frame.srcdoc=`<!doctype html><html lang="uk"><meta charset="utf-8"><style>html,body{margin:0;padding:0;background:transparent;font-family:Arial,sans-serif;color:#2c3e50}.action-btn{background:#27ae60;color:white;border:0;border-radius:3px;padding:8px 12px;font-weight:bold;cursor:pointer}@media print{#btn-reset-agg-calc,.print-btn{display:none!important}[style*="overflow-y: auto"]{max-height:none!important;overflow:visible!important}table{break-inside:auto}tr{break-inside:avoid}}</style><div id="aggregates-calc-container"></div><script src="${esc(script)}"><\/script></html>`;
         root.querySelector('[data-template-save]').onclick=()=>{
             try {
@@ -379,10 +394,11 @@ function aggregateSheetApplyReceipts(row,receipts,opening,month) {
         };
     }
     const style=document.createElement('style');style.textContent=`body.aggregate-sheet-active .view-section{display:none!important}.aggregate-sheet-page{max-width:1092px;margin:auto;padding:20px;font:14px Arial,sans-serif;color:#2c3e50}.sheet-toolbar{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px}.sheet-period-control{display:flex;align-items:center;gap:9px;background:#f4f6f7;border:1px solid #bdc3c7;border-radius:4px;padding:5px 9px}.sheet-period-control button{background:#34495e;color:#fff;border:0;border-radius:2px;cursor:pointer;padding:2px 7px}.sheet-period-control select{height:25px;border:1px solid #95a5a6;border-radius:3px;background:#fff;color:#2c3e50;padding:2px 6px}.sheet-number-search{display:flex;gap:6px;align-items:center;margin:0}.sheet-number-search input{box-sizing:border-box;width:195px;height:33px;border:1px solid #bdc3c7;border-radius:3px;padding:6px 9px;font:14px Arial,sans-serif}[data-sheet-search-results]{margin-bottom:10px}[data-sheet-search-results]:empty{display:none}[data-sheet-search-results] button{margin:4px}.template-period{font-size:12px;margin:0 0 12px}.aggregate-template-frame{display:block;width:100%;min-height:650px;border:0;overflow:hidden}[data-template-errors]{color:#b03a2e;white-space:pre-line}[data-template-errors]:empty{display:none}[data-template-status]{font-size:13px}@media print{body>*:not(main):not(.aggregate-sheet-page){display:none!important}main>*:not(.aggregate-sheet-page){display:none!important}.sheet-toolbar,[data-sheet-search-results],[data-template-status],[data-template-errors]{display:none!important}.aggregate-sheet-page{padding:0;max-width:none}}`;
+    window.addEventListener('beforeunload',()=>current?.persist?.());
     window.addEventListener('hashchange',openFromHash);
     document.addEventListener('click',event=>{
         if(current&&event.target.closest('.nav-btn')){
-            current.root.remove();document.body.classList.remove('aggregate-sheet-active');style.remove();
+            current.persist?.();current.root.remove();document.body.classList.remove('aggregate-sheet-active');style.remove();
             history.replaceState(null,'',location.pathname+location.search);current=null;
         }
     });
