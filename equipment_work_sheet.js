@@ -73,6 +73,17 @@ function aggregateSheetOpening(row,previous) {
     return evaluateExpression(present(carried)?carried:(present(row.prevFuel)?row.prevFuel:0));
 }
 
+function aggregateSheetClosingBalance(calc) {
+    let closing=null;
+    for(const row of calc?.rows||[]){
+        if(row.end===undefined||row.end===null||String(row.end).trim()==='')continue;
+        const value=Number(String(row.end).replace(',','.'));
+        if(!Number.isFinite(value)||value<0)return null;
+        closing=value;
+    }
+    return closing;
+}
+
 function aggregateSheetCanEdit(role,month,today) {
     return !['user','moderator'].includes(role)||month>=today;
 }
@@ -339,7 +350,22 @@ function aggregateSheetApplyReceipts(row,receipts,opening,month) {
                 const signature=()=>sheetRole()+'|'+todayMonth()+'|'+localStorage.getItem(key)+'|'+JSON.stringify(readEquipmentReportData(period)[id]||{});
                 child.saveAggCalcState=(...args)=>{
                     if(!editable())return;
-                    const result=originalSave(...args);current.signature=signature();return result;
+                    const result=originalSave(...args);
+                    const closing=aggregateSheetClosingBalance(child.loadAggCalcState());
+                    if(closing!==null){
+                        const fresh=readEquipmentReportData(period);
+                        if(reportFingerprint(fresh[id])===(current.base??base)){
+                            const entry=fresh[id]||{};
+                            if(String(entry.nextFuel??'')!==String(closing)){
+                                fresh[id]={...entry,nextFuel:String(closing)};
+                                localStorage.setItem('equipment_report_data_'+period,JSON.stringify(fresh));
+                            }
+                            propagateNextFuelToNextPeriod(period,{[id]:{nextFuel:String(closing)}});
+                            current.base=reportFingerprint(fresh[id]);
+                            localStorage.setItem(key+':source',current.base);
+                        }
+                    }
+                    current.signature=signature();return result;
                 };
                 current.signature=signature();
                 current.refresh=()=>{
@@ -404,7 +430,7 @@ function aggregateSheetApplyReceipts(row,receipts,opening,month) {
                 errors.textContent=receipts.problems.join('\n');
             }catch(error){errors.textContent='Не вдалося відкрити калькулятор: '+error.message;}
         };
-        const script=new URL('aggregates_calc.js?v=20261203-compact-gap',location.href).href;
+        const script=new URL('aggregates_calc.js?v=20261203-instant-carry',location.href).href;
         frame.srcdoc=`<!doctype html><html lang="uk"><meta charset="utf-8"><style>html,body{margin:0;padding:0;background:transparent;font-family:Arial,sans-serif;color:#2c3e50}.action-btn{background:#27ae60;color:white;border:0;border-radius:3px;padding:8px 12px;font-weight:bold;cursor:pointer}@media print{#btn-reset-agg-calc,.print-btn{display:none!important}[style*="overflow-y: auto"]{max-height:none!important;overflow:visible!important}table{break-inside:auto}tr{break-inside:avoid}}</style><div id="aggregates-calc-container"></div><script src="${esc(script)}"><\/script></html>`;
         root.querySelector('[data-template-save]').onclick=()=>{
             try {
@@ -423,8 +449,7 @@ function aggregateSheetApplyReceipts(row,receipts,opening,month) {
                 const next=aggregateSheetSaveReport(fresh,id,state,result,true);
                 aggregateSheetApplyReceipts(next[id],extracted.receipts,state.opening,month);
                 localStorage.setItem('equipment_report_data_'+period,JSON.stringify(next));
-                const monthDays=new Date(Number(month.slice(0,4)),Number(month.slice(5)),0).getDate();
-                if(latest.days.length===monthDays)propagateNextFuelToNextPeriod(period,{[id]:next[id]});
+                propagateNextFuelToNextPeriod(period,{[id]:next[id]});
                 const hoursId=generatorHoursIdentity(item);
                 const previousHours=readEquipmentMonthlyHours(month,hoursId);
                 localStorage.setItem(equipmentHoursKey(month,hoursId),JSON.stringify({hours:result.totalHours,start:previousHours?.start||month+'-01',serialNumber:item.serialNumber||''}));

@@ -1,7 +1,7 @@
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm'),ts=require('typescript');
 function fixture(){
  const c={Date,Number,JSON,Error,Math,evaluateExpression:v=>String(v||'').split('+').reduce((s,n)=>s+(Number(n.replace(',','.'))||0),0)};vm.createContext(c);
- for(const [file,names]of [['equipment_report.js',['equipmentSummaryDates']],['aggregates_calc.js',['aggregateInventoryNumber']],['equipment_work_sheet.js',['aggregateSheetCanEdit','aggregateSheetRestoreCalculator','aggregateSheetOpening','aggregateSheetReceipts','aggregateSheetCalculate','aggregateSheetSaveReport','aggregateSheetInventoryRate','aggregateSheetTemplateSeed','aggregateSheetTemplateData','aggregateSheetApplyReceipts']]]){
+ for(const [file,names]of [['equipment_report.js',['equipmentSummaryDates']],['aggregates_calc.js',['aggregateInventoryNumber']],['equipment_work_sheet.js',['aggregateSheetClosingBalance','aggregateSheetCanEdit','aggregateSheetRestoreCalculator','aggregateSheetOpening','aggregateSheetReceipts','aggregateSheetCalculate','aggregateSheetSaveReport','aggregateSheetInventoryRate','aggregateSheetTemplateSeed','aggregateSheetTemplateData','aggregateSheetApplyReceipts']]]){
   const ast=ts.createSourceFile(file,fs.readFileSync(path.join(__dirname,'..',file),'utf8'),ts.ScriptTarget.Latest,true);
   if(file==='equipment_work_sheet.js')vm.runInContext('const aggregateSheetRound = value => Math.round((Number(value)+1e-10)*100)/100;',c);
   for(const name of names)vm.runInContext(ast.statements.find(n=>ts.isFunctionDeclaration(n)&&n.name?.text===name).getText(ast),c);
@@ -118,4 +118,12 @@ test('All roles edit current month; User and Moderator only view previous months
  assert.equal(c.aggregateSheetCanEdit(role,'2026-12','2026-12'),true);
  assert.equal(c.aggregateSheetCanEdit(role,'2025-12','2026-01'),false);
  }for(const role of ['admin','developer','dev'])assert.equal(c.aggregateSheetCanEdit(role,'2026-11','2026-12'),true);
+});
+
+test('Immediate carry uses actual last closing balance without requiring a full schedule',()=>{
+ const c=fixture();assert.equal(c.aggregateSheetClosingBalance({rows:[{days:'',end:'12'},{start:'12',end:''}]}),12);
+ assert.equal(c.aggregateSheetClosingBalance({rows:[{end:'12'},{end:'0'}]}),0);
+ assert.equal(c.aggregateSheetClosingBalance({rows:[{end:'12,7'}]}),12.7);
+ assert.equal(c.aggregateSheetClosingBalance({rows:[{end:''}]}),null);
+ assert.equal(c.aggregateSheetClosingBalance({rows:[{end:'-1'}]}),null);
 });
