@@ -49,6 +49,12 @@ function aggregateSheetSaveReport(data,id,state,result,canEdit) {
     return next;
 }
 
+function aggregateWaybillMatches(items, number) {
+    const normalize = value => String(value ?? '').normalize('NFKC').trim().toLocaleLowerCase('uk-UA');
+    const query = normalize(number);
+    return query ? items.filter(item => normalize(item.waybillNumber) === query) : [];
+}
+
 (() => {
     const esc=value=>equipmentReportEscape(value);
     const fmt=value=>Number(value||0).toFixed(2).replace('.',',');
@@ -59,23 +65,58 @@ function aggregateSheetSaveReport(data,id,state,result,canEdit) {
         return aggregateInventoryNumber(inventory?.consumption);
     }
     function reportFingerprint(row) {return JSON.stringify(['prevFuel','p1Fuel','p1Date','p2Fuel','p2Date','p3Fuel','p3Date','nextFuel','_workSheet'].map(key=>row?.[key]??null));}
+    function openWaybill(item, month) {
+        const input = document.getElementById('agg-waybill-number');
+        if (input) { input.value = String(item.waybillNumber ?? ''); saveAggCalcState(); }
+        location.hash = 'aggregate-work-sheet?' + new URLSearchParams({id:item.uniqueId, month});
+    }
+    window.refreshAggregateWaybillOptions = function() {
+        const options = document.getElementById('agg-waybill-options');
+        if (!options) return;
+        const status = document.getElementById('agg-waybill-status');
+        try {
+            saveCurrentEquipmentReportSilently();
+            const period = equipmentFullMonth(equipmentReportPeriod());
+            const items = getEquipmentReportItems(period).filter(item => String(item.waybillNumber ?? '').trim());
+            options.replaceChildren();
+            for (const item of items) {
+                const option = document.createElement('option');
+                option.value = String(item.waybillNumber);
+                option.label = [item.model, item.serialNumber, item.subdivision].filter(Boolean).join(' — ');
+                options.append(option);
+            }
+            if (status) status.textContent = items.length
+                ? ''
+                : `У «Звіті по обладнанню» за ${period} ще немає номерів Д/Л.`;
+        } catch (_) {
+            options.replaceChildren();
+            if (status) status.textContent = 'Не вдалося прочитати номери. Перевірте «Звіт по обладнанню».';
+        }
+    };
     window.openAggregateWaybillChooser = function() {
         saveCurrentEquipmentReportSilently();
         const period=equipmentFullMonth(equipmentReportPeriod());
+        const monthInfo=equipmentHoursMonth(period);
+        if (!monthInfo) return;
+        const initialQuery=document.getElementById('agg-waybill-number')?.value.trim() || '';
+        const matches=aggregateWaybillMatches(getEquipmentReportItems(period), initialQuery);
+        if(matches.length===1){openWaybill(matches[0],monthInfo.month);return;}
         const dialog=document.createElement('dialog');dialog.style.cssText='width:min(760px,90vw);border:1px solid #bdc3c7;border-radius:6px;padding:20px';
         dialog.innerHTML=`<h2>За № дорожнього листа</h2><label>Місяць <input type="month" value="${equipmentHoursMonth(period).month}"></label><p><input type="search" placeholder="№ Д/Л, модель, серійний номер або підрозділ" aria-label="Пошук дорожнього листа" style="width:100%;padding:8px;box-sizing:border-box"></p><div style="max-height:55vh;overflow:auto" data-sheet-options></div><p><button type="button" class="action-btn" data-close>Закрити</button></p>`;
+        dialog.querySelector('[type=search]').value=initialQuery;
         const render=()=>{
             const month=dialog.querySelector('[type=month]').value;if(!month)return;
             const report=equipmentFullMonth('01.'+month.slice(5)+'.'+month.slice(0,4));
             const query=dialog.querySelector('[type=search]').value.toLocaleLowerCase().trim();
-            const items=getEquipmentReportItems(report).filter(item=>[item.waybillNumber,item.model,item.serialNumber,item.subdivision].join(' ').toLocaleLowerCase().includes(query));
+            const allItems=getEquipmentReportItems(report);
+            const exact=aggregateWaybillMatches(allItems,query);
+            const items=exact.length ? exact : allItems.filter(item=>[item.waybillNumber,item.model,item.serialNumber,item.subdivision].join(' ').toLocaleLowerCase().includes(query));
             const box=dialog.querySelector('[data-sheet-options]');box.replaceChildren();
             for(const item of items){
                 const button=document.createElement('button');button.type='button';button.className='action-btn';button.style.cssText='display:block;width:100%;margin:5px 0;text-align:left';
                 button.textContent=`№ ${item.waybillNumber||'не вказано'} · ${item.model} · ${item.serialNumber||'без серійного номера'} · ${item.subdivision||'Без підрозділу'}`;
                 button.onclick=()=>{
-                    const url=new URL(location.href);url.hash='aggregate-work-sheet?'+new URLSearchParams({id:item.uniqueId,month});
-                    dialog.close();location.hash=url.hash;
+                    dialog.close();openWaybill(item,month);
                 };box.append(button);
             }
             if(!items.length)box.textContent='За цим пошуком обладнання не знайдено.';

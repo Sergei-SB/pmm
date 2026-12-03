@@ -34,6 +34,7 @@ function saveAggCalcState() {
         }
 
         const state = {
+            waybillNumber: document.getElementById('agg-waybill-number')?.value || '',
             selectedAggIndex: window._selectedAggIndex !== undefined ? window._selectedAggIndex : 'custom',
             customAggText: window._customAggText || '',
             customCons: document.getElementById('custom-cons-input')?.value || '3.33',
@@ -178,7 +179,18 @@ function renderAggregatesCalcView() {
     const oilExpr = (savedState && savedState.oilCalcExpr) ? savedState.oilCalcExpr : '';
 
     let html = `
-        <div style="margin:0 auto 12px;max-width:1050px"><button type="button" class="action-btn" onclick="openAggregateWaybillChooser()">За № дорожнього листа</button></div>
+        <div style="margin:0 auto 12px;max-width:1050px">
+            <div style="display:inline-flex;align-items:stretch;gap:0;max-width:100%;vertical-align:middle">
+                <button type="button" class="action-btn" onclick="openAggregateWaybillChooser()" style="height:31px;margin:0;padding:6px 12px;border:1px solid #27ae60;border-radius:4px 0 0 4px;background:#27ae60;color:white;white-space:nowrap;box-sizing:border-box;font-size:13px;font-weight:bold;cursor:pointer">За № дорожнього листа</button>
+                <input type="text" id="agg-waybill-number" list="agg-waybill-options" aria-label="Номер дорожнього листа зі звіту по обладнанню"
+                    placeholder="№" autocomplete="off" value="${equipmentReportEscape(savedState?.waybillNumber || '')}"
+                    onfocus="refreshAggregateWaybillOptions()" oninput="saveAggCalcState(); document.getElementById('agg-waybill-status').textContent = '';"
+                    onkeydown="if(event.key === 'Enter'){event.preventDefault();openAggregateWaybillChooser();}"
+                    style="width:96px;min-width:0;height:31px;margin:0;padding:6px 8px;border:1px solid #27ae60;border-left:0;border-radius:0 4px 4px 0;background:white;box-sizing:border-box;font-size:13px;font-weight:bold;text-align:center;outline-offset:2px">
+                <datalist id="agg-waybill-options"></datalist>
+            </div>
+            <div id="agg-waybill-status" role="status" style="font-size:12px;color:#555"></div>
+        </div>
         <div style="background: white; padding: 20px; border-radius: 6px; border: 1px solid #bdc3c7; max-width: 1050px; margin: 0 auto;">
             <!-- ЦЕНТРАЛЬНИЙ ЗАГОЛОВОК ТА КНОПКИ -->
             <div style="position: relative; display: flex; align-items: center; justify-content: space-between; border-bottom: 2px solid #2e7d32; padding-bottom: 10px; margin-bottom: 15px;">
@@ -337,6 +349,7 @@ function renderAggregatesCalcView() {
     `;
 
     container.innerHTML = html;
+    window.refreshAggregateWaybillOptions?.();
     renderAggDropdownItems(allEquipment);
     onSelectedEquipmentChange();
 
