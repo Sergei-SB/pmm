@@ -239,7 +239,11 @@ function aggregateSheetApplyReceipts(row,receipts,opening,month) {
         if(!item){alert('Агрегат не знайдено у вибраному звіті.');return;}
         const report=readEquipmentReportData(period),row=report[id]||{};
         const previous=readEquipmentReportData(equipmentFullMonth(period,-1))[id];
-        const opening=row._periodLocked?evaluateExpression(row.prevFuel):aggregateSheetOpening(row,previous);
+        const previousDate=new Date(Date.UTC(Number(month.slice(0,4)),Number(month.slice(5))-2,1));
+        const previousMonth=previousDate.toISOString().slice(0,7);
+        let previousClosing=null;
+        try {previousClosing=aggregateSheetClosingBalance(JSON.parse(localStorage.getItem('aggregate_waybill_calculator:'+previousMonth+':'+id)||'null'));}catch(_){}
+        const opening=row._periodLocked?evaluateExpression(row.prevFuel):aggregateSheetOpening(row,previousClosing!==null?{...previous,nextFuel:previousClosing}:previous);
         const receipts=aggregateSheetReceipts(row,month);
         const inventory=getAllEquipmentList();
         const original=inventory.find(e=>e.category===item.category&&`${e.category}_${e.id}`===id);
@@ -350,6 +354,16 @@ function aggregateSheetApplyReceipts(row,receipts,opening,month) {
                 if(row._periodLocked)child.saveAggCalcState=()=>{};
                 child.renderAggregatesCalcView();
                 const rowLocks={...row._rowLocks};
+                const chainRows=()=>{
+                    let balance=opening;
+                    for(let index=1;index<=10;index++){
+                        const start=child.document.getElementById(`b-start-${index}`),end=child.document.getElementById(`b-end-${index}`);
+                        if(!rowLocks[index]&&start){start.value=String(balance);start.dataset.auto='true';start.readOnly=true;}
+                        if(end?.value.trim()!==''&&Number.isFinite(Number(end.value)))balance=Number(end.value);
+                        const rec=child.document.getElementById(`b-rec-${index}`),spent=child.document.getElementById(`b-spent-${index}`);
+                        if(!rowLocks[index]&&spent&&end?.value.trim()!=='')spent.value=String(aggregateSheetRound(Number(start.value)+(Number(rec?.value)||0)-Number(end.value)));
+                    }
+                };
                 const restoreRows=()=>{
                     for(const [index,locked] of Object.entries(rowLocks)){
                         for(const [field,prefix] of [['days','days'],['start','start'],['rec','rec'],['end','end'],['receiptDate','receipt-date'],['spent','spent']]){
@@ -366,7 +380,7 @@ function aggregateSheetApplyReceipts(row,receipts,opening,month) {
                 const signature=()=>sheetRole()+'|'+todayMonth()+'|'+localStorage.getItem(key)+'|'+JSON.stringify(readEquipmentReportData(period)[id]||{});
                 child.saveAggCalcState=(...args)=>{
                     if(!editable())return;
-                    restoreRows();
+                    restoreRows();chainRows();
                     const result=originalSave(...args);
                     const calc=child.loadAggCalcState();
                     const closing=aggregateSheetClosingBalance(calc);
@@ -466,8 +480,8 @@ function aggregateSheetApplyReceipts(row,receipts,opening,month) {
                     const start=child.document.getElementById('b-start-1');
                     if(start){start.value=String(opening);start.readOnly=true;start.title='Залишок на кінець попереднього місяця';}
                     restoreRows();
-                    child.updateVariantBSummary();
-                    const result=recalc(...args);restoreRows();child.saveAggCalcState();return result;
+                    chainRows();child.updateVariantBSummary();
+                    const result=recalc(...args);restoreRows();chainRows();child.updateVariantBSummary();child.saveAggCalcState();return result;
                 };
                 child.triggerRecalc();
                 const ratesBox=child.document.getElementById('eq-rates-info-box');
@@ -491,7 +505,7 @@ function aggregateSheetApplyReceipts(row,receipts,opening,month) {
                 errors.textContent=receipts.problems.join('\n');
             }catch(error){errors.textContent='Не вдалося відкрити калькулятор: '+error.message;}
         };
-        const script=new URL('aggregates_calc.js?v=20261203-admin-unlock',location.href).href;
+        const script=new URL('aggregates_calc.js?v=20261203-balance-chain',location.href).href;
         frame.srcdoc=`<!doctype html><html lang="uk"><meta charset="utf-8"><style>html,body{margin:0;padding:0;background:transparent;font-family:Arial,sans-serif;color:#2c3e50}.action-btn{background:#27ae60;color:white;border:0;border-radius:3px;padding:8px 12px;font-weight:bold;cursor:pointer}@media print{#btn-reset-agg-calc,.print-btn{display:none!important}[style*="overflow-y: auto"]{max-height:none!important;overflow:visible!important}table{break-inside:auto}tr{break-inside:avoid}}</style><div id="aggregates-calc-container"></div><script src="${esc(script)}"><\/script></html>`;
         root.querySelector('[data-template-save]').onclick=()=>{
             try {
