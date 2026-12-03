@@ -227,8 +227,34 @@ function aggregateSheetApplyReceipts(row,receipts,opening,month) {
         if(!style.isConnected)document.head.append(style);
         document.getElementById(root.id)?.remove();
         document.querySelectorAll('.view-section').forEach(el=>{el.classList.remove('active');el.style.display='none';});
-        root.innerHTML=`<div class="sheet-toolbar"><a class="action-btn" href="${esc(location.pathname)}">← До сайту</a><button type="button" class="action-btn" data-template-save ${canEdit?'':'disabled'}>💾 Зберегти у звіт</button><form class="sheet-number-search" data-sheet-search><input type="search" aria-label="Номер дорожнього листа" placeholder="№ дорожнього листа" list="sheet-number-options" autocomplete="off"><datalist id="sheet-number-options"></datalist><button type="submit" class="action-btn">Знайти</button></form></div><div data-sheet-search-results role="status"></div><p class="template-period">${esc(period)} ${esc(month.slice(0,4))} р. | ${esc(item.model)} | с/н ${esc(item.serialNumber)} | ${esc(item.subdivision||'Без підрозділу')}</p><p data-template-errors role="alert"></p><iframe title="Розрахунок робочого листа № ${esc(item.waybillNumber||'—')}" class="aggregate-template-frame"></iframe><p data-template-status role="status"></p>`;
+        root.innerHTML=`<div class="sheet-toolbar"><a class="action-btn" href="${esc(location.pathname)}">← До сайту</a><button type="button" class="action-btn" data-template-save ${canEdit?'':'disabled'}>💾 Зберегти у звіт</button><form class="sheet-number-search" data-sheet-search><input type="search" aria-label="Номер дорожнього листа" placeholder="№ дорожнього листа" list="sheet-number-options" autocomplete="off"><datalist id="sheet-number-options"></datalist><button type="submit" class="action-btn">Знайти</button></form><div class="sheet-period-control"><span>Період:</span><button type="button" data-sheet-prev aria-label="Попередній місяць">◀</button><select data-sheet-period aria-label="Період робочого листа"></select><button type="button" data-sheet-next aria-label="Наступний місяць">▶</button></div></div><div data-sheet-search-results role="status"></div><p class="template-period">${esc(period)} ${esc(month.slice(0,4))} р. | ${esc(item.model)} | с/н ${esc(item.serialNumber)} | ${esc(item.subdivision||'Без підрозділу')}</p><p data-template-errors role="alert"></p><iframe title="Розрахунок робочого листа № ${esc(item.waybillNumber||'—')}" class="aggregate-template-frame"></iframe><p data-template-status role="status"></p>`;
         (document.querySelector('main')||document.body).append(root);current={root};
+        const periodSelect=root.querySelector('[data-sheet-period]');
+        const months=new Set([month]);
+        for(const saved of getSavedEquipmentPeriodsList()){
+            const info=equipmentHoursMonth(saved);if(info)months.add(info.month);
+        }
+        for(let offset=-12;offset<=12;offset++){
+            const date=new Date(Date.UTC(Number(month.slice(0,4)),Number(month.slice(5))-1+offset,1));
+            months.add(date.toISOString().slice(0,7));
+        }
+        for(const candidate of [...months].sort()){
+            const option=document.createElement('option');option.value=candidate;
+            const last=new Date(Date.UTC(Number(candidate.slice(0,4)),Number(candidate.slice(5)),0)).getUTCDate();
+            const mm=candidate.slice(5);option.textContent=`01.${mm}-${last}.${mm}`;
+            option.title=candidate.slice(0,4);option.selected=candidate===month;periodSelect.append(option);
+        }
+        const changeMonth=target=>{
+            if(!target||target===month)return;
+            location.hash='aggregate-work-sheet?'+new URLSearchParams({id,month:target});
+        };
+        periodSelect.onchange=()=>changeMonth(periodSelect.value);
+        for(const [selector,offset] of [['[data-sheet-prev]',-1],['[data-sheet-next]',1]]){
+            root.querySelector(selector).onclick=()=>{
+                const date=new Date(Date.UTC(Number(month.slice(0,4)),Number(month.slice(5))-1+offset,1));
+                changeMonth(date.toISOString().slice(0,7));
+            };
+        }
         const search=root.querySelector('[data-sheet-search]');
         const searchResults=root.querySelector('[data-sheet-search-results]');
         const options=search.querySelector('datalist');
@@ -314,7 +340,7 @@ function aggregateSheetApplyReceipts(row,receipts,opening,month) {
                 errors.textContent=receipts.problems.join('\n');
             }catch(error){errors.textContent='Не вдалося відкрити калькулятор: '+error.message;}
         };
-        const script=new URL('aggregates_calc.js?v=20261203-sheet-search',location.href).href;
+        const script=new URL('aggregates_calc.js?v=20261203-sheet-period',location.href).href;
         frame.srcdoc=`<!doctype html><html lang="uk"><meta charset="utf-8"><style>html,body{margin:0;padding:0;background:transparent;font-family:Arial,sans-serif;color:#2c3e50}.action-btn{background:#27ae60;color:white;border:0;border-radius:3px;padding:8px 12px;font-weight:bold;cursor:pointer}@media print{#btn-reset-agg-calc,.print-btn{display:none!important}[style*="overflow-y: auto"]{max-height:none!important;overflow:visible!important}table{break-inside:auto}tr{break-inside:avoid}}</style><div id="aggregates-calc-container"></div><script src="${esc(script)}"><\/script></html>`;
         root.querySelector('[data-template-save]').onclick=()=>{
             try {
@@ -343,7 +369,7 @@ function aggregateSheetApplyReceipts(row,receipts,opening,month) {
             }catch(error){errors.textContent=error.message;}
         };
     }
-    const style=document.createElement('style');style.textContent=`body.aggregate-sheet-active .view-section{display:none!important}.aggregate-sheet-page{max-width:1092px;margin:auto;padding:20px;font:14px Arial,sans-serif;color:#2c3e50}.sheet-toolbar{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px}.sheet-number-search{display:flex;gap:6px;align-items:center;margin:0}.sheet-number-search input{box-sizing:border-box;width:195px;height:33px;border:1px solid #bdc3c7;border-radius:3px;padding:6px 9px;font:14px Arial,sans-serif}[data-sheet-search-results]{margin-bottom:10px}[data-sheet-search-results]:empty{display:none}[data-sheet-search-results] button{margin:4px}.template-period{font-size:12px;margin:0 0 12px}.aggregate-template-frame{display:block;width:100%;min-height:650px;border:0;overflow:hidden}[data-template-errors]{color:#b03a2e;white-space:pre-line}[data-template-errors]:empty{display:none}[data-template-status]{font-size:13px}@media print{body>*:not(main):not(.aggregate-sheet-page){display:none!important}main>*:not(.aggregate-sheet-page){display:none!important}.sheet-toolbar,[data-sheet-search-results],[data-template-status],[data-template-errors]{display:none!important}.aggregate-sheet-page{padding:0;max-width:none}}`;
+    const style=document.createElement('style');style.textContent=`body.aggregate-sheet-active .view-section{display:none!important}.aggregate-sheet-page{max-width:1092px;margin:auto;padding:20px;font:14px Arial,sans-serif;color:#2c3e50}.sheet-toolbar{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px}.sheet-period-control{display:flex;align-items:center;gap:9px;background:#f4f6f7;border:1px solid #bdc3c7;border-radius:4px;padding:5px 9px}.sheet-period-control button{background:#34495e;color:#fff;border:0;border-radius:2px;cursor:pointer;padding:2px 7px}.sheet-period-control select{height:25px;border:1px solid #95a5a6;border-radius:3px;background:#fff;color:#2c3e50;padding:2px 6px}.sheet-number-search{display:flex;gap:6px;align-items:center;margin:0}.sheet-number-search input{box-sizing:border-box;width:195px;height:33px;border:1px solid #bdc3c7;border-radius:3px;padding:6px 9px;font:14px Arial,sans-serif}[data-sheet-search-results]{margin-bottom:10px}[data-sheet-search-results]:empty{display:none}[data-sheet-search-results] button{margin:4px}.template-period{font-size:12px;margin:0 0 12px}.aggregate-template-frame{display:block;width:100%;min-height:650px;border:0;overflow:hidden}[data-template-errors]{color:#b03a2e;white-space:pre-line}[data-template-errors]:empty{display:none}[data-template-status]{font-size:13px}@media print{body>*:not(main):not(.aggregate-sheet-page){display:none!important}main>*:not(.aggregate-sheet-page){display:none!important}.sheet-toolbar,[data-sheet-search-results],[data-template-status],[data-template-errors]{display:none!important}.aggregate-sheet-page{padding:0;max-width:none}}`;
     window.addEventListener('hashchange',openFromHash);
     document.addEventListener('click',event=>{
         if(current&&event.target.closest('.nav-btn')){
