@@ -1,7 +1,7 @@
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm'),ts=require('typescript');
 function fixture(){
  const c={Date,Number,JSON,Error,Math,evaluateExpression:v=>String(v||'').split('+').reduce((s,n)=>s+(Number(n.replace(',','.'))||0),0)};vm.createContext(c);
- for(const [file,names]of [['equipment_report.js',['equipmentSummaryDates']],['aggregates_calc.js',['aggregateInventoryNumber']],['equipment_work_sheet.js',['aggregateSheetClosingBalance','aggregateSheetCanEdit','aggregateSheetRestoreCalculator','aggregateSheetOpening','aggregateSheetReceipts','aggregateSheetCalculate','aggregateSheetSaveReport','aggregateSheetInventoryRate','aggregateSheetTemplateSeed','aggregateSheetTemplateData','aggregateSheetApplyReceipts']]]){
+ for(const [file,names]of [['equipment_report.js',['equipmentSummaryDates','equipmentCalculatedSnapshot']],['aggregates_calc.js',['aggregateInventoryNumber']],['equipment_work_sheet.js',['aggregateSheetClosingBalance','aggregateSheetCanEdit','aggregateSheetRestoreCalculator','aggregateSheetOpening','aggregateSheetReceipts','aggregateSheetCalculate','aggregateSheetSaveReport','aggregateSheetInventoryRate','aggregateSheetTemplateSeed','aggregateSheetTemplateData','aggregateSheetApplyReceipts']]]){
   const ast=ts.createSourceFile(file,fs.readFileSync(path.join(__dirname,'..',file),'utf8'),ts.ScriptTarget.Latest,true);
   if(file==='equipment_work_sheet.js')vm.runInContext('const aggregateSheetRound = value => Math.round((Number(value)+1e-10)*100)/100;',c);
   for(const name of names)vm.runInContext(ast.statements.find(n=>ts.isFunctionDeclaration(n)&&n.name?.text===name).getText(ast),c);
@@ -136,4 +136,11 @@ test('Report hours show period / lifetime and count each month once with identit
  assert.equal(c.equipmentHoursDisplay('2026-12','serial:S','old-id'),'40/123');
  store.set('equipment_moto_hours_2026-12:serial:S',{hours:45});assert.equal(c.equipmentHoursDisplay('2026-12','serial:S','old-id'),'45/128');
  assert.equal(c.equipmentHoursDisplay('2026-10','serial:S','old-id'),'0/128');
+});
+
+test('Report reads fuel and hours directly from calculator before explicit save',()=>{
+ const c=fixture();const snapshot=c.equipmentCalculatedSnapshot({customCons:'0,3',rows:[{start:'15',rec:'60',end:'12'},{start:'12',end:''}]});
+ assert.equal(snapshot.closing,12);assert.equal(snapshot.hours,210);
+ assert.equal(c.equipmentCalculatedSnapshot({customCons:1,rows:[{start:12,rec:0,end:0}]}).closing,0);
+ assert.equal(c.equipmentCalculatedSnapshot({rows:[{start:15,end:''}]}),null);
 });

@@ -36,6 +36,22 @@ function readEquipmentMonthlyHours(month, id) {
     }
 }
 
+function equipmentCalculatedSnapshot(calc) {
+    if(!Array.isArray(calc?.rows))return null;
+    const number=value=>Number(String(value??'').replace(',','.'));
+    let closing=null,spent=0,used=false;
+    for(const row of calc.rows){
+        if(row.end==null||String(row.end).trim()==='')continue;
+        const end=number(row.end),start=number(row.start),received=number(row.rec);
+        if(![end,start,received].every(Number.isFinite)||end<0)return null;
+        closing=end;spent+=start+received-end;used=true;
+    }
+    if(!used)return null;
+    const rate=number(calc.customCons);
+    const hours=rate>0?Math.round(Math.max(0,spent)/rate*100)/100:0;
+    return {closing,hours};
+}
+
 function equipmentHoursDisplay(month,id,fallbackId=id) {
     const monthly=new Map();
     for(let i=0;i<localStorage.length;i++){
@@ -48,6 +64,12 @@ function equipmentHoursDisplay(month,id,fallbackId=id) {
             const hours=Number(record.hours);if(!Number.isFinite(hours)||hours<0)continue;
             if(!monthly.has(match[1])||match[2]===id)monthly.set(match[1],hours);
         }catch(_){}
+    }
+    for(let i=0;i<localStorage.length;i++){
+        const key=localStorage.key(i);
+        const match=/^aggregate_waybill_calculator:(\d{4}-\d{2}):(.*)$/.exec(key||'');
+        if(!match||match[2]!==fallbackId)continue;
+        try {const snapshot=equipmentCalculatedSnapshot(JSON.parse(localStorage.getItem(key)));if(snapshot)monthly.set(match[1],snapshot.hours);}catch(_){}
     }
     const format=value=>new Intl.NumberFormat('uk-UA',{useGrouping:false,maximumFractionDigits:2}).format(value);
     return format(monthly.get(month)||0)+'/'+format([...monthly.values()].reduce((sum,hours)=>sum+hours,0));
@@ -946,6 +968,11 @@ function renderEquipmentReportView() {
         const hoursId = generatorHoursIdentity(item);
         const month = equipmentHoursMonth(periodStr)?.month;
         const hoursRecord = readEquipmentMonthlyHours(month, hoursId) ?? readEquipmentMonthlyHours(month, item.uniqueId);
+        try {
+            const calculated=equipmentCalculatedSnapshot(JSON.parse(localStorage.getItem('aggregate_waybill_calculator:'+month+':'+item.uniqueId)||'null'));
+            if(calculated)itemData.nextFuel=String(calculated.closing);
+            else if(itemData.nextFuel==null||String(itemData.nextFuel).trim()==='')itemData.nextFuel=String(evaluateExpression(itemData.prevFuel));
+        }catch(_){}
         tr.setAttribute('data-fuel-type', (item.fuelType || '').toUpperCase());
         tr.innerHTML = `
             <td style="text-align: center;">${idx + 1}</td>
