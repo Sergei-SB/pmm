@@ -1235,6 +1235,7 @@
             callIfExists('renderGeneratorsView');
         }
         callIfExists('refreshAggregatesEquipmentList');
+        callIfExists('refreshAggregateWorkSheet');
         callIfExists('renderDestroyedEquipmentView');
         if (window.activeReportCarId) callIfExists('renderCarDetailsData');
         callIfExists('renderDocumentsMainView');
