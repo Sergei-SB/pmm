@@ -389,6 +389,8 @@ function aggregateSheetApplyReceipts(row,receipts,opening,month) {
                 if(rateInputs)rateInputs.style.display='none';
                 if(ratesBox){
                     ratesBox.style.background='transparent';ratesBox.style.border='0';ratesBox.style.padding='0';
+                    ratesBox.style.height='20px';
+                    if(ratesBox.parentElement?.parentElement)ratesBox.parentElement.parentElement.style.marginBottom='4px';
                     if(ratesBox.firstElementChild)ratesBox.firstElementChild.style.justifyContent='flex-end';
                 }
                 const planned=child.document.getElementById('top-total-hours-container');
@@ -402,7 +404,7 @@ function aggregateSheetApplyReceipts(row,receipts,opening,month) {
                 errors.textContent=receipts.problems.join('\n');
             }catch(error){errors.textContent='Не вдалося відкрити калькулятор: '+error.message;}
         };
-        const script=new URL('aggregates_calc.js?v=20261203-rate-caption',location.href).href;
+        const script=new URL('aggregates_calc.js?v=20261203-compact-gap',location.href).href;
         frame.srcdoc=`<!doctype html><html lang="uk"><meta charset="utf-8"><style>html,body{margin:0;padding:0;background:transparent;font-family:Arial,sans-serif;color:#2c3e50}.action-btn{background:#27ae60;color:white;border:0;border-radius:3px;padding:8px 12px;font-weight:bold;cursor:pointer}@media print{#btn-reset-agg-calc,.print-btn{display:none!important}[style*="overflow-y: auto"]{max-height:none!important;overflow:visible!important}table{break-inside:auto}tr{break-inside:avoid}}</style><div id="aggregates-calc-container"></div><script src="${esc(script)}"><\/script></html>`;
         root.querySelector('[data-template-save]').onclick=()=>{
             try {
