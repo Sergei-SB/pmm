@@ -7,7 +7,7 @@ const AGG_CALC_STATE_KEY = 'aggregates_calc_saved_state';
 // Завантаження збереженого стану
 function loadAggCalcState() {
     try {
-        const raw = localStorage.getItem(AGG_CALC_STATE_KEY);
+        const raw = localStorage.getItem(window._aggregateCalcStateKey || AGG_CALC_STATE_KEY);
         if (raw) {
             return JSON.parse(raw);
         }
@@ -49,7 +49,7 @@ function saveAggCalcState() {
             rows: rows
         };
 
-        localStorage.setItem(AGG_CALC_STATE_KEY, JSON.stringify(state));
+        localStorage.setItem(window._aggregateCalcStateKey || AGG_CALC_STATE_KEY, JSON.stringify(state));
     } catch (e) {}
 }
 
@@ -824,7 +824,7 @@ function formatAggregateReceiptInput(input) {
 
 function openAggregateReceiptPicker(picker) {
     const dayMonth = picker.previousElementSibling.value;
-    const year = new Intl.DateTimeFormat('en', {year: 'numeric', timeZone: 'Europe/Kyiv'}).format(new Date());
+    const year = window._aggregateCalcYear || new Intl.DateTimeFormat('en', {year: 'numeric', timeZone: 'Europe/Kyiv'}).format(new Date());
     picker.value = /^\d{2}\.\d{2}$/.test(dayMonth)
         ? year + '-' + dayMonth.split('.').reverse().join('-') : '';
     picker.showPicker();
@@ -880,7 +880,7 @@ function aggregateReceiptDate(row) {
     if (!match) return NaN;
     const day = Number(match[1]);
     const month = Number(match[2]);
-    const year = Number(new Intl.DateTimeFormat('en', {year: 'numeric', timeZone: 'Europe/Kyiv'}).format(new Date()));
+    const year = Number((typeof window !== 'undefined' && window._aggregateCalcYear) || new Intl.DateTimeFormat('en', {year: 'numeric', timeZone: 'Europe/Kyiv'}).format(new Date()));
     const date = new Date(Date.UTC(year, month - 1, day));
     return date.getUTCMonth() === month - 1 && date.getUTCDate() === day ? +date : NaN;
 }

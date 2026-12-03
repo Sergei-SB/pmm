@@ -1,7 +1,7 @@
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm'),ts=require('typescript');
 function fixture(){
  const c={Date,Number,JSON,Error,Math,evaluateExpression:v=>String(v||'').split('+').reduce((s,n)=>s+(Number(n.replace(',','.'))||0),0)};vm.createContext(c);
- for(const [file,names]of [['equipment_report.js',['equipmentSummaryDates']],['aggregates_calc.js',['aggregateInventoryNumber']],['equipment_work_sheet.js',['aggregateSheetReceipts','aggregateSheetCalculate','aggregateSheetSaveReport','aggregateSheetInventoryRate']]]){
+ for(const [file,names]of [['equipment_report.js',['equipmentSummaryDates']],['aggregates_calc.js',['aggregateInventoryNumber']],['equipment_work_sheet.js',['aggregateSheetReceipts','aggregateSheetCalculate','aggregateSheetSaveReport','aggregateSheetInventoryRate','aggregateSheetTemplateSeed','aggregateSheetTemplateData','aggregateSheetApplyReceipts']]]){
   const ast=ts.createSourceFile(file,fs.readFileSync(path.join(__dirname,'..',file),'utf8'),ts.ScriptTarget.Latest,true);
   if(file==='equipment_work_sheet.js')vm.runInContext('const aggregateSheetRound = value => Math.round((Number(value)+1e-10)*100)/100;',c);
   for(const name of names)vm.runInContext(ast.statements.find(n=>ts.isFunctionDeclaration(n)&&n.name?.text===name).getText(ast),c);
@@ -31,14 +31,33 @@ test('Editable daily cap blocks excessive hours and invalid limits without repea
  assert.equal(c.aggregateSheetCalculate({month:'2026-12',opening:100,maxDailyHours:13,hours:{}},[],1).errors.length,1);
 });
 
-test('Compact screen retains numbered title, six-column summary, daily controls and existing save flow',()=>{
+test('Numbered screen reuses the original calculator rather than a separate readonly summary',()=>{
  const text=fs.readFileSync(path.join(__dirname,'../equipment_work_sheet.js'),'utf8');
  assert.match(text,/РОБОЧИЙ ЛИСТ АГРЕГАТА №/);
- assert.match(text,/Кільк\. днів','Залишок на поч\.','Отримано','Дата отримання','Залишок на кін\.','Витрачено ПММ'/);
- assert.match(text,/Поденний розклад витрати/);
- assert.match(text,/data-sheet-rate/);assert.match(text,/data-sheet-limit/);
- assert.ok(!text.includes('КОРІНЕЦЬ РОБОЧОГО ЛИСТА'));
- assert.match(text,/savedRate>0\?savedRate:rateFor\(item\)/);
+ assert.match(text,/child\.renderAggregatesCalcView\(\)/);
+ assert.match(text,/aggregate_waybill_calculator:/);
+ assert.ok(!text.includes('sheet-summary-scroll'));
+ const original=fs.readFileSync(path.join(__dirname,'../aggregates_calc.js'),'utf8');
+ assert.match(original,/window\._aggregateCalcStateKey \|\| AGG_CALC_STATE_KEY/);
+ assert.match(original,/openAggregateReceiptPicker/);
+});
+
+test('Template starts with ten real input rows and does not invent usage or a month-long period',()=>{
+ const c=fixture(),seed=c.aggregateSheetTemplateSeed({},'2026-12',45,1.1,1,[]);
+ assert.equal(seed.rows.length,10);assert.equal(seed.rows[0].start,'45');
+ assert.equal(seed.rows[0].days,'');assert.equal(seed.rows[0].end,'');
+ const filled=c.aggregateSheetTemplateSeed({},'2026-12',45,1.1,1,[{date:'2026-12-03',amount:100}]);
+ assert.equal(filled.rows.length,10);assert.equal(filled.rows[1].rec,'100');assert.equal(filled.rows[1].receiptDate,'03.12');
+});
+
+test('Calculator rows round-trip edited receipts and hours into only the numbered report',()=>{
+ const c=fixture(),calc={maxDailyHours:'12',rows:[{start:'45',days:'2',rec:'100',receiptDate:'03.12',end:'123'}]};
+ const data=c.aggregateSheetTemplateData(calc,{rate:1.1,days:[{date:'2026-12-03',hours:10,oil:0.1},{date:'2026-12-04',hours:10,oil:0.1}]},'2026-12');
+ assert.equal(data.state.opening,45);assert.equal(data.receipts[0].amount,100);
+ const row={waybillNumber:'104',p2Fuel:'unrelated old',p2Date:'11,12.'};c.aggregateSheetApplyReceipts(row,data.receipts,45,'2026-12');
+ assert.equal(row.waybillNumber,'104');assert.equal(row.p1Fuel,'100');assert.equal(row.p1Date,'03,12.');assert.equal(row.p2Fuel,'');
+ assert.throws(()=>c.aggregateSheetTemplateData({...calc,rows:[{...calc.rows[0],receiptDate:'31.02'}]},{rate:1.1,days:[]},'2026-12'));
+ assert.throws(()=>c.aggregateSheetTemplateData(calc,{rate:1.1,days:[{date:'2026-12-03',hours:1,oil:0},{date:'2026-12-03',hours:1,oil:0}]},'2026-12'));
 });
 test('Daily formulas and horizontal/vertical balance totals agree to cents',()=>{
  const c=fixture(),state={month:'2026-11',opening:5,hours:{'2026-11-03':4,'2026-11-04':9},oil:{'2026-11-03':'0,1'}};
