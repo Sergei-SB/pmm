@@ -127,3 +127,13 @@ test('Immediate carry uses actual last closing balance without requiring a full 
  assert.equal(c.aggregateSheetClosingBalance({rows:[{end:''}]}),null);
  assert.equal(c.aggregateSheetClosingBalance({rows:[{end:'-1'}]}),null);
 });
+
+test('Report hours show period / lifetime and count each month once with identity fallback',()=>{
+ const ast=ts.createSourceFile('equipment_report.js',fs.readFileSync(path.join(__dirname,'../equipment_report.js'),'utf8'),ts.ScriptTarget.Latest,true);
+ const store=new Map([['equipment_moto_hours_2026-11:serial:S',{hours:83}],['equipment_moto_hours_2026-12:serial:S',{hours:40}],['equipment_moto_hours_2026-12:old-id',{hours:40}],['equipment_moto_hours_2026-12:other',{hours:900}]]);
+ const c={Map,Intl,Number,JSON,localStorage:{get length(){return store.size},key:i=>[...store.keys()][i],getItem:k=>JSON.stringify(store.get(k))}};vm.createContext(c);
+ vm.runInContext(ast.statements.find(n=>ts.isFunctionDeclaration(n)&&n.name?.text==='equipmentHoursDisplay').getText(ast),c);
+ assert.equal(c.equipmentHoursDisplay('2026-12','serial:S','old-id'),'40/123');
+ store.set('equipment_moto_hours_2026-12:serial:S',{hours:45});assert.equal(c.equipmentHoursDisplay('2026-12','serial:S','old-id'),'45/128');
+ assert.equal(c.equipmentHoursDisplay('2026-10','serial:S','old-id'),'0/128');
+});

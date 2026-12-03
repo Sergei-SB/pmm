@@ -36,6 +36,23 @@ function readEquipmentMonthlyHours(month, id) {
     }
 }
 
+function equipmentHoursDisplay(month,id,fallbackId=id) {
+    const monthly=new Map();
+    for(let i=0;i<localStorage.length;i++){
+        const key=localStorage.key(i);
+        const match=/^equipment_moto_hours_(\d{4}-\d{2}):(.*)$/.exec(key||'');
+        if(!match||![id,fallbackId].includes(match[2]))continue;
+        try {
+            const record=JSON.parse(localStorage.getItem(key));
+            if(record?.hours==null)continue;
+            const hours=Number(record.hours);if(!Number.isFinite(hours)||hours<0)continue;
+            if(!monthly.has(match[1])||match[2]===id)monthly.set(match[1],hours);
+        }catch(_){}
+    }
+    const format=value=>new Intl.NumberFormat('uk-UA',{useGrouping:false,maximumFractionDigits:2}).format(value);
+    return format(monthly.get(month)||0)+'/'+format([...monthly.values()].reduce((sum,hours)=>sum+hours,0));
+}
+
 function equipmentSerialKey(value) {
     const serial = String(value ?? '').normalize('NFKC').trim().toUpperCase().replace(/\s+/g, '');
     return !serial || /^0+$|^БЕЗНОМЕР/.test(serial) ? '' : serial;
@@ -950,12 +967,16 @@ function renderEquipmentReportView() {
             <td><input type="text" class="eq-rep-input" data-id="${item.uniqueId}" data-field="p3Oil" value="${itemData.p3Oil || ''}" style="width: 100%; text-align: center; border: 1px solid #ccc; padding: 4px;" ${eqLock}></td>
             <td><input type="text" class="eq-rep-input eq-refuel-date" inputmode="numeric" oninput="formatEquipmentRefuelDates(this, event)" autocomplete="off" data-id="${equipmentReportEscape(item.uniqueId)}" data-field="p3Date" data-year="${equipmentReportEscape(itemData.p3DateYear)}" aria-label="Дати заправок за 3-й період" value="${equipmentReportEscape(itemData.p3Date)}" ${eqLock}></td>
             <td><input type="text" class="eq-rep-input" data-id="${item.uniqueId}" data-field="nextFuel" value="${itemData.nextFuel || ''}" style="width: 100%; text-align: center; border: 1px solid #27ae60; background: #f0fdf4; padding: 4px; font-weight: bold; color: #166534;" placeholder="0.0" ${eqLock}></td>
-            <td><input type="text" inputmode="decimal" class="eq-rep-input" data-equipment-month-hours aria-label="Мотогодини за місяць" value="${equipmentReportEscape(hoursRecord?.hours)}" style="width:100%;border:1px solid #ccc;text-align:center;" ${eqLock}></td>
+            <td><input type="text" inputmode="decimal" class="eq-rep-input" data-equipment-month-hours aria-label="Мотогодини за місяць" value="${equipmentReportEscape(equipmentHoursDisplay(month,hoursId,item.uniqueId))}" title="Мотогодини за період / за всі періоди" style="width:100%;border:1px solid #ccc;text-align:center;" ${eqLock}></td>
             <td class="eq-report-action"><button type="button" data-remove-eq-id="${equipmentReportEscape(item.uniqueId)}" ${canEditEq?'':'disabled'} style="background:#c0392b;color:white;border:0;border-radius:4px;padding:6px;cursor:pointer">Видалити</button></td>
         `;
         tbody.appendChild(tr);
         const hoursInput = tr.querySelector('[data-equipment-month-hours]');
-        if (hoursInput) hoursInput.addEventListener('change', () => saveEquipmentMonthlyHours(hoursInput, hoursId, item.serialNumber, periodStr));
+        if (hoursInput) {
+            hoursInput.addEventListener('focus',()=>{hoursInput.value=String((readEquipmentMonthlyHours(month,hoursId)??readEquipmentMonthlyHours(month,item.uniqueId))?.hours??'');});
+            hoursInput.addEventListener('change',()=>saveEquipmentMonthlyHours(hoursInput,hoursId,item.serialNumber,periodStr));
+            hoursInput.addEventListener('blur',()=>{hoursInput.value=equipmentHoursDisplay(month,hoursId,item.uniqueId);});
+        }
         tr.querySelector('[data-remove-eq-id]')?.addEventListener('click', () => removeEquipmentReportItem(item.uniqueId));
     });
 

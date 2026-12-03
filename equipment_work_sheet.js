@@ -351,7 +351,15 @@ function aggregateSheetApplyReceipts(row,receipts,opening,month) {
                 child.saveAggCalcState=(...args)=>{
                     if(!editable())return;
                     const result=originalSave(...args);
-                    const closing=aggregateSheetClosingBalance(child.loadAggCalcState());
+                    const calc=child.loadAggCalcState();
+                    const closing=aggregateSheetClosingBalance(calc);
+                    const hoursTotal=latest?.days.length?latest.days.reduce((sum,day)=>sum+day.hours,0):null;
+                    if(hoursTotal!==null&&Number.isFinite(hoursTotal)){
+                        const hoursId=generatorHoursIdentity(item),previousHours=readEquipmentMonthlyHours(month,hoursId);
+                        const hoursRecord={hours:aggregateSheetRound(hoursTotal),start:previousHours?.start||month+'-01',serialNumber:item.serialNumber||''};
+                        const hoursKey=equipmentHoursKey(month,hoursId),encoded=JSON.stringify(hoursRecord);
+                        if(localStorage.getItem(hoursKey)!==encoded)localStorage.setItem(hoursKey,encoded);
+                    }
                     if(closing!==null){
                         const fresh=readEquipmentReportData(period);
                         if(reportFingerprint(fresh[id])===(current.base??base)){
@@ -406,7 +414,7 @@ function aggregateSheetApplyReceipts(row,receipts,opening,month) {
                 child.triggerRecalc=(...args)=>{
                     const start=child.document.getElementById('b-start-1');
                     if(start){start.value=String(opening);start.readOnly=true;start.title='Залишок на кінець попереднього місяця';}
-                    return recalc(...args);
+                    const result=recalc(...args);child.saveAggCalcState();return result;
                 };
                 child.triggerRecalc();
                 const ratesBox=child.document.getElementById('eq-rates-info-box');
@@ -430,7 +438,7 @@ function aggregateSheetApplyReceipts(row,receipts,opening,month) {
                 errors.textContent=receipts.problems.join('\n');
             }catch(error){errors.textContent='Не вдалося відкрити калькулятор: '+error.message;}
         };
-        const script=new URL('aggregates_calc.js?v=20261203-instant-carry',location.href).href;
+        const script=new URL('aggregates_calc.js?v=20261203-total-hours',location.href).href;
         frame.srcdoc=`<!doctype html><html lang="uk"><meta charset="utf-8"><style>html,body{margin:0;padding:0;background:transparent;font-family:Arial,sans-serif;color:#2c3e50}.action-btn{background:#27ae60;color:white;border:0;border-radius:3px;padding:8px 12px;font-weight:bold;cursor:pointer}@media print{#btn-reset-agg-calc,.print-btn{display:none!important}[style*="overflow-y: auto"]{max-height:none!important;overflow:visible!important}table{break-inside:auto}tr{break-inside:avoid}}</style><div id="aggregates-calc-container"></div><script src="${esc(script)}"><\/script></html>`;
         root.querySelector('[data-template-save]').onclick=()=>{
             try {
