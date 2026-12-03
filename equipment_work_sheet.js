@@ -84,6 +84,8 @@ function aggregateSheetClosingBalance(calc) {
     return closing;
 }
 
+function aggregateSheetCanUnlock(role) { return ['developer','dev','admin'].includes(role); }
+
 function aggregateSheetCanEdit(role,month,today) {
     return !['user','moderator'].includes(role)||month>=today;
 }
@@ -420,11 +422,20 @@ function aggregateSheetApplyReceipts(row,receipts,opening,month) {
                     [...receiptTable.tBodies[0].rows].forEach((tableRow,offset)=>{
                         const index=offset+1,cell=child.document.createElement('td'),button=child.document.createElement('button');
                         cell.style.cssText='width:24px;text-align:center;padding:0';button.type='button';button.textContent=rowLocks[index]?'🔒':'🔓';
-                        button.title=rowLocks[index]?'Період зафіксовано':'Зафіксувати цей період';button.setAttribute('aria-label',button.title+', рядок '+index);
-                        button.setAttribute('aria-pressed',String(!!rowLocks[index]));button.disabled=!!rowLocks[index]||!editable();
+                        button.title=rowLocks[index]?(aggregateSheetCanUnlock(sheetRole())?'Розблокувати період':'Період зафіксовано'):'Зафіксувати цей період';button.setAttribute('aria-label',button.title+', рядок '+index);
+                        button.setAttribute('aria-pressed',String(!!rowLocks[index]));button.disabled=rowLocks[index]?!aggregateSheetCanUnlock(sheetRole())||!editable():!editable();
                         button.style.cssText='border:0;background:transparent;padding:2px;cursor:pointer;font-size:13px';
                         button.onclick=()=>{
-                            if(!editable()||rowLocks[index])return;
+                            if(!editable())return;
+                            if(rowLocks[index]){
+                                if(!aggregateSheetCanUnlock(sheetRole()))return;
+                                const fresh=readEquipmentReportData(period);
+                                const remaining={...fresh[id]?._rowLocks};delete remaining[index];
+                                fresh[id]={...fresh[id],_rowLocks:remaining};
+                                localStorage.setItem('equipment_report_data_'+period,JSON.stringify(fresh));
+                                localStorage.setItem(key+':source',reportFingerprint(fresh[id]));
+                                current=null;openFromHash();return;
+                            }
                             child.saveAggCalcState();
                             const calc=child.loadAggCalcState(),hours={};
                             child.document.querySelectorAll(`[id^="row-hours-${index}-"]`).forEach(input=>{hours[input.id.replace('row-hours-','').replace('-', '_')]=Number(input.value)||0;});
@@ -434,7 +445,7 @@ function aggregateSheetApplyReceipts(row,receipts,opening,month) {
                             localStorage.setItem('equipment_report_data_'+period,JSON.stringify(fresh));
                             current.base=reportFingerprint(fresh[id]);
                             restoreRows();child.saveAggCalcState();
-                            button.textContent='🔒';button.disabled=true;button.setAttribute('aria-pressed','true');button.title='Період зафіксовано';
+                            button.textContent='🔒';button.disabled=!aggregateSheetCanUnlock(sheetRole());button.setAttribute('aria-pressed','true');button.title=aggregateSheetCanUnlock(sheetRole())?'Розблокувати період':'Період зафіксовано';
                             child.document.getElementById('btn-reset-agg-calc').disabled=true;
                         };
                         cell.append(button);tableRow.prepend(cell);
@@ -480,7 +491,7 @@ function aggregateSheetApplyReceipts(row,receipts,opening,month) {
                 errors.textContent=receipts.problems.join('\n');
             }catch(error){errors.textContent='Не вдалося відкрити калькулятор: '+error.message;}
         };
-        const script=new URL('aggregates_calc.js?v=20261203-row-locks',location.href).href;
+        const script=new URL('aggregates_calc.js?v=20261203-admin-unlock',location.href).href;
         frame.srcdoc=`<!doctype html><html lang="uk"><meta charset="utf-8"><style>html,body{margin:0;padding:0;background:transparent;font-family:Arial,sans-serif;color:#2c3e50}.action-btn{background:#27ae60;color:white;border:0;border-radius:3px;padding:8px 12px;font-weight:bold;cursor:pointer}@media print{#btn-reset-agg-calc,.print-btn{display:none!important}[style*="overflow-y: auto"]{max-height:none!important;overflow:visible!important}table{break-inside:auto}tr{break-inside:avoid}}</style><div id="aggregates-calc-container"></div><script src="${esc(script)}"><\/script></html>`;
         root.querySelector('[data-template-save]').onclick=()=>{
             try {

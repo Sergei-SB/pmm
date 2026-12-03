@@ -1,7 +1,7 @@
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm'),ts=require('typescript');
 function fixture(){
  const c={Date,Number,JSON,Error,Math,evaluateExpression:v=>String(v||'').split('+').reduce((s,n)=>s+(Number(n.replace(',','.'))||0),0)};vm.createContext(c);
- for(const [file,names]of [['equipment_report.js',['equipmentSummaryDates','equipmentCalculatedSnapshot']],['aggregates_calc.js',['aggregateInventoryNumber']],['equipment_work_sheet.js',['aggregateSheetClosingBalance','aggregateSheetCanEdit','aggregateSheetRestoreCalculator','aggregateSheetOpening','aggregateSheetReceipts','aggregateSheetCalculate','aggregateSheetSaveReport','aggregateSheetInventoryRate','aggregateSheetTemplateSeed','aggregateSheetTemplateData','aggregateSheetApplyReceipts']]]){
+ for(const [file,names]of [['equipment_report.js',['equipmentSummaryDates','equipmentCalculatedSnapshot']],['aggregates_calc.js',['aggregateInventoryNumber']],['equipment_work_sheet.js',['aggregateSheetClosingBalance','aggregateSheetCanUnlock','aggregateSheetCanEdit','aggregateSheetRestoreCalculator','aggregateSheetOpening','aggregateSheetReceipts','aggregateSheetCalculate','aggregateSheetSaveReport','aggregateSheetInventoryRate','aggregateSheetTemplateSeed','aggregateSheetTemplateData','aggregateSheetApplyReceipts']]]){
   const ast=ts.createSourceFile(file,fs.readFileSync(path.join(__dirname,'..',file),'utf8'),ts.ScriptTarget.Latest,true);
   if(file==='equipment_work_sheet.js')vm.runInContext('const aggregateSheetRound = value => Math.round((Number(value)+1e-10)*100)/100;',c);
   for(const name of names)vm.runInContext(ast.statements.find(n=>ts.isFunctionDeclaration(n)&&n.name?.text===name).getText(ast),c);
@@ -152,4 +152,9 @@ test('Carry cannot change a fixed period',()=>{
  vm.createContext(c);vm.runInContext(ast.statements.find(n=>ts.isFunctionDeclaration(n)&&n.name?.text==='propagateNextFuelToNextPeriod').getText(ast),c);
  c.propagateNextFuelToNextPeriod('01.11-30.11',{selected:{nextFuel:'99'}});
  assert.equal(next.selected.prevFuel,'12');assert.equal(next.selected.nextFuel,'5');assert.equal(writes.length,0);
+});
+
+test('Only Admin and Developer may unlock a fixed period row',()=>{
+ const c=fixture();for(const role of ['admin','developer','dev'])assert.equal(c.aggregateSheetCanUnlock(role),true);
+ for(const role of ['user','moderator','',undefined])assert.equal(c.aggregateSheetCanUnlock(role),false);
 });
