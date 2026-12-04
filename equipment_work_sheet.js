@@ -84,7 +84,7 @@ function aggregateSheetClosingBalance(calc) {
     return closing;
 }
 
-function aggregateSheetCanUnlock(role) { return ['developer','dev','admin'].includes(role); }
+function aggregateSheetCanUnlock(role) { return ['developer','dev','admin','moderator','user'].includes(role); }
 
 function aggregateSheetCanEdit(role,month,today) {
     return !['user','moderator'].includes(role)||month>=today;
@@ -333,9 +333,11 @@ function aggregateSheetApplyReceipts(row,receipts,opening,month) {
                 child.refreshAggregateWaybillOptions=()=>{};
                 child.getAllEquipmentList=()=>[];
                 child.getSelectedEquipment=()=>({...item,consumption:aggregateInventoryNumber(child.document.getElementById('custom-cons-input')?.value),oilNorm10Days:aggregateInventoryNumber(child.document.getElementById('custom-oil-input')?.value)});
+                let applyRowLocks=()=>{};
                 const originalDisplay=child.displayCalcResults;
                 child.displayCalcResults=(...args)=>{
                     originalDisplay(...args);
+                    applyRowLocks();
                     const eq=args[0], dailyHours=args[6],dailyOils=args[7];
                     const days=[],problems=[];let next=NaN,index=0;
                     const first=child.aggregateFirstDatedRow();
@@ -354,6 +356,7 @@ function aggregateSheetApplyReceipts(row,receipts,opening,month) {
                 if(row._periodLocked)child.saveAggCalcState=()=>{};
                 child.renderAggregatesCalcView();
                 const rowLocks={...row._rowLocks};
+                child._lockedPeriodHours={};
                 const chainRows=()=>{
                     let balance=opening;
                     for(let index=1;index<=10;index++){
@@ -370,10 +373,11 @@ function aggregateSheetApplyReceipts(row,receipts,opening,month) {
                     for(const [index,locked] of Object.entries(rowLocks)){
                         for(const [field,prefix] of [['days','days'],['start','start'],['rec','rec'],['end','end'],['receiptDate','receipt-date'],['spent','spent']]){
                             const input=child.document.getElementById(`b-${prefix}-${index}`);
-                            if(input){input.value=locked.row[field]??'';input.readOnly=true;}
+                            if(input){input.value=locked.row[field]??'';input.readOnly=true;input.disabled=true;}
                         }
                         const end=child.document.getElementById(`b-end-${index}`);if(end)end.dataset.manualEnd=String(!!locked.row.manualEnd);
                         Object.assign(child._manualMotoHours,locked.hours||{});
+                        child._lockedPeriodHours[index]=locked.hours||{};
                         child.document.querySelectorAll(`[id^="row-hours-${index}-"]`).forEach(input=>{input.disabled=true;});
                     }
                 };
@@ -454,7 +458,13 @@ function aggregateSheetApplyReceipts(row,receipts,opening,month) {
                             }
                             child.saveAggCalcState();
                             const calc=child.loadAggCalcState(),hours={};
-                            child.document.querySelectorAll(`[id^="row-hours-${index}-"]`).forEach(input=>{hours[input.id.replace('row-hours-','').replace('-', '_')]=Number(input.value)||0;});
+                            let dayOffset=0;
+                            const first=child.aggregateFirstDatedRow();
+                            for(let prior=1;prior<index;prior++)dayOffset+=child.aggregateScheduledDays(prior,first);
+                            for(let day=0;day<child.aggregateScheduledDays(index,first);day++){
+                                const input=child.document.getElementById(`row-hours-${index}-${day}`);
+                                hours[`${index}_${day}`]=Number(input?.value??latest?.days[dayOffset+day]?.hours??0);
+                            }
                             rowLocks[index]={row:{...calc.rows[offset],receiptDate:child.document.getElementById(`b-receipt-date-${index}`).value},hours};
                             const fresh=readEquipmentReportData(period);
                             fresh[id]={...fresh[id],_rowLocks:rowLocks};
@@ -507,7 +517,7 @@ function aggregateSheetApplyReceipts(row,receipts,opening,month) {
                 errors.textContent=receipts.problems.join('\n');
             }catch(error){errors.textContent='Не вдалося відкрити калькулятор: '+error.message;}
         };
-        const script=new URL('aggregates_calc.js?v=20261204-exact-oil',location.href).href;
+        const script=new URL('aggregates_calc.js?v=20261204-lock-period',location.href).href;
         frame.srcdoc=`<!doctype html><html lang="uk"><meta charset="utf-8"><style>html,body{margin:0;padding:0;background:transparent;font-family:Arial,sans-serif;color:#2c3e50}.action-btn{background:#27ae60;color:white;border:0;border-radius:3px;padding:8px 12px;font-weight:bold;cursor:pointer}@media print{#btn-reset-agg-calc,.print-btn{display:none!important}[style*="overflow-y: auto"]{max-height:none!important;overflow:visible!important}table{break-inside:auto}tr{break-inside:avoid}}</style><div id="aggregates-calc-container"></div><script src="${esc(script)}"><\/script></html>`;
         root.querySelector('[data-template-save]').onclick=()=>{
             try {

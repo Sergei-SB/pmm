@@ -194,3 +194,14 @@ test('Refreshing inventory preserves the selected physical unit when the list or
     c.refreshAggregatesEquipmentList();assert.equal(c._selectedAggIndex,0);assert.equal(c.getSelectedEquipment().category,'Помпа');
     assert.equal(c.getSelectedEquipment().consumption,0.7);assert.equal(refreshed,1);
 });
+
+test('Locked 13-day period retains every hour through recalculation, format changes and manual edits',()=>{
+ const {c,nodes}=fixture();c.getSelectedEquipment=()=>({consumption:1});c._isIntegerHours=false;c._manualMotoHours={};c._lockedPeriodHours={1:{}};
+ for(let d=0;d<13;d++)c._lockedPeriodHours[1]['1_'+d]=d%2?8.5:9;
+ nodes['calc-max-daily-hours']={value:'12'};
+ for(const [key,value]of Object.entries({days:'13',start:'0',rec:'200',end:'86',spent:'114'}))nodes['b-'+key+'-1']={value,dataset:{manualEnd:'true'}};
+ nodes['b-receipt-date-1']={value:'01.11',dataset:{}};
+ let captured;c.displayCalcResults=(...args)=>captured=args;
+ for(const integer of [false,true]){c._isIntegerHours=integer;c._periodRandomSeeds={};c.triggerRecalc();assert.deepEqual(Array.from(captured[6]),Array.from({length:13},(_,d)=>d%2?8.5:9));}
+ c.onManualMotoHourChange(1,0,'2');assert.equal(c._manualMotoHours['1_0'],undefined);
+});

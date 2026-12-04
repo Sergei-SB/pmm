@@ -957,15 +957,15 @@ function triggerRecalc() {
         let periodDailyFuels = [];
         const periodHours = [];
 
-        if (isVerification) {
+        if (isVerification || window._lockedPeriodHours?.[i]) {
             let periodSpentSum = 0;
             for (let d = 0; d < periodDays; d++) {
                 let mInputKey = `${i}_${d}`;
-                let rawVal = (window._manualMotoHours && window._manualMotoHours[mInputKey] !== undefined) 
-                    ? window._manualMotoHours[mInputKey] 
+                let rawVal = (window._lockedPeriodHours?.[i]?.[mInputKey] ?? window._manualMotoHours?.[mInputKey]) !== undefined
+                    ? (window._lockedPeriodHours?.[i]?.[mInputKey] ?? window._manualMotoHours[mInputKey]) 
                     : (targetFuelToSpend / periodDays / hourlyRate);
                 
-                let dHours = isIntegerHours ? Math.round(parseFloat(rawVal) || 0) : parsedNumWithOneDec(parseFloat(rawVal) || 0);
+                let dHours = window._lockedPeriodHours?.[i] ? (Number(rawVal)||0) : (isIntegerHours ? Math.round(parseFloat(rawVal) || 0) : parsedNumWithOneDec(parseFloat(rawVal) || 0));
                 periodHours.push(dHours);
                 let dFuel = aggregateFuelForMode(dHours, hourlyRate, isIntegerHours);
                 periodDailyFuels.push(dFuel);
@@ -1006,12 +1006,12 @@ function triggerRecalc() {
         let periodOil = baseOilNorm10Days > 0 ? (baseOilNorm10Days / 120) * (targetFuelToSpend / hourlyRate) : 0;
 
         for (let d = 0; d < periodDays; d++) {
-            let dHours = isVerification ? periodHours[d] : periodDailyFuels[d] / hourlyRate;
-            if (dHours > maxDailyHours && !isVerification) {
+            let dHours = (isVerification || window._lockedPeriodHours?.[i]) ? periodHours[d] : periodDailyFuels[d] / hourlyRate;
+            if (dHours > maxDailyHours && !isVerification && !window._lockedPeriodHours?.[i]) {
                 dHours = maxDailyHours;
                 periodDailyFuels[d] = Number((dHours * hourlyRate).toFixed(6));
             }
-            if (isIntegerHours && !isVerification) {
+            if (isIntegerHours && !isVerification && !window._lockedPeriodHours?.[i]) {
                 dHours = Math.round(dHours);
             }
             totalMotoHoursAll += dHours;
@@ -1044,6 +1044,7 @@ function triggerRecalc() {
 
 // ЗМІНА РУЧНИХ МОТО-ГОДИН У РЕЖИМІ ПЕРЕВІРКИ
 function onManualMotoHourChange(periodIdx, dayIdx, val) {
+    if (window._lockedPeriodHours?.[periodIdx]) return;
     if (!window._manualMotoHours) window._manualMotoHours = {};
     let isIntegerHours = !!window._isIntegerHours;
     let rawNum = parseFloat(val) || 0;
@@ -1079,7 +1080,7 @@ function onManualMotoHourChange(periodIdx, dayIdx, val) {
                 ? window._manualMotoHours[mInputKey] 
                 : document.getElementById(`row-hours-${i}-${d}`)?.value;
             
-            let dHours = isIntegerHours ? Math.round(parseFloat(manualVal) || 0) : parsedNumWithOneDec(parseFloat(manualVal) || 0);
+            let dHours = window._lockedPeriodHours?.[i]?.[mInputKey] ?? (isIntegerHours ? Math.round(parseFloat(manualVal) || 0) : parsedNumWithOneDec(parseFloat(manualVal) || 0));
             let dFuel = aggregateFuelForMode(dHours, hourlyRate, isIntegerHours);
             periodDailyFuels.push(dFuel);
             periodSpentSum += dFuel;
@@ -1093,7 +1094,7 @@ function onManualMotoHourChange(periodIdx, dayIdx, val) {
         for (let d = 0; d < pDays; d++) {
             let mInputKey = `${i}_${d}`;
             const hours = parseFloat(window._manualMotoHours[mInputKey] ?? document.getElementById(`row-hours-${i}-${d}`)?.value) || 0;
-            const dHours = isIntegerHours ? Math.round(hours) : parsedNumWithOneDec(hours);
+            const dHours = window._lockedPeriodHours?.[i]?.[mInputKey] ?? (isIntegerHours ? Math.round(hours) : parsedNumWithOneDec(hours));
             totalMotoHoursAll += dHours;
 
             let adaptedFuel = aggregateFuelForMode(dHours, hourlyRate, isIntegerHours);
@@ -1236,18 +1237,18 @@ function displayCalcResults(eq, totalMotoHours, daysCount, totalFuel, totalOil, 
                     ? window._manualMotoHours[mInputKey] 
                     : (isIntegerHours ? Math.round(hVal) : parseFloat(hVal.toFixed(1)));
                 
-                let currentVal = isIntegerHours ? Math.round(parseFloat(rawVal) || 0) : (parseFloat(Number(rawVal).toFixed(1)) || 0);
+                let currentVal = window._lockedPeriodHours?.[i]?.[mInputKey] ?? (isIntegerHours ? Math.round(parseFloat(rawVal) || 0) : (parseFloat(Number(rawVal).toFixed(1)) || 0));
 
                 let stepVal = isIntegerHours ? "1" : "0.1";
                 motoCellContent = `<input type="number" id="row-hours-${i}-${d}" step="${stepVal}" min="0" value="${currentVal}" oninput="onManualMotoHourChange(${i}, ${d}, this.value)" style="width: 70px; border: 1px solid #bdc3c7; border-radius: 3px; text-align: center; font-size: 11px; padding: 2px;"> м/г`;
             } else {
-                let formattedH = isIntegerHours ? Math.round(hVal) : parseFloat(hVal.toFixed(1));
+                let formattedH = window._lockedPeriodHours?.[i]?.[mInputKey] ?? (isIntegerHours ? Math.round(hVal) : parseFloat(hVal.toFixed(1)));
                 motoCellContent = `${formattedH} м/г`;
             }
 
-            let effectiveH = isVerification 
+            let effectiveH = window._lockedPeriodHours?.[i]?.[mInputKey] ?? (isVerification 
                 ? (isIntegerHours ? Math.round(parseFloat(window._manualMotoHours?.[mInputKey] !== undefined ? window._manualMotoHours[mInputKey] : hVal) || 0) : (parseFloat(window._manualMotoHours?.[mInputKey] !== undefined ? window._manualMotoHours[mInputKey] : hVal) || 0))
-                : (isIntegerHours ? Math.round(hVal) : parsedNumWithOneDec(hVal));
+                : (isIntegerHours ? Math.round(hVal) : parsedNumWithOneDec(hVal)));
 
             displayTotalMotoHours += parseFloat(effectiveH) || 0;
 

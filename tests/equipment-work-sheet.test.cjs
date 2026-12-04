@@ -154,7 +154,7 @@ test('Carry cannot change a fixed period',()=>{
  assert.equal(next.selected.prevFuel,'12');assert.equal(next.selected.nextFuel,'5');assert.equal(writes.length,0);
 });
 
-test('Only Admin and Developer may unlock a fixed period row',()=>{
- const c=fixture();for(const role of ['admin','developer','dev'])assert.equal(c.aggregateSheetCanUnlock(role),true);
- for(const role of ['user','moderator','',undefined])assert.equal(c.aggregateSheetCanUnlock(role),false);
+test('Every recognized role may toggle its editable period row',()=>{
+ const c=fixture();for(const role of ['admin','developer','dev','user','moderator'])assert.equal(c.aggregateSheetCanUnlock(role),true);
+ for(const role of ['',undefined])assert.equal(c.aggregateSheetCanUnlock(role),false);
 });
