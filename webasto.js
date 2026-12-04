@@ -53,7 +53,7 @@ function printWebastoTable() {
             <table>
                 <thead>
                     <tr>
-                        <th>№</th><th>Модель</th><th>кВт</th><th>Тип пал.</th><th>літ/год</th><th>Oil</th>
+                        <th>№</th><th>Модель</th><th>кВт</th><th>Тип пал.</th><th>літ/год</th>
                         <th>Макс з. на 5 діб</th><th>Макс з. на 10 діб</th><th>Макс з. на 30 діб</th><th>м/год</th><th>№ Д/Л</th><th>Служба</th>
                         <th>Підрозділ</th><th>Мат. Відп. Особа</th><th>Де знаходиться</th><th>Серійний номер</th><th>Мотогодини</th><th>Примітка</th>
                     </tr>
@@ -63,7 +63,7 @@ function printWebastoTable() {
     list.forEach((item, index) => {
         html += `<tr>
             <td>${index + 1}</td><td>${item.model || ''}</td><td>${item.kw || ''}</td><td>${item.fuelType || ''}</td>
-            <td>${item.consumption || ''}</td><td>${item.oilNorm10Days || ''}</td><td>${item.max5Days || ''}</td>
+            <td>${item.consumption || ''}</td><td>${item.max5Days || ''}</td>
             <td>${item.max10Days || ''}</td><td>${item.max30Days || ''}</td><td>${item.motoHoursDay || ''}</td>
             <td>${escapeHtml(generatorReportWaybills('Webasto',getWebastoList()).get(`Webasto_${item.id}`)||'')}</td><td>${escapeHtml(item.service||'')}</td><td>${item.subdivision || ''}</td><td>${item.responsiblePerson || ''}</td><td>${item.locationSubdivision || ''}</td>
             <td>${item.serialNumber || ''}</td><td>${escapeHtml(equipmentHoursDisplay(equipmentHoursMonth(equipmentReportPeriod())?.month,'Webasto_'+item.id))}</td><td>${item.note || ''}</td>
@@ -134,7 +134,7 @@ function renderWebastoView() {
 
     wrapper.innerHTML = `
         <datalist id="webasto-service-options"><option value="КЕС"></option><option value="ІС 3122"></option><option value="ІС 3102"></option></datalist>
-        <style>#webasto-table th:nth-child(5),#webasto-table td:nth-child(5){width:78px!important;min-width:78px!important}#webasto-table th:nth-child(6),#webasto-table td:nth-child(6){width:46px!important;min-width:46px!important}#webasto-table th:nth-child(10),#webasto-table td:nth-child(10){width:68px!important;min-width:68px!important}#webasto-table th input{display:block!important}#webasto-table th{white-space:normal!important;overflow:visible!important}</style>
+        <style>#webasto-table th:nth-child(5),#webasto-table td:nth-child(5){width:78px!important;min-width:78px!important}#webasto-table th:nth-child(9),#webasto-table td:nth-child(9){width:68px!important;min-width:68px!important}#webasto-table th input{display:block!important}#webasto-table th{white-space:normal!important;overflow:visible!important}</style>
         <table id="webasto-table" class="compact-base-table" style="width: 100%; border-collapse: collapse; background: white; font-size: 12px;">
             <thead>
                 <tr style="background-color: #2e7d32; color: white;">
@@ -164,12 +164,7 @@ function renderWebastoView() {
                             ${efBtn('consumption', 'Розхід')}
                         </div>
                     </th>
-                    <th style="padding: 6px 4px; width: 65px;">
-                        <div style="display: flex; align-items: center; justify-content: center; gap: 2px;">
-                            <span>Oil</span>
-                            ${efBtn('oilNorm10Days', 'Норма мастил')}
-                        </div>
-                    </th>
+                    
                     <th style="padding: 6px 4px; width: 75px;">
                         <div style="display: flex; align-items: center; justify-content: center; gap: 2px;">
                             <span>5 днів</span>
@@ -278,7 +273,6 @@ function renderWebastoView() {
             <td style="padding: 3px 4px;"><input type="text" class="table-cell-input" style="text-align:center; width: 100%; box-sizing: border-box; padding: 3px;" value="${item.kw || ''}" oninput="updateWebastoProp(${item.id}, 'kw', this.value)"></td>
             <td style="padding: 3px 4px;"><input type="text" class="table-cell-input" style="text-align:center; width: 100%; box-sizing: border-box; padding: 3px;" value="${item.fuelType || ''}" oninput="updateWebastoProp(${item.id}, 'fuelType', this.value)"></td>
             <td style="padding: 3px 4px;"><input type="text" class="table-cell-input" style="text-align:center; background-color: #fff9c4; width: 100%; box-sizing: border-box; padding: 3px;" value="${item.consumption || ''}" oninput="updateWebastoProp(${item.id}, 'consumption', this.value)"></td>
-            <td style="padding: 3px 4px;"><input type="text" class="table-cell-input" style="text-align:center; width: 100%; box-sizing: border-box; padding: 3px;" value="${item.oilNorm10Days || ''}" oninput="updateWebastoProp(${item.id}, 'oilNorm10Days', this.value)"></td>
             <td style="padding: 3px 4px;"><input type="text" class="table-cell-input" style="text-align:center; width: 100%; box-sizing: border-box; padding: 3px;" value="${item.max5Days || ''}" oninput="updateWebastoProp(${item.id}, 'max5Days', this.value)"></td>
             <td style="padding: 3px 4px;"><input type="text" class="table-cell-input" style="text-align:center; width: 100%; box-sizing: border-box; padding: 3px;" value="${item.max10Days || ''}" oninput="updateWebastoProp(${item.id}, 'max10Days', this.value)"></td>
             <td style="padding: 3px 4px;"><input type="text" class="table-cell-input" style="text-align:center; width: 100%; box-sizing: border-box; padding: 3px;" value="${item.max30Days || ''}" oninput="updateWebastoProp(${item.id}, 'max30Days', this.value)"></td>
