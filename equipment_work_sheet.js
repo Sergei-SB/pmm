@@ -67,6 +67,20 @@ function aggregateWaybillMatches(items, number) {
     return query ? items.filter(item => normalize(item.waybillNumber) === query) : [];
 }
 
+function aggregateAllWaybills() {
+    const periods=new Set([...getSavedEquipmentPeriodsList(),equipmentFullMonth(equipmentReportPeriod())]);
+    const seen=new Set(),items=[];
+    for(const period of periods){
+        const month=equipmentHoursMonth(period)?.month;if(!month)continue;
+        for(const item of getEquipmentReportItems(period)){
+            if(!String(item.waybillNumber??'').trim())continue;
+            const key=month+'|'+item.uniqueId;if(seen.has(key))continue;
+            seen.add(key);items.push({...item,waybillMonth:month});
+        }
+    }
+    return items.sort((a,b)=>b.waybillMonth.localeCompare(a.waybillMonth)||String(a.waybillNumber).localeCompare(String(b.waybillNumber),'uk',{numeric:true}));
+}
+
 function aggregateSheetOpening(row,previous) {
     const carried=previous&&!previous._excluded?previous.nextFuel:undefined;
     const present=value=>value!==undefined&&value!==null&&String(value).trim()!=='';
@@ -182,12 +196,12 @@ function aggregateSheetApplyReceipts(row,receipts,opening,month) {
         try {
             saveCurrentEquipmentReportSilently();
             const period = equipmentFullMonth(equipmentReportPeriod());
-            const items = getEquipmentReportItems(period).filter(item => String(item.waybillNumber ?? '').trim());
+            const items = aggregateAllWaybills();
             options.replaceChildren();
             for (const item of items) {
                 const option = document.createElement('option');
                 option.value = String(item.waybillNumber);
-                option.label = [item.model, item.serialNumber, item.subdivision].filter(Boolean).join(' — ');
+                option.label = [item.waybillMonth, item.model, item.serialNumber, item.subdivision].filter(Boolean).join(' — ');
                 options.append(option);
             }
             if (status) status.textContent = items.length
@@ -204,24 +218,24 @@ function aggregateSheetApplyReceipts(row,receipts,opening,month) {
         const monthInfo=equipmentHoursMonth(period);
         if (!monthInfo) return;
         const initialQuery=document.getElementById('agg-waybill-number')?.value.trim() || '';
-        const matches=aggregateWaybillMatches(getEquipmentReportItems(period), initialQuery);
-        if(matches.length===1){openWaybill(matches[0],monthInfo.month);return;}
+        const matches=aggregateWaybillMatches(aggregateAllWaybills(), initialQuery);
+        if(matches.length===1){openWaybill(matches[0],matches[0].waybillMonth);return;}
         const dialog=document.createElement('dialog');dialog.style.cssText='width:min(760px,90vw);border:1px solid #bdc3c7;border-radius:6px;padding:20px';
-        dialog.innerHTML=`<h2>За № дорожнього листа</h2><label>Місяць <input type="month" value="${equipmentHoursMonth(period).month}"></label><p><input type="search" placeholder="№ Д/Л, модель, серійний номер або підрозділ" aria-label="Пошук дорожнього листа" style="width:100%;padding:8px;box-sizing:border-box"></p><div style="max-height:55vh;overflow:auto" data-sheet-options></div><p><button type="button" class="action-btn" data-close>Закрити</button></p>`;
+        dialog.innerHTML=`<h2>За № дорожнього листа</h2><label>Місяць <input type="month" aria-label="Фільтр за місяцем (порожньо — усі)"></label><small> Усі місяці бази. Можна обрати окремий місяць.</small><p><input type="search" placeholder="№ Д/Л, модель, серійний номер або підрозділ" aria-label="Пошук дорожнього листа" style="width:100%;padding:8px;box-sizing:border-box"></p><div style="max-height:55vh;overflow:auto" data-sheet-options></div><p><button type="button" class="action-btn" data-close>Закрити</button></p>`;
         dialog.querySelector('[type=search]').value=initialQuery;
         const render=()=>{
-            const month=dialog.querySelector('[type=month]').value;if(!month)return;
+            const month=dialog.querySelector('[type=month]').value;
             const report=equipmentFullMonth('01.'+month.slice(5)+'.'+month.slice(0,4));
             const query=dialog.querySelector('[type=search]').value.toLocaleLowerCase().trim();
-            const allItems=getEquipmentReportItems(report);
+            const allItems=aggregateAllWaybills().filter(item=>!month||item.waybillMonth===month);
             const exact=aggregateWaybillMatches(allItems,query);
             const items=exact.length ? exact : allItems.filter(item=>[item.waybillNumber,item.model,item.serialNumber,item.subdivision].join(' ').toLocaleLowerCase().includes(query));
             const box=dialog.querySelector('[data-sheet-options]');box.replaceChildren();
             for(const item of items){
                 const button=document.createElement('button');button.type='button';button.className='action-btn';button.style.cssText='display:block;width:100%;margin:5px 0;text-align:left';
-                button.textContent=`№ ${item.waybillNumber||'не вказано'} · ${item.model} · ${item.serialNumber||'без серійного номера'} · ${item.subdivision||'Без підрозділу'}`;
+                button.textContent=`${item.waybillMonth} · № ${item.waybillNumber||'не вказано'} · ${item.model} · ${item.serialNumber||'без серійного номера'} · ${item.subdivision||'Без підрозділу'}`;
                 button.onclick=()=>{
-                    dialog.close();openWaybill(item,month);
+                    dialog.close();openWaybill(item,item.waybillMonth);
                 };box.append(button);
             }
             if(!items.length)box.textContent='За цим пошуком обладнання не знайдено.';

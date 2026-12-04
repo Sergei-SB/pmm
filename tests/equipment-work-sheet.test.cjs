@@ -178,3 +178,10 @@ test('Restoring preserves the distinct closing balance of each receipt period',(
  for(const row of result.rows.slice(0,3))assert.equal(row.manualEnd,true);
  assert.equal(result.rows[3].end,'');
 });
+
+test('Waybill search includes saved months and keeps repeated numbers attached to their own month',()=>{
+ const ast=ts.createSourceFile('sheet.js',fs.readFileSync(path.join(__dirname,'../equipment_work_sheet.js'),'utf8'),ts.ScriptTarget.Latest,true);
+ const c={Set,String,getSavedEquipmentPeriodsList:()=>['nov','dec','nov'],equipmentReportPeriod:()=> 'dec',equipmentFullMonth:p=>p,equipmentHoursMonth:p=>({month:p==='nov'?'2026-11':'2026-12'}),getEquipmentReportItems:p=>[{uniqueId:'gen_1',waybillNumber:'7',model:p},{uniqueId:'gen_2',waybillNumber:p==='nov'?'48':'49'},{uniqueId:'empty',waybillNumber:''}]};vm.createContext(c);
+ vm.runInContext(ast.statements.find(n=>ts.isFunctionDeclaration(n)&&n.name?.text==='aggregateAllWaybills').getText(ast),c);
+ const items=c.aggregateAllWaybills();assert.equal(items.length,4);assert.equal(items.filter(i=>i.waybillNumber==='7').length,2);assert.equal(items[0].waybillMonth,'2026-12');assert.ok(items.some(i=>i.waybillNumber==='48'&&i.waybillMonth==='2026-11'));
+});
