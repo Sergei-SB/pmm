@@ -352,8 +352,17 @@ function stepInventoryReportPeriod(step) {
 }
 function inventoryPeriodToolbar() {
     const period=inventoryReportPeriod(),periods=inventoryReportPeriods();
-    return '<div style="display:flex;justify-content:flex-end;margin:0 0 10px"><div style="display:flex;align-items:center;gap:10px;padding:9px 12px;border:1px solid #bdc3c7;border-radius:4px;background:#ecf0f1"><strong>Період:</strong> <button type="button" onclick="stepInventoryReportPeriod(-1)" style="background:#34495e;color:white;border:0;border-radius:2px;padding:3px 9px;font-size:14px;cursor:pointer">◀</button><select style="height:30px;padding:3px 8px;border:1px solid #95a5a6;border-radius:3px;background:white;color:#2c3e50;font-size:14px" aria-label="Період обліку обладнання" onchange="changeInventoryReportPeriod(this.value)">'+periods.map(p=>'<option value="'+escapeHtml(p)+'" '+(p===period?'selected':'')+'>'+escapeHtml(p)+'</option>').join('')+'</select><button type="button" onclick="stepInventoryReportPeriod(1)" style="background:#34495e;color:white;border:0;border-radius:2px;padding:3px 9px;font-size:14px;cursor:pointer">▶</button></div></div>';
+    const html='<div style="display:flex;align-items:center;margin:0 0 0 16px"><div style="display:flex;align-items:center;gap:7px;padding:4px 7px;font-size:12px;white-space:nowrap;border:1px solid #bdc3c7;border-radius:4px;background:#ecf0f1"><strong>Період:</strong> <button type="button" onclick="stepInventoryReportPeriod(-1)" style="background:#34495e;color:white;border:0;border-radius:2px;padding:2px 7px;font-size:12px;cursor:pointer">◀</button><select style="height:25px;padding:2px 5px;border:1px solid #95a5a6;border-radius:3px;background:white;color:#2c3e50;font-size:12px" aria-label="Період обліку обладнання" onchange="changeInventoryReportPeriod(this.value)">'+periods.map(p=>'<option value="'+escapeHtml(p)+'" '+(p===period?'selected':'')+'>'+escapeHtml(p)+'</option>').join('')+'</select><button type="button" onclick="stepInventoryReportPeriod(1)" style="background:#34495e;color:white;border:0;border-radius:2px;padding:2px 7px;font-size:12px;cursor:pointer">▶</button></div></div>';
+    const tabs=document.getElementById('equipment-tabs-container');
+    if(tabs){
+        tabs.style.flexWrap='wrap';
+        let host=document.getElementById('inventory-period-toolbar');
+        if(!host){host=document.createElement('div');host.id='inventory-period-toolbar';tabs.append(host);}
+        host.innerHTML=html;
+    }
+    return '';
 }
+
 function inventoryReportMatch(items,category,gen) {
     const matching=items.filter(item=>item.category===category&&String(item.waybillNumber??'').trim());
     const exact=matching.find(item=>item.uniqueId===category+'_'+gen.id);
