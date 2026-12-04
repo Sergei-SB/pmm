@@ -287,8 +287,8 @@ function printGeneratorsTable() {
             <table>
                 <thead>
                     <tr>
-                        <th>№</th><th>Модель</th><th>кВт</th><th>Тип пал.</th><th>Розхід літ./год.</th><th>Норма мастил</th>
-                        <th>Макс з. на 5 діб</th><th>Макс з. на 10 діб</th><th>Макс з. на 30 діб</th><th>Норма мотог.</th>
+                        <th>№</th><th>Модель</th><th>кВт</th><th>Тип пал.</th><th>літ/год</th><th>Oil</th>
+                        <th>Макс з. на 5 діб</th><th>Макс з. на 10 діб</th><th>Макс з. на 30 діб</th><th>м/год</th><th>№ Д/Л</th>
                         <th>Підрозділ</th><th>Мат. Відп. Особа</th><th>Де знаходиться</th><th>Серійний номер</th><th>Мотогодини</th><th>Примітка</th>
                     </tr>
                 </thead>
@@ -299,7 +299,7 @@ function printGeneratorsTable() {
             <td>${index + 1}</td><td>${item.model || ''}</td><td>${item.kw || ''}</td><td>${item.fuelType || ''}</td>
             <td>${item.consumption || ''}</td><td>${item.oilNorm10Days || ''}</td><td>${item.max5Days || ''}</td>
             <td>${item.max10Days || ''}</td><td>${item.max30Days || ''}</td><td>${item.motoHoursDay || ''}</td>
-            <td>${item.subdivision || ''}</td><td>${item.responsiblePerson || ''}</td><td>${item.locationSubdivision || ''}</td>
+            <td>${escapeHtml(generatorReportWaybills().get(`Генератор_${item.id}`) || '')}</td><td>${item.subdivision || ''}</td><td>${item.responsiblePerson || ''}</td><td>${item.locationSubdivision || ''}</td>
             <td>${item.serialNumber || ''}</td><td>${escapeHtml(generatorHoursText(item, hoursTotals))}</td><td>${item.note || ''}</td>
         </tr>`;
     });
@@ -332,6 +332,17 @@ function updateGeneratorOrderActLink(input) {
 function getGeneratorOrderAct(model, orderActsByModel) {
     const values = orderActsByModel.get(String(model ?? '').trim().toLowerCase());
     return values?.size === 1 ? values.values().next().value : '';
+}
+
+function generatorReportWaybills() {
+    const numbers=new Map();
+    try {
+        const period=equipmentFullMonth(equipmentReportPeriod());
+        for(const item of getEquipmentReportItems(period)){
+            if(item.category==='Генератор')numbers.set(String(item.uniqueId),String(item.waybillNumber??''));
+        }
+    } catch(_) {}
+    return numbers;
 }
 
 function renderGeneratorsView() {
@@ -393,6 +404,7 @@ function renderGeneratorsView() {
     const efBtn = (colKey, title) => typeof renderExcelHeaderFilterButton === 'function' ? renderExcelHeaderFilterButton('generators', colKey, title) : '';
 
     wrapper.innerHTML = `
+        <style>#generators-table th:nth-child(5),#generators-table td:nth-child(5){width:58px!important;min-width:58px!important;max-width:58px!important}#generators-table th:nth-child(6),#generators-table td:nth-child(6),#generators-table th:nth-child(10),#generators-table td:nth-child(10){width:46px!important;min-width:46px!important;max-width:46px!important}#generators-table td:nth-child(5) input,#generators-table td:nth-child(6) input,#generators-table td:nth-child(10) input{min-width:0!important}#generators-table th:nth-child(11),#generators-table td:nth-child(11){width:52px;min-width:52px}</style>
         <table id="generators-table" class="compact-base-table" style="width: 100%; border-collapse: collapse; background: white; font-size: 12px;">
             <thead>
                 <tr style="background-color: #2e7d32; color: white;">
@@ -418,13 +430,13 @@ function renderGeneratorsView() {
                     </th>
                     <th style="padding: 6px 4px; width: 60px;">
                         <div style="display: flex; align-items: center; justify-content: center; gap: 2px;">
-                            <span>Розхід літ./год.</span>
+                            <span>літ/год</span>
                             ${efBtn('consumption', 'Розхід')}
                         </div>
                     </th>
                     <th style="padding: 6px 4px; width: 54px;">
                         <div style="display: flex; align-items: center; justify-content: center; gap: 2px;">
-                            <span>Норма<br>мастила</span>
+                            <span>Oil</span>
                             ${efBtn('oilNorm10Days', 'Норма мастил')}
                         </div>
                     </th>
@@ -448,10 +460,11 @@ function renderGeneratorsView() {
                     </th>
                     <th style="padding: 6px 4px; width: 42px;">
                         <div style="display: flex; align-items: center; justify-content: center; gap: 2px;">
-                            <span>Норма<br>м/год</span>
+                            <span>м/год</span>
                             ${efBtn('motoHoursDay', 'Норма мотог.')}
                         </div>
                     </th>
+                    <th style="padding:6px 2px;width:52px;min-width:52px;">№ Д/Л</th>
                     <th style="padding: 6px 4px; width: 90px; min-width: 90px;">
                         <div style="display: flex; align-items: center; justify-content: center; gap: 4px;">
                             <span>Підрозділ</span>
@@ -531,6 +544,7 @@ function renderGeneratorsView() {
         return true;
     });
 
+    const waybillNumbers=generatorReportWaybills();
     filtered.forEach((item, index) => {
         const tr = document.createElement('tr');
         tr.innerHTML = `
@@ -544,6 +558,7 @@ function renderGeneratorsView() {
             <td style="padding: 3px 4px;"><input type="text" class="table-cell-input" style="text-align:center; width: 100%; box-sizing: border-box; padding: 3px;" value="${item.max10Days || ''}" oninput="updateGeneratorProp(${item.id}, 'max10Days', this.value)"></td>
             <td style="padding: 3px 4px;"><input type="text" class="table-cell-input" style="text-align:center; width: 100%; box-sizing: border-box; padding: 3px;" value="${item.max30Days || ''}" oninput="updateGeneratorProp(${item.id}, 'max30Days', this.value)"></td>
             <td style="padding: 3px 4px;"><input type="text" class="table-cell-input" style="text-align:center; width: 100%; box-sizing: border-box; padding: 3px;" value="${item.motoHoursDay || ''}" oninput="updateGeneratorProp(${item.id}, 'motoHoursDay', this.value)"></td>
+            <td style="text-align:center;padding:3px 2px;" title="Номер зі звіту по обладнанню">${escapeHtml(waybillNumbers.get(`Генератор_${item.id}`) || '')}</td>
             <td style="padding: 3px 4px;"><input type="text" class="table-cell-input" style="text-align:center; width: 100%; box-sizing: border-box; padding: 3px;" value="${item.subdivision || ''}" oninput="updateGeneratorProp(${item.id}, 'subdivision', this.value)"></td>
             <td style="padding: 3px 4px;"><input type="text" class="table-cell-input" value="${item.responsiblePerson || ''}" oninput="updateGeneratorProp(${item.id}, 'responsiblePerson', this.value)" style="width: 100%; box-sizing: border-box; padding: 3px;"></td>
             <td style="padding: 3px 4px;"><input type="text" class="table-cell-input" style="text-align:center; width: 100%; box-sizing: border-box; padding: 3px;" value="${item.locationSubdivision || ''}" oninput="updateGeneratorProp(${item.id}, 'locationSubdivision', this.value)"></td>
