@@ -1198,6 +1198,36 @@ function getUniqueSubdivisions() {
     return Array.from(subs).filter(s => s && s.trim() !== '');
 }
 
+function subdivisionItemReceipt(item, kind, period) {
+    if (kind === 'car') {
+        let report = {};
+        try { report = JSON.parse(localStorage.getItem('report_data_' + period) || '{}'); } catch (_) {}
+        return evaluateExpression(readSubdivisionVehicleReceipts(item.id, period, report[item.id]).refuelFuel);
+    }
+    const row = readEquipmentReportData(equipmentFullMonth(period))[item.uniqueId];
+    if (!row || row._excluded) return 0;
+    const groups = isFullEquipmentMonth(period) ? [1,2,3] : [Math.min(3, Math.floor((Number(period.split('.')[0])-1)/10)+1)];
+    return groups.reduce((sum,group)=>sum+evaluateExpression(row['p'+group+'Fuel']),0);
+}
+
+function subdivisionReceiptItemHtml(item, kind, period) {
+    const escape = equipmentReportEscape;
+    const amount = new Intl.NumberFormat('uk-UA',{minimumFractionDigits:2,maximumFractionDigits:2}).format(subdivisionItemReceipt(item,kind,period));
+    const description = kind === 'car' ? `${item.plate} — ${item.model}`
+        : `${item.category} · ${item.model} · ${item.serialNumber || 'без серійного номера'}`;
+    const fuel = subdivisionFuelLabel(item.fuelType, item.category === 'Бензопила' ? 'АБ' : 'ДП');
+    const label = `${description} (${item.subdivision || 'Без підрозділу'}, ${fuel})`;
+    if (kind === 'car') return `<li style="margin-bottom:4px"><button type="button" data-sub-receipt-car="${escape(item.id)}" data-receipt-period="${escape(period)}" style="font:inherit;border:0;background:none;color:#2c3e50;padding:0;text-align:left;cursor:pointer;text-decoration:underline" title="Відкрити картку автомобіля за вибраний період">${escape(label)}</button> — <strong>Заправлено: ${amount} л</strong> <small>(${escape(period)})</small></li>`;
+    const month = equipmentHoursMonth(period)?.month;
+    const hash = '#aggregate-work-sheet?' + new URLSearchParams({id:item.uniqueId,month});
+    return `<li style="margin-bottom:4px"><a href="${escape(hash)}" style="color:#2c3e50" title="Відкрити робочий лист агрегату">${escape(label)} · № Д/Л ${escape(item.waybillNumber || '—')}</a> — <strong>Заправлено: ${amount} л</strong> <small>(${escape(period)})</small></li>`;
+}
+
+document.addEventListener('click', event => {
+    const button = event.target.closest?.('[data-sub-receipt-car]');
+    if (button) openReportCarCard(Number(button.dataset.subReceiptCar), button.dataset.receiptPeriod);
+});
+
 function showSubdivisionDetails(subName) {
     document.querySelectorAll('#subdivisions-buttons-container .sub-nav-btn').forEach(btn => {
         const bName = btn.getAttribute('data-subname');
@@ -1227,7 +1257,7 @@ function showSubdivisionDetails(subName) {
     let eqItems = [];
     try {
         if (typeof getAllEquipmentItemsUnified === 'function') {
-            eqItems = getAllEquipmentItemsUnified().filter(i => !shouldHideItemInReport('equipment', i.uniqueId || i.id, i.note || i.description, currentCustomPeriod) && i.subdivision && normalizeSubdivision(i.subdivision) === normalizeSubdivision(subName));
+            eqItems = getEquipmentReportItems(equipmentFullMonth(currentCustomPeriod)).filter(i => !shouldHideItemInReport('equipment', i.uniqueId || i.id, i.note || i.description, currentCustomPeriod) && i.subdivision && normalizeSubdivision(i.subdivision) === normalizeSubdivision(subName));
         }
     } catch(e) {}
 
@@ -1236,8 +1266,8 @@ function showSubdivisionDetails(subName) {
     let stats30 = calculateSubStatsDetailed(subName, monthPeriods);
     let statsAll = calculateSubStatsDetailed(subName, subdivisionAllEquipmentPeriods(periods));
 
-    let carsListHtml = subCars.length > 0 ? subCars.map(c => '<li style="margin-bottom: 4px;"><strong>' + c.plate + '</strong> — ' + c.model + ' (<span style="color: #27ae60; font-weight: bold;">' + subdivisionFuelLabel(c.fuelType) + '</span>)</li>').join('') : '<li style="color: #888; font-style: italic; list-style: none; margin-left: -15px;">Немає автомобілів</li>';
-    let eqListHtml = eqItems.length > 0 ? eqItems.map(i => '<li style="margin-bottom: 4px;"><span style="background: #e8f8f5; padding: 1px 4px; border-radius: 3px; font-size: 11px; color: #16a085; font-weight: bold;">' + i.category + '</span> <strong>' + i.model + '</strong> (<span style="color: #27ae60; font-weight: bold;">' + subdivisionFuelLabel(i.fuelType, i.category === 'Бензопила' ? 'АБ' : 'ДП') + '</span>)</li>').join('') : '<li style="color: #888; font-style: italic; list-style: none; margin-left: -15px;">Немає обладнання</li>';
+    let carsListHtml = subCars.length > 0 ? subCars.map(c => subdivisionReceiptItemHtml(c, 'car', currentCustomPeriod)).join('') : '<li style="color: #888; font-style: italic; list-style: none; margin-left: -15px;">Немає автомобілів</li>';
+    let eqListHtml = eqItems.length > 0 ? eqItems.map(i => subdivisionReceiptItemHtml(i, 'equipment', currentCustomPeriod)).join('') : '<li style="color: #888; font-style: italic; list-style: none; margin-left: -15px;">Немає обладнання</li>';
     let periodsOptionsHtml = periods.map(p => '<option value="' + p + '" ' + (p === currentCustomPeriod ? 'selected' : '') + '>' + p + '</option>').join('');
 
     let html = `
@@ -1386,7 +1416,7 @@ function showNoSubdivisionDetails() {
     let eqItems = [];
     try {
         if (typeof getAllEquipmentItemsUnified === 'function') {
-            eqItems = getAllEquipmentItemsUnified().filter(i => !shouldHideItemInReport('equipment', i.uniqueId || i.id, i.note || i.description, currentCustomPeriod) && (!i.subdivision || i.subdivision.trim() === ''));
+            eqItems = getEquipmentReportItems(equipmentFullMonth(currentCustomPeriod)).filter(i => !shouldHideItemInReport('equipment', i.uniqueId || i.id, i.note || i.description, currentCustomPeriod) && (!i.subdivision || i.subdivision.trim() === ''));
         }
     } catch(e) {}
 
@@ -1395,8 +1425,8 @@ function showNoSubdivisionDetails() {
     let stats30 = calculateNoSubStatsDetailed(monthPeriods);
     let statsAll = calculateNoSubStatsDetailed(subdivisionAllEquipmentPeriods(periods));
 
-    let carsListHtml = subCars.length > 0 ? subCars.map(c => '<li style="margin-bottom: 4px;"><strong>' + c.plate + '</strong> — ' + c.model + ' (<span style="color: #27ae60; font-weight: bold;">' + subdivisionFuelLabel(c.fuelType) + '</span>)</li>').join('') : '<li style="color: #888; font-style: italic; list-style: none; margin-left: -15px;">Немає не задіяних автомобілів</li>';
-    let eqListHtml = eqItems.length > 0 ? eqItems.map(i => '<li style="margin-bottom: 4px;"><span style="background: #e8f8f5; padding: 1px 4px; border-radius: 3px; font-size: 11px; color: #16a085; font-weight: bold;">' + i.category + '</span> <strong>' + i.model + '</strong> (<span style="color: #27ae60; font-weight: bold;">' + subdivisionFuelLabel(i.fuelType, i.category === 'Бензопила' ? 'АБ' : 'ДП') + '</span>)</li>').join('') : '<li style="color: #888; font-style: italic; list-style: none; margin-left: -15px;">Немає не задіяного обладнання</li>';
+    let carsListHtml = subCars.length > 0 ? subCars.map(c => subdivisionReceiptItemHtml(c, 'car', currentCustomPeriod)).join('') : '<li style="color: #888; font-style: italic; list-style: none; margin-left: -15px;">Немає не задіяних автомобілів</li>';
+    let eqListHtml = eqItems.length > 0 ? eqItems.map(i => subdivisionReceiptItemHtml(i, 'equipment', currentCustomPeriod)).join('') : '<li style="color: #888; font-style: italic; list-style: none; margin-left: -15px;">Немає не задіяного обладнання</li>';
     let periodsOptionsHtml = periods.map(p => '<option value="' + p + '" ' + (p === currentCustomPeriod ? 'selected' : '') + '>' + p + '</option>').join('');
 
     let html = `
@@ -1544,7 +1574,7 @@ function showPolkDetails() {
     let allEqItems = [];
     try {
         if (typeof getAllEquipmentItemsUnified === 'function') {
-            allEqItems = getAllEquipmentItemsUnified().filter(i => normalizeSubdivision(i.subdivision) && !shouldHideItemInReport('equipment', i.uniqueId || i.id, i.note || i.description, currentCustomPeriod));
+            allEqItems = getEquipmentReportItems(equipmentFullMonth(currentCustomPeriod)).filter(i => normalizeSubdivision(i.subdivision) && !shouldHideItemInReport('equipment', i.uniqueId || i.id, i.note || i.description, currentCustomPeriod));
         }
     } catch(e) {}
 
@@ -1553,8 +1583,8 @@ function showPolkDetails() {
     let stats30 = calculatePolkStatsDetailed(monthPeriods);
     let statsAll = calculatePolkStatsDetailed(subdivisionAllEquipmentPeriods(periods));
 
-    let polkCarsHtml = activePolkCars.length > 0 ? activePolkCars.map(c => '<li style="margin-bottom: 4px;"><strong>' + c.plate + '</strong> — ' + c.model + ' (<span style="color: #2980b9; font-weight: bold;">' + (c.subdivision || 'Без підрозділу') + '</span>, <span style="color: #27ae60; font-weight: bold;">' + subdivisionFuelLabel(c.fuelType) + '</span>)</li>').join('') : '<li style="color: #888; font-style: italic; list-style: none; margin-left: -15px;">Немає техніки</li>';
-    let polkEqHtml = allEqItems.length > 0 ? allEqItems.map(i => '<li style="margin-bottom: 4px;"><span style="background: #e8f8f5; padding: 1px 4px; border-radius: 3px; font-size: 11px; color: #16a085; font-weight: bold;">' + i.category + '</span> <strong>' + i.model + '</strong> (<span style="color: #2980b9; font-weight: bold;">' + (i.subdivision || 'Без підрозділу') + '</span>, <span style="color: #27ae60; font-weight: bold;">' + subdivisionFuelLabel(i.fuelType, i.category === 'Бензопила' ? 'АБ' : 'ДП') + '</span>)</li>').join('') : '<li style="color: #888; font-style: italic; list-style: none; margin-left: -15px;">Немає обладнання</li>';
+    let polkCarsHtml = activePolkCars.length > 0 ? activePolkCars.map(c => subdivisionReceiptItemHtml(c, 'car', currentCustomPeriod)).join('') : '<li style="color: #888; font-style: italic; list-style: none; margin-left: -15px;">Немає техніки</li>';
+    let polkEqHtml = allEqItems.length > 0 ? allEqItems.map(i => subdivisionReceiptItemHtml(i, 'equipment', currentCustomPeriod)).join('') : '<li style="color: #888; font-style: italic; list-style: none; margin-left: -15px;">Немає обладнання</li>';
     let periodsOptionsHtml = periods.map(p => '<option value="' + p + '" ' + (p === currentCustomPeriod ? 'selected' : '') + '>' + p + '</option>').join('');
 
     let html = `
