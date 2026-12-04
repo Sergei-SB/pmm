@@ -94,6 +94,9 @@ function aggregateSheetRestoreCalculator(draft,saved,seed,sameSource,opening) {
     const valid=value=>value&&Array.isArray(value.rows)&&value.rows.length===10;
     const source=valid(draft)&&(sameSource||!valid(saved))?draft:(valid(saved)?saved:seed);
     const result=JSON.parse(JSON.stringify(source));
+    for(const row of result.rows){
+        if(Number(row.days)>0&&row.end!==undefined&&row.end!==null&&String(row.end).trim()!=='')row.manualEnd=true;
+    }
     result.rows[0].start=String(opening);
     return result;
 }
