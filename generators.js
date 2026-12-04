@@ -377,7 +377,10 @@ function inventoryPeriodToolbar() {
 
 function inventoryReportMatch(items,category,gen) {
     const matching=items.filter(item=>item.category===category&&String(item.waybillNumber??'').trim());
-    const exact=matching.find(item=>item.uniqueId===category+'_'+gen.id);
+    const prefixes={'Генератор':['Генератор','gen'],'Webasto':['Webasto','web'],'Теплова пушка':['Теплова пушка','heat'],'Бензопила':['Бензопила','saw'],'Помпа':['Помпа','pump']};
+    const identities=(prefixes[category]||[category]).map(prefix=>prefix+'_'+gen.id);
+    const exact=matching.find(item=>identities.includes(String(item.uniqueId)))
+        || matching.find(item=>item.rawItem?.id!=null&&String(item.rawItem.id)===String(gen.id));
     if(exact)return exact;
     const serial=value=>String(value??'').trim().toUpperCase().replace(/\s+/g,'');
     const matches=serial(gen.serialNumber)?matching.filter(item=>serial(item.serialNumber)===serial(gen.serialNumber)):[];

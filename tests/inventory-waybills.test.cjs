@@ -27,3 +27,15 @@ test('Round numbered-only toggle is reversible and independent for each category
  for(const category of ['generators','webasto','heaters','chainsaws','pumps']){assert.equal(c.inventoryNumberedOnly(category),false);c.toggleInventoryNumberedOnly(category);assert.equal(c.inventoryNumberedOnly(category),true);assert.match(c.inventoryNumberedToggle(category),/aria-pressed="true"/);assert.match(c.inventoryNumberedToggle(category),/border-radius:50%/);c.toggleInventoryNumberedOnly(category);assert.equal(c.inventoryNumberedOnly(category),false);}
  assert.equal(renders.length,10);
 });
+
+test('Both report collector identity formats resolve every category even with empty and duplicate serials',()=>{
+ const {c}=fixture();
+ for(const [category,prefix]of [['Генератор','gen'],['Webasto','web'],['Теплова пушка','heat'],['Бензопила','saw'],['Помпа','pump']]){
+  for(const format of [category,prefix]){
+   const items=[{category,uniqueId:format+'_24',serialNumber:'-',waybillNumber:'77'},{category,uniqueId:format+'_25',serialNumber:'-',waybillNumber:'78'}];
+   assert.equal(c.inventoryReportMatch(items,category,{id:24,serialNumber:'-'}).waybillNumber,'77');
+   assert.equal(c.inventoryReportMatch(items,category,{id:25,serialNumber:''}).waybillNumber,'78');
+   assert.equal(c.inventoryReportMatch(items,'Another',{id:24,serialNumber:'-'}),null);
+  }
+ }
+});
