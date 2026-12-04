@@ -1003,7 +1003,7 @@ function triggerRecalc() {
             targetFuelToSpend = periodDailyFuels.reduce((sum, fuel) => sum + fuel, 0);
         }
 
-        let periodOil = baseOilNorm10Days > 0 ? (baseOilNorm10Days / 120) * (targetFuelToSpend / hourlyRate) : targetFuelToSpend * 0.025;
+        let periodOil = baseOilNorm10Days > 0 ? (baseOilNorm10Days / 120) * (targetFuelToSpend / hourlyRate) : 0;
 
         for (let d = 0; d < periodDays; d++) {
             let dHours = isVerification ? periodHours[d] : periodDailyFuels[d] / hourlyRate;
@@ -1033,8 +1033,8 @@ function triggerRecalc() {
 
     const oilTotalEl = document.getElementById('oil-total-val');
     const oilAvgEl = document.getElementById('oil-avg-val');
-    if (oilTotalEl) oilTotalEl.textContent = (isIntegerHours ? Math.round(totalOilAll) : totalOilAll.toFixed(2)) + ' л';
-    if (oilAvgEl) oilAvgEl.textContent = `Сер. розхід: ${(totalDaysCount > 0 ? (isIntegerHours ? Math.round(totalOilAll / totalDaysCount) : (totalOilAll / totalDaysCount).toFixed(2)) : 0)} л/д`;
+    if (oilTotalEl) oilTotalEl.textContent = totalOilAll.toFixed(2) + ' л';
+    if (oilAvgEl) oilAvgEl.textContent = `Сер. розхід: ${(totalDaysCount > 0 ? (totalOilAll / totalDaysCount).toFixed(2) : 0)} л/д`;
 
     syncAggregateFuelToBalance(calculatedPeriodFuel);
     updateVariantBSummary();
@@ -1085,7 +1085,7 @@ function onManualMotoHourChange(periodIdx, dayIdx, val) {
             periodSpentSum += dFuel;
         }
 
-        let periodOil = baseOilNorm10Days > 0 ? (baseOilNorm10Days / 120) * (periodSpentSum / hourlyRate) : periodSpentSum * 0.025;
+        let periodOil = baseOilNorm10Days > 0 ? (baseOilNorm10Days / 120) * (periodSpentSum / hourlyRate) : 0;
         calculatedPeriodFuel[i] = periodSpentSum;
         totalOilAll += periodOil;
         totalFuelAll += periodSpentSum;
@@ -1116,8 +1116,8 @@ function onManualMotoHourChange(periodIdx, dayIdx, val) {
 
     const oilTotalEl = document.getElementById('oil-total-val');
     const oilAvgEl = document.getElementById('oil-avg-val');
-    if (oilTotalEl) oilTotalEl.textContent = (isIntegerHours ? Math.round(totalOilAll) : totalOilAll.toFixed(2)) + ' л';
-    if (oilAvgEl) oilAvgEl.textContent = `Сер. розхід: ${(globalDayCounter > 0 ? (isIntegerHours ? Math.round(totalOilAll / globalDayCounter) : (totalOilAll / globalDayCounter).toFixed(2)) : 0)} л/д`;
+    if (oilTotalEl) oilTotalEl.textContent = totalOilAll.toFixed(2) + ' л';
+    if (oilAvgEl) oilAvgEl.textContent = `Сер. розхід: ${(globalDayCounter > 0 ? (totalOilAll / globalDayCounter).toFixed(2) : 0)} л/д`;
 
     const verifHoursEl = document.getElementById('verif-total-hours');
     const verifFuelEl = document.getElementById('verif-total-fuel');
@@ -1260,7 +1260,7 @@ function displayCalcResults(eq, totalMotoHours, daysCount, totalFuel, totalOil, 
             displayTotalOil += adaptedOil;
             
             let fuelDisplay = formatAggregateDailyFuel(adaptedFuel, hourlyRate, effectiveH);
-            let oilDisplay = isIntegerHours ? `${Math.round(adaptedOil)} л` : `${adaptedOil.toFixed(2)} л`;
+            let oilDisplay = `${adaptedOil.toFixed(2)} л`;
 
             dailyTableRows += '<tr style="background-color: ' + rowBg + ';">' +
                 '<td style="text-align: center; padding: 5px; border-bottom: 1px solid #e0e0e0;"><strong>День ' + (dayIdx + 1) + '</strong></td>' +
