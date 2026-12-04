@@ -158,3 +158,15 @@ test('Every recognized role may toggle its editable period row',()=>{
  const c=fixture();for(const role of ['admin','developer','dev','user','moderator'])assert.equal(c.aggregateSheetCanUnlock(role),true);
  for(const role of ['',undefined])assert.equal(c.aggregateSheetCanUnlock(role),false);
 });
+
+test('Date-only boundary stays blank and cannot consume the last 183 litres',()=>{
+ const source=ts.createSourceFile('sheet.js',fs.readFileSync(path.join(__dirname,'../equipment_work_sheet.js'),'utf8'),ts.ScriptTarget.Latest,true);
+ let chain;function visit(n){if(ts.isVariableDeclaration(n)&&n.name.getText(source)==='chainRows')chain=n.initializer.getText(source);ts.forEachChild(n,visit);}visit(source);
+ const nodes={};for(let i=1;i<=10;i++)for(const field of ['start','end','days','rec','spent'])nodes['b-'+field+'-'+i]={value:'',dataset:{}};
+ Object.assign(nodes['b-days-1'],{value:'7'});nodes['b-rec-1'].value='160';nodes['b-end-1'].value='183';
+ nodes['b-start-2'].value='183';nodes['b-end-2'].value='0';nodes['b-spent-2'].value='183';
+ const c={Number,String,opening:23,rowLocks:{},aggregateSheetRound:v=>Math.round(v*100)/100,child:{document:{getElementById:id=>nodes[id]}}};vm.createContext(c);vm.runInContext('('+chain+')()',c);
+ for(const field of ['start','end','spent'])assert.equal(nodes['b-'+field+'-2'].value,'');
+ assert.equal(nodes['b-end-1'].value,'183');
+ nodes['b-days-2'].value='3';nodes['b-rec-2'].value='60';vm.runInContext('('+chain+')()',c);assert.equal(nodes['b-start-2'].value,'183');
+});

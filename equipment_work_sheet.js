@@ -361,6 +361,14 @@ function aggregateSheetApplyReceipts(row,receipts,opening,month) {
                     let balance=opening;
                     for(let index=1;index<=10;index++){
                         const start=child.document.getElementById(`b-start-${index}`),end=child.document.getElementById(`b-end-${index}`);
+                        const days=child.document.getElementById(`b-days-${index}`),received=child.document.getElementById(`b-rec-${index}`),used=child.document.getElementById(`b-spent-${index}`);
+                        // A date-only closing boundary is not a new fuel period.
+                        if(index>1&&!(Number(days?.value)>0)&&!(Number(received?.value)>0)){
+                            if(start){start.value='';start.dataset.auto='true';start.readOnly=true;}
+                            if(end)end.value='';
+                            if(used)used.value='';
+                            continue;
+                        }
                         const locked=rowLocks[index]?.row;
                         const fixedValues=locked&&[locked.days,locked.rec,locked.end].some(value=>value!=null&&String(value).trim()!=='');
                         if(!fixedValues&&start){start.value=String(balance);start.dataset.auto='true';start.readOnly=true;}
