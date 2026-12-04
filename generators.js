@@ -289,7 +289,7 @@ function printGeneratorsTable() {
                     <tr>
                         <th>№</th><th>Модель</th><th>кВт</th><th>Тип пал.</th><th>літ/год</th><th>Oil</th>
                         <th>Макс з. на 5 діб</th><th>Макс з. на 10 діб</th><th>Макс з. на 30 діб</th><th>м/год</th><th>№ Д/Л</th>
-                        <th>Підрозділ</th><th>Мат. Відп. Особа</th><th>Де знаходиться</th><th>Серійний номер</th><th>Мотогодини</th><th>Примітка</th>
+                        <th>Служба</th><th>Підрозділ</th><th>Мат. Відп. Особа</th><th>Де знаходиться</th><th>Серійний номер</th><th>Мотогодини</th><th>Примітка</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -299,7 +299,7 @@ function printGeneratorsTable() {
             <td>${index + 1}</td><td>${item.model || ''}</td><td>${item.kw || ''}</td><td>${item.fuelType || ''}</td>
             <td>${item.consumption || ''}</td><td>${item.oilNorm10Days || ''}</td><td>${item.max5Days || ''}</td>
             <td>${item.max10Days || ''}</td><td>${item.max30Days || ''}</td><td>${item.motoHoursDay || ''}</td>
-            <td>${escapeHtml(generatorReportWaybills().get(`Генератор_${item.id}`) || '')}</td><td>${item.subdivision || ''}</td><td>${item.responsiblePerson || ''}</td><td>${item.locationSubdivision || ''}</td>
+            <td>${escapeHtml(generatorReportWaybills().get(`Генератор_${item.id}`) || '')}</td><td>${escapeHtml(item.service || '')}</td><td>${item.subdivision || ''}</td><td>${item.responsiblePerson || ''}</td><td>${item.locationSubdivision || ''}</td>
             <td>${item.serialNumber || ''}</td><td>${escapeHtml(generatorHoursText(item, hoursTotals))}</td><td>${item.note || ''}</td>
         </tr>`;
     });
@@ -405,6 +405,7 @@ function renderGeneratorsView() {
 
     wrapper.innerHTML = `
         <style>#generators-table th:nth-child(5),#generators-table td:nth-child(5){width:78px!important;min-width:78px!important;max-width:78px!important}#generators-table th:nth-child(6),#generators-table td:nth-child(6){width:46px!important;min-width:46px!important;max-width:46px!important}#generators-table th:nth-child(10),#generators-table td:nth-child(10){width:68px!important;min-width:68px!important;max-width:68px!important}#generators-table td:nth-child(5) input,#generators-table td:nth-child(6) input,#generators-table td:nth-child(10) input{min-width:0!important}#generators-table th:nth-child(11),#generators-table td:nth-child(11){width:52px;min-width:52px}</style>
+        <datalist id="generator-service-options"><option value="КЕС"></option><option value="ІС 3122"></option><option value="ІС 3102"></option></datalist>
         <table id="generators-table" class="compact-base-table" style="width: 100%; border-collapse: collapse; background: white; font-size: 12px;">
             <thead>
                 <tr style="background-color: #2e7d32; color: white;">
@@ -465,6 +466,7 @@ function renderGeneratorsView() {
                         </div>
                     </th>
                     <th style="padding:6px 2px;width:64px;min-width:64px;">№ Д/Л<input type="search" id="filter-gen-waybill" aria-label="Пошук за номером дорожнього листа" placeholder="Фільтр..." value="${escapeHtml(generatorsFilters.waybillNumber || '')}" oninput="updateGenFilter('waybillNumber',this.value)" style="width:100%;min-width:0;box-sizing:border-box;font-size:11px;margin-top:2px"></th>
+                    <th style="padding:6px 4px;min-width:90px;width:90px;">Служба<input type="search" id="filter-gen-service" aria-label="Фільтр за службою" list="generator-service-options" placeholder="Фільтр..." value="${escapeHtml(generatorsFilters.service || '')}" oninput="updateGenFilter('service',this.value)" style="width:100%;box-sizing:border-box;font-size:11px;margin-top:2px"></th>
                     <th style="padding: 6px 4px; width: 90px; min-width: 90px;">
                         <div style="display: flex; align-items: center; justify-content: center; gap: 4px;">
                             <span>Підрозділ</span>
@@ -531,6 +533,7 @@ function renderGeneratorsView() {
     const waybillNumbers=generatorReportWaybills();
     if(window.excelFiltersState?.generators){for(const key of ['serialNumber','motoHours','note'])delete window.excelFiltersState.generators[key];}
     const filtered = list.filter(item => {
+        if(generatorsFilters.service&&!String(item.service||'').toLocaleLowerCase().includes(generatorsFilters.service.trim().toLocaleLowerCase()))return false;
         if(generatorsFilters.waybillNumber&&!String(waybillNumbers.get(`Генератор_${item.id}`)||'').toLocaleLowerCase().includes(generatorsFilters.waybillNumber.trim().toLocaleLowerCase()))return false;
         if (/знищ/ui.test(String(item.note || item.comment || ''))) return false;
 
@@ -562,6 +565,7 @@ function renderGeneratorsView() {
             <td style="padding: 3px 4px;"><input type="text" class="table-cell-input" style="text-align:center; width: 100%; box-sizing: border-box; padding: 3px;" value="${item.max30Days || ''}" oninput="updateGeneratorProp(${item.id}, 'max30Days', this.value)"></td>
             <td style="padding: 3px 4px;"><input type="text" class="table-cell-input" style="text-align:center; width: 100%; box-sizing: border-box; padding: 3px;" value="${item.motoHoursDay || ''}" oninput="updateGeneratorProp(${item.id}, 'motoHoursDay', this.value)"></td>
             <td style="text-align:center;padding:3px 2px;" title="Номер зі звіту по обладнанню">${escapeHtml(waybillNumbers.get(`Генератор_${item.id}`) || '')}</td>
+            <td style="padding:3px 4px;"><input type="text" class="table-cell-input" aria-label="Служба" list="generator-service-options" value="${escapeHtml(item.service || '')}" oninput="updateGeneratorProp(${item.id}, 'service', this.value)" style="width:100%;min-width:0;box-sizing:border-box;text-align:center;padding:3px;"></td>
             <td style="padding: 3px 4px;"><input type="text" class="table-cell-input" style="text-align:center; width: 100%; box-sizing: border-box; padding: 3px;" value="${item.subdivision || ''}" oninput="updateGeneratorProp(${item.id}, 'subdivision', this.value)"></td>
             <td style="padding: 3px 4px;"><input type="text" class="table-cell-input" value="${item.responsiblePerson || ''}" oninput="updateGeneratorProp(${item.id}, 'responsiblePerson', this.value)" style="width: 100%; box-sizing: border-box; padding: 3px;"></td>
             <td style="padding: 3px 4px;"><input type="text" class="table-cell-input" style="text-align:center; width: 100%; box-sizing: border-box; padding: 3px;" value="${item.locationSubdivision || ''}" oninput="updateGeneratorProp(${item.id}, 'locationSubdivision', this.value)"></td>
@@ -581,7 +585,7 @@ function updateGenFilter(field, val) {
     generatorsFilters[field] = val;
     renderGeneratorsView();
     setTimeout(() => {
-        const inputMap = { waybillNumber: 'filter-gen-waybill', model: 'filter-gen-model', subdivision: 'filter-gen-sub', responsiblePerson: 'filter-gen-resp', locationSubdivision: 'filter-gen-loc', serialNumber: 'filter-gen-serial' };
+        const inputMap = { service: 'filter-gen-service', waybillNumber: 'filter-gen-waybill', model: 'filter-gen-model', subdivision: 'filter-gen-sub', responsiblePerson: 'filter-gen-resp', locationSubdivision: 'filter-gen-loc', serialNumber: 'filter-gen-serial' };
         const el = document.getElementById(inputMap[field]);
         if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); }
     }, 0);
