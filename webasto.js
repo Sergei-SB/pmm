@@ -191,7 +191,6 @@ function renderWebastoView() {
                         </div>
                     </th>
                     <th style="min-width:78px;white-space:normal;overflow:visible">№ Д/Л<input type="search" id="filter-web-waybill" placeholder="Фільтр..." value="${escapeHtml(webastoFilters.waybillNumber||'')}" oninput="updateWebFilter('waybillNumber',this.value)" style="display:block;width:100%;min-width:0;box-sizing:border-box;font-size:11px;margin-top:3px;height:21px"></th>
-                    <th style="min-width:100px;white-space:normal">Вперше № Д/Л</th>
                     <th style="min-width:90px;white-space:normal;overflow:visible">Служба<input type="search" id="filter-web-service" list="webasto-service-options" placeholder="Фільтр..." value="${escapeHtml(webastoFilters.service||'')}" oninput="updateWebFilter('service',this.value)" style="display:block;width:100%;min-width:0;box-sizing:border-box;font-size:11px;margin-top:3px;height:21px"></th>
                     <th style="padding: 6px 4px; min-width: 90px;">
                         <div style="display: flex; align-items: center; justify-content: center; gap: 4px;">
@@ -247,7 +246,6 @@ function renderWebastoView() {
         list = applyCategoryExcelSort(list, 'webasto');
     }
 
-    const firstWaybillPeriods=inventoryFirstWaybillPeriods('Webasto',getWebastoList());
     const waybillNumbers=generatorReportWaybills('Webasto',getWebastoList());
     if(window.excelFiltersState?.webasto){delete window.excelFiltersState.webasto.serialNumber;delete window.excelFiltersState.webasto.note;}
     const filtered = list.filter(item => {
@@ -281,7 +279,6 @@ function renderWebastoView() {
             <td style="padding: 3px 4px;"><input type="text" class="table-cell-input" style="text-align:center; width: 100%; box-sizing: border-box; padding: 3px;" value="${item.max30Days || ''}" oninput="updateWebastoProp(${item.id}, 'max30Days', this.value)"></td>
             <td style="padding: 3px 4px;"><input type="text" class="table-cell-input" style="text-align:center; width: 100%; box-sizing: border-box; padding: 3px;" value="${item.motoHoursDay || ''}" oninput="updateWebastoProp(${item.id}, 'motoHoursDay', this.value)"></td>
             <td style="text-align:center">${escapeHtml(waybillNumbers.get(`Webasto_${item.id}`)||'')}</td>
-            <td style="text-align:center;font-size:11px" title="Період першої появи номера дорожнього листа">${escapeHtml(firstWaybillPeriods.get(`Webasto_${item.id}`)||'—')}</td>
             <td style="padding:3px 4px"><input class="table-cell-input" list="webasto-service-options" value="${escapeHtml(item.service||'')}" oninput="updateWebastoProp(${item.id},'service',this.value)" style="width:100%;min-width:0;box-sizing:border-box"></td>
             <td style="padding: 3px 4px;"><input type="text" class="table-cell-input" style="text-align:center; width: 100%; box-sizing: border-box; padding: 3px;" value="${item.subdivision || ''}" oninput="updateWebastoProp(${item.id}, 'subdivision', this.value)"></td>
             <td style="padding: 3px 4px;"><input type="text" class="table-cell-input" value="${item.responsiblePerson || ''}" oninput="updateWebastoProp(${item.id}, 'responsiblePerson', this.value)" style="width: 100%; box-sizing: border-box; padding: 3px;"></td>

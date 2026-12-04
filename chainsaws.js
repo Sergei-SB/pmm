@@ -190,7 +190,6 @@ function renderChainsawsView() {
                         </div>
                     </th>
                     <th style="min-width:78px;white-space:normal;overflow:visible">№ Д/Л<input type="search" id="filter-chain-waybill" placeholder="Фільтр..." value="${escapeHtml(chainsawsFilters.waybillNumber||'')}" oninput="updateChainFilter('waybillNumber',this.value)" style="display:block;width:100%;min-width:0;box-sizing:border-box;font-size:11px;margin-top:3px;height:21px"></th>
-                    <th style="min-width:100px;white-space:normal">Вперше № Д/Л</th>
                     <th style="min-width:90px;white-space:normal;overflow:visible">Служба<input type="search" id="filter-chain-service" list="chainsaws-service-options" placeholder="Фільтр..." value="${escapeHtml(chainsawsFilters.service||'')}" oninput="updateChainFilter('service',this.value)" style="display:block;width:100%;min-width:0;box-sizing:border-box;font-size:11px;margin-top:3px;height:21px"></th>
                     <th style="padding: 6px 4px; min-width: 90px;">
                         <div style="display: flex; align-items: center; justify-content: center; gap: 4px;">
@@ -246,7 +245,6 @@ function renderChainsawsView() {
         list = applyCategoryExcelSort(list, 'chainsaws');
     }
 
-    const firstWaybillPeriods=inventoryFirstWaybillPeriods('Бензопила',getChainsawsList());
     const waybillNumbers=generatorReportWaybills('Бензопила',getChainsawsList());
     if(window.excelFiltersState?.chainsaws){delete window.excelFiltersState.chainsaws.serialNumber;delete window.excelFiltersState.chainsaws.note;}
     const filtered = list.filter(item => {
@@ -281,7 +279,6 @@ function renderChainsawsView() {
             <td style="padding: 3px 4px;"><input type="text" class="table-cell-input" style="text-align:center; width: 100%; box-sizing: border-box; padding: 3px;" value="${item.max30Days || ''}" oninput="updateChainsawsProp(${item.id}, 'max30Days', this.value)"></td>
             <td style="padding: 3px 4px;"><input type="text" class="table-cell-input" style="text-align:center; width: 100%; box-sizing: border-box; padding: 3px;" value="${item.motoHoursDay || ''}" oninput="updateChainsawsProp(${item.id}, 'motoHoursDay', this.value)"></td>
             <td style="text-align:center">${escapeHtml(waybillNumbers.get(`Бензопила_${item.id}`)||'')}</td>
-            <td style="text-align:center;font-size:11px" title="Період першої появи номера дорожнього листа">${escapeHtml(firstWaybillPeriods.get(`Бензопила_${item.id}`)||'—')}</td>
             <td style="padding:3px 4px"><input class="table-cell-input" list="chainsaws-service-options" value="${escapeHtml(item.service||'')}" oninput="updateChainsawsProp(${item.id},'service',this.value)" style="width:100%;min-width:0;box-sizing:border-box"></td>
             <td style="padding: 3px 4px;"><input type="text" class="table-cell-input" style="text-align:center; width: 100%; box-sizing: border-box; padding: 3px;" value="${item.subdivision || ''}" oninput="updateChainsawsProp(${item.id}, 'subdivision', this.value)"></td>
             <td style="padding: 3px 4px;"><input type="text" class="table-cell-input" value="${item.responsiblePerson || ''}" oninput="updateChainsawsProp(${item.id}, 'responsiblePerson', this.value)" style="width: 100%; box-sizing: border-box; padding: 3px;"></td>
