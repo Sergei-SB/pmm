@@ -170,3 +170,11 @@ test('Date-only boundary stays blank and cannot consume the last 183 litres',()=
  assert.equal(nodes['b-end-1'].value,'183');
  nodes['b-days-2'].value='3';nodes['b-rec-2'].value='60';vm.runInContext('('+chain+')()',c);assert.equal(nodes['b-start-2'].value,'183');
 });
+
+test('Restoring preserves the distinct closing balance of each receipt period',()=>{
+ const c=fixture();const draft={rows:Array.from({length:10},(_,i)=>i<3?{days:'7',start:String([0,44,91][i]),rec:String([160,170,170][i]),end:String([44,91,183][i])}:{days:'',start:'',rec:'',end:''})};
+ const result=c.aggregateSheetRestoreCalculator(draft,null,draft,true,0);
+ assert.deepEqual(Array.from(result.rows.slice(0,3),r=>r.end),['44','91','183']);
+ for(const row of result.rows.slice(0,3))assert.equal(row.manualEnd,true);
+ assert.equal(result.rows[3].end,'');
+});

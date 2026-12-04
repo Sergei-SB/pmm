@@ -374,7 +374,7 @@ function aggregateSheetApplyReceipts(row,receipts,opening,month) {
                         if(!fixedValues&&start){start.value=String(balance);start.dataset.auto='true';start.readOnly=true;}
                         if(end?.value.trim()!==''&&Number.isFinite(Number(end.value)))balance=Number(end.value);
                         const rec=child.document.getElementById(`b-rec-${index}`),spent=child.document.getElementById(`b-spent-${index}`);
-                        if(!rowLocks[index]&&spent&&end?.value.trim()!=='')spent.value=String(aggregateSheetRound(Number(start.value)+(Number(rec?.value)||0)-Number(end.value)));
+                        if(!rowLocks[index]&&spent&&end?.value.trim()!==''){end.dataset.manualEnd='true';spent.value=String(aggregateSheetRound(Number(start.value)+(Number(rec?.value)||0)-Number(end.value)));}
                     }
                 };
                 const restoreRows=()=>{
