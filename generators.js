@@ -337,9 +337,21 @@ function getGeneratorOrderAct(model, orderActsByModel) {
 function generatorReportWaybills() {
     const numbers=new Map();
     try {
-        const period=equipmentFullMonth(equipmentReportPeriod());
-        for(const item of getEquipmentReportItems(period)){
-            if(item.category==='Генератор')numbers.set(String(item.uniqueId),String(item.waybillNumber??''));
+        const selected=equipmentFullMonth(equipmentReportPeriod());
+        const saved=getSavedEquipmentPeriodsList().sort((a,b)=>(equipmentHoursMonth(b)?.month||'').localeCompare(equipmentHoursMonth(a)?.month||''));
+        const serial=value=>String(value??'').trim().toUpperCase().replace(/\s+/g,'');
+        const inventory=getGeneratorsList();
+        for(const period of [...new Set([selected,...saved])]){
+            const items=getEquipmentReportItems(period).filter(item=>item.category==='Генератор'&&String(item.waybillNumber??'').trim());
+            for(const gen of inventory){
+                const key=`Генератор_${gen.id}`;if(numbers.has(key))continue;
+                let item=items.find(item=>item.uniqueId===key);
+                if(!item&&serial(gen.serialNumber)){
+                    const matches=items.filter(item=>serial(item.serialNumber)===serial(gen.serialNumber));
+                    if(matches.length===1)item=matches[0];
+                }
+                if(item)numbers.set(key,String(item.waybillNumber));
+            }
         }
     } catch(_) {}
     return numbers;
@@ -404,7 +416,7 @@ function renderGeneratorsView() {
     const efBtn = (colKey, title) => typeof renderExcelHeaderFilterButton === 'function' ? renderExcelHeaderFilterButton('generators', colKey, title) : '';
 
     wrapper.innerHTML = `
-        <style>#generators-table th:nth-child(5),#generators-table td:nth-child(5){width:78px!important;min-width:78px!important;max-width:78px!important}#generators-table th:nth-child(6),#generators-table td:nth-child(6){width:46px!important;min-width:46px!important;max-width:46px!important}#generators-table th:nth-child(10),#generators-table td:nth-child(10){width:68px!important;min-width:68px!important;max-width:68px!important}#generators-table td:nth-child(5) input,#generators-table td:nth-child(6) input,#generators-table td:nth-child(10) input{min-width:0!important}#generators-table th:nth-child(11),#generators-table td:nth-child(11){width:52px;min-width:52px}</style>
+        <style>#generators-table th:nth-child(5),#generators-table td:nth-child(5){width:78px!important;min-width:78px!important;max-width:78px!important}#generators-table th:nth-child(6),#generators-table td:nth-child(6){width:46px!important;min-width:46px!important;max-width:46px!important}#generators-table th:nth-child(10),#generators-table td:nth-child(10){width:68px!important;min-width:68px!important;max-width:68px!important}#generators-table td:nth-child(5) input,#generators-table td:nth-child(6) input,#generators-table td:nth-child(10) input{min-width:0!important}#generators-table th:nth-child(11),#generators-table td:nth-child(11){width:78px!important;min-width:78px!important;white-space:normal!important;overflow:visible!important}</style>
         <datalist id="generator-service-options"><option value="КЕС"></option><option value="ІС 3122"></option><option value="ІС 3102"></option></datalist>
         <table id="generators-table" class="compact-base-table" style="width: 100%; border-collapse: collapse; background: white; font-size: 12px;">
             <thead>
@@ -465,7 +477,7 @@ function renderGeneratorsView() {
                             ${efBtn('motoHoursDay', 'Норма мотог.')}
                         </div>
                     </th>
-                    <th style="padding:6px 2px;width:64px;min-width:64px;">№ Д/Л<input type="search" id="filter-gen-waybill" aria-label="Пошук за номером дорожнього листа" placeholder="Фільтр..." value="${escapeHtml(generatorsFilters.waybillNumber || '')}" oninput="updateGenFilter('waybillNumber',this.value)" style="width:100%;min-width:0;box-sizing:border-box;font-size:11px;margin-top:2px"></th>
+                    <th style="padding:6px 2px;width:78px;min-width:78px;white-space:normal;overflow:visible;">№ Д/Л<input type="search" id="filter-gen-waybill" aria-label="Пошук за номером дорожнього листа" placeholder="Фільтр..." value="${escapeHtml(generatorsFilters.waybillNumber || '')}" oninput="updateGenFilter('waybillNumber',this.value)" style="display:block!important;width:100%;min-width:0;box-sizing:border-box;font-size:11px;margin-top:4px;height:21px"></th>
                     <th style="padding:6px 4px;min-width:90px;width:90px;">Служба<input type="search" id="filter-gen-service" aria-label="Фільтр за службою" list="generator-service-options" placeholder="Фільтр..." value="${escapeHtml(generatorsFilters.service || '')}" oninput="updateGenFilter('service',this.value)" style="width:100%;box-sizing:border-box;font-size:11px;margin-top:2px"></th>
                     <th style="padding: 6px 4px; width: 90px; min-width: 90px;">
                         <div style="display: flex; align-items: center; justify-content: center; gap: 4px;">
