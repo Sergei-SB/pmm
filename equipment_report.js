@@ -41,6 +41,7 @@ function equipmentCalculatedSnapshot(calc) {
     const number=value=>Number(String(value??'').replace(',','.'));
     let closing=null,spent=0,used=false;
     for(const row of calc.rows){
+        if(Object.hasOwn(row,'days')&&!(Number(row.days)>0)&&!(number(row.rec)>0))continue;
         if(row.end==null||String(row.end).trim()==='')continue;
         const end=number(row.end),start=number(row.start),received=number(row.rec);
         if(![end,start,received].every(Number.isFinite)||end<0)return null;
@@ -48,7 +49,8 @@ function equipmentCalculatedSnapshot(calc) {
     }
     if(!used)return null;
     const rate=number(calc.customCons);
-    const hours=rate>0?Math.round(Math.max(0,spent)/rate*100)/100:0;
+    const actual=Array.isArray(calc.calculatedDays)?calc.calculatedDays.reduce((sum,day)=>sum+Number(day.hours||0),0):null;
+    const hours=actual!==null?Math.round(actual*100)/100:(rate>0?Math.round(Math.max(0,spent)/rate*100)/100:0);
     return {closing,hours};
 }
 
@@ -69,7 +71,7 @@ function equipmentHoursDisplay(month,id,fallbackId=id) {
         const key=localStorage.key(i);
         const match=/^aggregate_waybill_calculator:(\d{4}-\d{2}):(.*)$/.exec(key||'');
         if(!match||match[2]!==fallbackId)continue;
-        try {const snapshot=equipmentCalculatedSnapshot(JSON.parse(localStorage.getItem(key)));if(snapshot)monthly.set(match[1],snapshot.hours);}catch(_){}
+        try {const snapshot=equipmentCalculatedSnapshot(JSON.parse(localStorage.getItem(key)));if(snapshot) {const calc=JSON.parse(localStorage.getItem(key));if(Array.isArray(calc.calculatedDays)||!monthly.has(match[1]))monthly.set(match[1],snapshot.hours);}}catch(_){}
     }
     const format=value=>new Intl.NumberFormat('uk-UA',{useGrouping:false,maximumFractionDigits:2}).format(value);
     return format(monthly.get(month)||0)+'/'+format([...monthly.values()].reduce((sum,hours)=>sum+hours,0));

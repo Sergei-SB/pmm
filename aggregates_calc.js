@@ -1018,7 +1018,7 @@ function triggerRecalc() {
             let dOil = periodOil * (targetFuelToSpend > 0 ? (periodDailyFuels[d] / targetFuelToSpend) : 0);
 
             allDailyFuels.push(aggregateFuelForMode(dHours, hourlyRate, isIntegerHours));
-            allDailyHours.push(dHours);
+            allDailyHours.push(Math.round((dHours+1e-10)*100)/100);
             allDailyOils.push(dOil);
             allDayColors.push(periodColors[(i - 1) % periodColors.length]);
             globalDayIndex++;
@@ -1243,7 +1243,7 @@ function displayCalcResults(eq, totalMotoHours, daysCount, totalFuel, totalOil, 
                 motoCellContent = `<input type="number" id="row-hours-${i}-${d}" step="${stepVal}" min="0" value="${currentVal}" oninput="onManualMotoHourChange(${i}, ${d}, this.value)" style="width: 70px; border: 1px solid #bdc3c7; border-radius: 3px; text-align: center; font-size: 11px; padding: 2px;"> м/г`;
             } else {
                 let formattedH = window._lockedPeriodHours?.[i]?.[mInputKey] ?? (isIntegerHours ? Math.round(hVal) : parseFloat(hVal.toFixed(1)));
-                motoCellContent = `${formattedH} м/г`;
+                motoCellContent = `${Number(Number(formattedH).toFixed(2))} м/г`;
             }
 
             let effectiveH = window._lockedPeriodHours?.[i]?.[mInputKey] ?? (isVerification 

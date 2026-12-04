@@ -162,7 +162,6 @@ function aggregateSheetTemplateData(calc,latest,month) {
     if(result.errors.length)throw Error(result.errors[0]);
     const used=(calc.rows||[]).filter(row=>Number(row.days)>0);
     const final=used.at(-1);
-    if(final?.manualEnd&&String(final.end??'').trim()!==''&&Math.abs(Number(final.end)-result.balance)>0.011)throw Error('Кінцевий залишок не узгоджується з поденними мотогодинами. Перевірте різницю під таблицею та уточніть залишок.');
     return {state,receipts};
 }
 function aggregateSheetApplyReceipts(row,receipts,opening,month) {
@@ -364,7 +363,7 @@ function aggregateSheetApplyReceipts(row,receipts,opening,month) {
                         for(let d=0;d<count;d++){
                             const date=Number.isFinite(next)?new Date(next).toISOString().slice(0,10):'';
                             if(!date.startsWith(month+'-'))problems.push('Усі дні розрахунку мають належати вибраному місяцю. Перевірте дати та кількість днів.');
-                            days.push({date,hours:Number(dailyHours[index]||0),oil:aggregateSheetRound(dailyOils[index]||0)});
+                            days.push({date,hours:aggregateSheetRound(dailyHours[index]||0),oil:aggregateSheetRound(dailyOils[index]||0)});
                             next+=86400000;index++;
                         }
                     }
@@ -414,6 +413,7 @@ function aggregateSheetApplyReceipts(row,receipts,opening,month) {
                     restoreRows();chainRows();
                     const result=originalSave(...args);
                     const calc=child.loadAggCalcState();
+                    if(latest?.days.length){calc.calculatedDays=latest.days.map(day=>({...day,hours:aggregateSheetRound(day.hours)}));localStorage.setItem(key,JSON.stringify(calc));}
                     const closing=aggregateSheetClosingBalance(calc);
                     const hoursTotal=latest?.days.length?latest.days.reduce((sum,day)=>sum+day.hours,0):null;
                     if(hoursTotal!==null&&Number.isFinite(hoursTotal)){
@@ -542,7 +542,7 @@ function aggregateSheetApplyReceipts(row,receipts,opening,month) {
                 errors.textContent=receipts.problems.join('\n');
             }catch(error){errors.textContent='Не вдалося відкрити калькулятор: '+error.message;}
         };
-        const script=new URL('aggregates_calc.js?v=20261204-lock-period',location.href).href;
+        const script=new URL('aggregates_calc.js?v=20261204-exact-transfer',location.href).href;
         frame.srcdoc=`<!doctype html><html lang="uk"><meta charset="utf-8"><style>html,body{margin:0;padding:0;background:transparent;font-family:Arial,sans-serif;color:#2c3e50}.action-btn{background:#27ae60;color:white;border:0;border-radius:3px;padding:8px 12px;font-weight:bold;cursor:pointer}@media print{#btn-reset-agg-calc,.print-btn{display:none!important}[style*="overflow-y: auto"]{max-height:none!important;overflow:visible!important}table{break-inside:auto}tr{break-inside:avoid}}</style><div id="aggregates-calc-container"></div><script src="${esc(script)}"><\/script></html>`;
         root.querySelector('[data-template-save]').onclick=()=>{
             try {
@@ -559,6 +559,12 @@ function aggregateSheetApplyReceipts(row,receipts,opening,month) {
                 const state={...row._workSheet,...extracted.state,calculator:calc};
                 const result=aggregateSheetCalculate(state,extracted.receipts,latest.rate);
                 const next=aggregateSheetSaveReport(fresh,id,state,result,true);
+                const actualClosing=aggregateSheetClosingBalance(calc);
+                if(actualClosing!==null){
+                    next[id].nextFuel=String(actualClosing);
+                    next[id].spentFuel=String(aggregateSheetRound(state.opening+extracted.receipts.reduce((sum,r)=>sum+r.amount,0)-actualClosing));
+                    next[id]._workSheet.balanceClosing=actualClosing;
+                }
                 aggregateSheetApplyReceipts(next[id],extracted.receipts,state.opening,month);
                 localStorage.setItem('equipment_report_data_'+period,JSON.stringify(next));
                 propagateNextFuelToNextPeriod(period,{[id]:next[id]});

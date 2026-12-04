@@ -185,3 +185,8 @@ test('Waybill search includes saved months and keeps repeated numbers attached t
  vm.runInContext(ast.statements.find(n=>ts.isFunctionDeclaration(n)&&n.name?.text==='aggregateAllWaybills').getText(ast),c);
  const items=c.aggregateAllWaybills();assert.equal(items.length,4);assert.equal(items.filter(i=>i.waybillNumber==='7').length,2);assert.equal(items[0].waybillMonth,'2026-12');assert.ok(items.some(i=>i.waybillNumber==='48'&&i.waybillMonth==='2026-11'));
 });
+
+test('Report transfers actual 291.7 hours and 179 litres rather than dividing receipts by rate or using terminal zero',()=>{
+ const c=fixture();const calc={customCons:1.1,rows:[{days:'2',start:0,rec:0,end:0},{days:'10',start:0,rec:160,end:44},{days:'11',start:44,rec:170,end:92},{days:'7',start:92,rec:170,end:179},{days:'',start:179,rec:'',end:0}],calculatedDays:[{hours:100},{hours:100},{hours:91.7}]};
+ const snapshot=c.equipmentCalculatedSnapshot(calc);assert.equal(snapshot.closing,179);assert.equal(snapshot.hours,291.7);
+});
