@@ -19,3 +19,11 @@ test('Serial fallback is category-specific and refuses ambiguous equipment',()=>
  assert.equal(c.inventoryReportMatch(items,'Webasto',{id:1,serialNumber:'SAME'}).waybillNumber,'7');
  items.push({...items[0],uniqueId:'duplicate'});assert.equal(c.inventoryReportMatch(items,'Webasto',{id:1,serialNumber:'SAME'}),null);
 });
+
+test('Round numbered-only toggle is reversible and independent for each category',()=>{
+ const src=ts.createSourceFile('g.js',fs.readFileSync(path.join(__dirname,'../generators.js'),'utf8'),ts.ScriptTarget.Latest,true),store=new Map(),renders=[];
+ const c={String,localStorage:{getItem:k=>store.get(k),setItem:(k,v)=>store.set(k,v)},triggerCategoryRerender:category=>renders.push(category)};vm.createContext(c);
+ for(const name of ['inventoryNumberedOnly','toggleInventoryNumberedOnly','inventoryNumberedToggle'])vm.runInContext(src.statements.find(n=>ts.isFunctionDeclaration(n)&&n.name?.text===name).getText(src),c);
+ for(const category of ['generators','webasto','heaters','chainsaws','pumps']){assert.equal(c.inventoryNumberedOnly(category),false);c.toggleInventoryNumberedOnly(category);assert.equal(c.inventoryNumberedOnly(category),true);assert.match(c.inventoryNumberedToggle(category),/aria-pressed="true"/);assert.match(c.inventoryNumberedToggle(category),/border-radius:50%/);c.toggleInventoryNumberedOnly(category);assert.equal(c.inventoryNumberedOnly(category),false);}
+ assert.equal(renders.length,10);
+});

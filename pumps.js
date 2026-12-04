@@ -194,7 +194,7 @@ function renderPumpsView() {
                             ${efBtn('motoHoursDay', 'Норма мотог.')}
                         </div>
                     </th>
-                    <th style="min-width:78px;white-space:normal;overflow:visible">№ Д/Л<input type="search" id="filter-pump-waybill" placeholder="Фільтр..." value="${escapeHtml(pumpsFilters.waybillNumber||'')}" oninput="updatePumpFilter('waybillNumber',this.value)" style="display:block;width:100%;min-width:0;box-sizing:border-box;font-size:11px;margin-top:3px;height:21px"></th>
+                    <th style="min-width:78px;white-space:normal;overflow:visible">№ Д/Л${inventoryNumberedToggle('pumps')}<input type="search" id="filter-pump-waybill" placeholder="Фільтр..." value="${escapeHtml(pumpsFilters.waybillNumber||'')}" oninput="updatePumpFilter('waybillNumber',this.value)" style="display:block;width:100%;min-width:0;box-sizing:border-box;font-size:11px;margin-top:3px;height:21px"></th>
                     <th style="padding:6px 4px;min-width:100px;width:100px;white-space:normal!important;overflow:visible!important"><div style="display:flex;justify-content:center;align-items:center;gap:4px">Служба ${efBtn('service','Служба')}</div><input type="search" id="filter-pump-service" list="pumps-service-options" placeholder="Фільтр..." value="${escapeHtml(pumpsFilters.service||'')}" oninput="updatePumpFilter('service',this.value)" style="display:block!important;width:100%;min-width:0;box-sizing:border-box;font-size:11px;padding:2px;margin-top:3px;height:21px;border:1px solid #1b5e20;border-radius:2px"></th>
                     <th style="padding: 6px 4px; min-width: 90px;">
                         <div style="display: flex; align-items: center; justify-content: center; gap: 4px;">
@@ -253,6 +253,7 @@ function renderPumpsView() {
     const waybillNumbers=generatorReportWaybills('Помпа',getPumpsList());
     if(window.excelFiltersState?.pumps){delete window.excelFiltersState.pumps.serialNumber;delete window.excelFiltersState.pumps.note;}
     const filtered = list.filter(item => {
+        if(inventoryNumberedOnly('pumps')&&!String(waybillNumbers.get(`Помпа_${item.id}`)||'').trim())return false;
         if(pumpsFilters.waybillNumber&&!String(waybillNumbers.get(`Помпа_${item.id}`)||'').toLowerCase().includes(pumpsFilters.waybillNumber.trim().toLowerCase()))return false;
         if(pumpsFilters.service&&!String(item.service||'').toLowerCase().includes(pumpsFilters.service.trim().toLowerCase()))return false;
         if(pumpsFilters.serialNumber&&!String(item.serialNumber||'').toLowerCase().includes(pumpsFilters.serialNumber.trim().toLowerCase()))return false;
