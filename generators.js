@@ -404,7 +404,7 @@ function renderGeneratorsView() {
     const efBtn = (colKey, title) => typeof renderExcelHeaderFilterButton === 'function' ? renderExcelHeaderFilterButton('generators', colKey, title) : '';
 
     wrapper.innerHTML = `
-        <style>#generators-table th:nth-child(5),#generators-table td:nth-child(5){width:58px!important;min-width:58px!important;max-width:58px!important}#generators-table th:nth-child(6),#generators-table td:nth-child(6),#generators-table th:nth-child(10),#generators-table td:nth-child(10){width:46px!important;min-width:46px!important;max-width:46px!important}#generators-table td:nth-child(5) input,#generators-table td:nth-child(6) input,#generators-table td:nth-child(10) input{min-width:0!important}#generators-table th:nth-child(11),#generators-table td:nth-child(11){width:52px;min-width:52px}</style>
+        <style>#generators-table th:nth-child(5),#generators-table td:nth-child(5){width:78px!important;min-width:78px!important;max-width:78px!important}#generators-table th:nth-child(6),#generators-table td:nth-child(6){width:46px!important;min-width:46px!important;max-width:46px!important}#generators-table th:nth-child(10),#generators-table td:nth-child(10){width:68px!important;min-width:68px!important;max-width:68px!important}#generators-table td:nth-child(5) input,#generators-table td:nth-child(6) input,#generators-table td:nth-child(10) input{min-width:0!important}#generators-table th:nth-child(11),#generators-table td:nth-child(11){width:52px;min-width:52px}</style>
         <table id="generators-table" class="compact-base-table" style="width: 100%; border-collapse: collapse; background: white; font-size: 12px;">
             <thead>
                 <tr style="background-color: #2e7d32; color: white;">
@@ -464,7 +464,7 @@ function renderGeneratorsView() {
                             ${efBtn('motoHoursDay', 'Норма мотог.')}
                         </div>
                     </th>
-                    <th style="padding:6px 2px;width:52px;min-width:52px;">№ Д/Л</th>
+                    <th style="padding:6px 2px;width:64px;min-width:64px;">№ Д/Л<input type="search" id="filter-gen-waybill" aria-label="Пошук за номером дорожнього листа" placeholder="Фільтр..." value="${escapeHtml(generatorsFilters.waybillNumber || '')}" oninput="updateGenFilter('waybillNumber',this.value)" style="width:100%;min-width:0;box-sizing:border-box;font-size:11px;margin-top:2px"></th>
                     <th style="padding: 6px 4px; width: 90px; min-width: 90px;">
                         <div style="display: flex; align-items: center; justify-content: center; gap: 4px;">
                             <span>Підрозділ</span>
@@ -489,15 +489,15 @@ function renderGeneratorsView() {
                     <th style="padding: 6px 4px; min-width: 120px;">
                         <div style="display: flex; align-items: center; justify-content: center; gap: 2px;">
                             <span>Серійний номер</span>
-                            ${efBtn('serialNumber', 'Серійний номер')}
+                            
                         </div>
                         <input type="search" id="filter-gen-serial" aria-label="Пошук за серійним номером" placeholder="Фільтр..." value="${String(generatorsFilters.serialNumber || '').replaceAll('&', '&amp;').replaceAll('"', '&quot;')}" oninput="updateGenFilter('serialNumber', this.value)" style="width:100%;font-size:11px;padding:2px;border-radius:2px;border:1px solid #1b5e20;box-sizing:border-box;margin-top:2px">
                     </th>
-                    <th style="width: 68px; padding: 6px 2px; overflow-wrap: anywhere;">Мотогодини<br>${efBtn('motoHours', 'Мотогодини')}</th>
+                    <th style="width: 68px; padding: 6px 2px; overflow-wrap: anywhere;">Мотогодини<br></th>
                     <th style="padding: 6px 4px; min-width: 80px;">
                         <div style="display: flex; align-items: center; justify-content: center; gap: 2px;">
                             <span>Примітка</span>
-                            ${efBtn('note', 'Примітка')}
+                            
                         </div>
                     </th>
                     <th style="padding: 6px 4px; min-width: 180px;">Наказ/ Акт</th>
@@ -528,7 +528,10 @@ function renderGeneratorsView() {
         list = applyCategoryExcelSort(list, 'generators');
     }
 
+    const waybillNumbers=generatorReportWaybills();
+    if(window.excelFiltersState?.generators){for(const key of ['serialNumber','motoHours','note'])delete window.excelFiltersState.generators[key];}
     const filtered = list.filter(item => {
+        if(generatorsFilters.waybillNumber&&!String(waybillNumbers.get(`Генератор_${item.id}`)||'').toLocaleLowerCase().includes(generatorsFilters.waybillNumber.trim().toLocaleLowerCase()))return false;
         if (/знищ/ui.test(String(item.note || item.comment || ''))) return false;
 
         // Построковий текстовий пошук (швидкий)
@@ -544,7 +547,7 @@ function renderGeneratorsView() {
         return true;
     });
 
-    const waybillNumbers=generatorReportWaybills();
+
     filtered.forEach((item, index) => {
         const tr = document.createElement('tr');
         tr.innerHTML = `
@@ -578,7 +581,7 @@ function updateGenFilter(field, val) {
     generatorsFilters[field] = val;
     renderGeneratorsView();
     setTimeout(() => {
-        const inputMap = { model: 'filter-gen-model', subdivision: 'filter-gen-sub', responsiblePerson: 'filter-gen-resp', locationSubdivision: 'filter-gen-loc', serialNumber: 'filter-gen-serial' };
+        const inputMap = { waybillNumber: 'filter-gen-waybill', model: 'filter-gen-model', subdivision: 'filter-gen-sub', responsiblePerson: 'filter-gen-resp', locationSubdivision: 'filter-gen-loc', serialNumber: 'filter-gen-serial' };
         const el = document.getElementById(inputMap[field]);
         if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); }
     }, 0);
