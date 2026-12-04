@@ -8,7 +8,7 @@ let defaultChainsawsData = [
     { id: 1, model: "DNIPRO-M DSG-45H", kw: "0.0", fuelType: "АБ", consumption: "1.10", max5Days: "22.00", max10Days: "44.0", max30Days: "132.0", motoHoursDay: "4", oilNorm10Days: "-", subdivision: "", responsiblePerson: "Ковальов В.В.", locationSubdivision: "", serialNumber: "DN-45H-1", note: "" },
 ];
 
-let chainsawsFilters = { model: "", subdivision: "", responsiblePerson: "", locationSubdivision: "" };
+let chainsawsFilters = { service:"",waybillNumber:"",serialNumber:"",model: "", subdivision: "", responsiblePerson: "", locationSubdivision: "" };
 
 function getChainsawsList() {
     try {
@@ -47,9 +47,9 @@ function printChainsawsTable() {
             <table>
                 <thead>
                     <tr>
-                        <th>№</th><th>Модель</th><th>кВт</th><th>Тип пал.</th><th>Розхід літ./год.</th><th>Норма мастил</th>
-                        <th>Макс з. на 5 діб</th><th>Макс з. на 10 діб</th><th>Макс з. на 30 діб</th><th>Норма мотог.</th>
-                        <th>Підрозділ</th><th>Мат. Відп. Особа</th><th>Де знаходиться</th><th>Серійний номер</th><th>Примітка</th>
+                        <th>№</th><th>Модель</th><th>кВт</th><th>Тип пал.</th><th>літ/год</th><th>Oil</th>
+                        <th>Макс з. на 5 діб</th><th>Макс з. на 10 діб</th><th>Макс з. на 30 діб</th><th>м/год</th><th>№ Д/Л</th><th>Служба</th>
+                        <th>Підрозділ</th><th>Мат. Відп. Особа</th><th>Де знаходиться</th><th>Серійний номер</th><th>Мотогодини</th><th>Примітка</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -59,8 +59,8 @@ function printChainsawsTable() {
             <td>${index + 1}</td><td>${item.model || ''}</td><td>${item.kw || ''}</td><td>${item.fuelType || ''}</td>
             <td>${item.consumption || ''}</td><td>${item.oilNorm10Days || ''}</td><td>${item.max5Days || ''}</td>
             <td>${item.max10Days || ''}</td><td>${item.max30Days || ''}</td><td>${item.motoHoursDay || ''}</td>
-            <td>${item.subdivision || ''}</td><td>${item.responsiblePerson || ''}</td><td>${item.locationSubdivision || ''}</td>
-            <td>${item.serialNumber || ''}</td><td>${item.note || ''}</td>
+            <td>${escapeHtml(generatorReportWaybills('Бензопила',getChainsawsList()).get(`Бензопила_${item.id}`)||'')}</td><td>${escapeHtml(item.service||'')}</td><td>${item.subdivision || ''}</td><td>${item.responsiblePerson || ''}</td><td>${item.locationSubdivision || ''}</td>
+            <td>${item.serialNumber || ''}</td><td>${escapeHtml(equipmentHoursDisplay(equipmentHoursMonth(equipmentReportPeriod())?.month,'Бензопила_'+item.id))}</td><td>${item.note || ''}</td>
         </tr>`;
     });
     html += `</tbody></table></body></html>`;
@@ -91,7 +91,7 @@ function renderChainsawsView() {
             // Кнопка скидання фільтрів
             let resetBtn = document.getElementById('reset-chain-filters-btn');
             const hasFilters = (typeof hasAnyActiveExcelFilters === 'function' && hasAnyActiveExcelFilters('chainsaws')) || 
-                               chainsawsFilters.model || chainsawsFilters.subdivision || chainsawsFilters.responsiblePerson || chainsawsFilters.locationSubdivision;
+                               chainsawsFilters.service || chainsawsFilters.waybillNumber || chainsawsFilters.serialNumber || chainsawsFilters.model || chainsawsFilters.subdivision || chainsawsFilters.responsiblePerson || chainsawsFilters.locationSubdivision;
             
             if (hasFilters) {
                 if (!resetBtn) {
@@ -127,6 +127,8 @@ function renderChainsawsView() {
     const efBtn = (colKey, title) => typeof renderExcelHeaderFilterButton === 'function' ? renderExcelHeaderFilterButton('chainsaws', colKey, title) : '';
 
     wrapper.innerHTML = `
+        <datalist id="chainsaws-service-options"><option value="КЕС"></option><option value="ІС 3122"></option><option value="ІС 3102"></option></datalist>
+        <style>#chainsaws-table th:nth-child(5),#chainsaws-table td:nth-child(5){width:78px!important;min-width:78px!important}#chainsaws-table th:nth-child(6),#chainsaws-table td:nth-child(6){width:46px!important;min-width:46px!important}#chainsaws-table th:nth-child(10),#chainsaws-table td:nth-child(10){width:68px!important;min-width:68px!important}#chainsaws-table th input{display:block!important}#chainsaws-table th{white-space:normal!important;overflow:visible!important}</style>
         <table id="chainsaws-table" class="compact-base-table" style="width: 100%; border-collapse: collapse; background: white; font-size: 12px;">
             <thead>
                 <tr style="background-color: #2e7d32; color: white;">
@@ -152,40 +154,42 @@ function renderChainsawsView() {
                     </th>
                     <th style="padding: 6px 4px; width: 60px;">
                         <div style="display: flex; align-items: center; justify-content: center; gap: 2px;">
-                            <span>Розхід літ./год.</span>
+                            <span>літ/год</span>
                             ${efBtn('consumption', 'Розхід')}
                         </div>
                     </th>
                     <th style="padding: 6px 4px; width: 65px;">
                         <div style="display: flex; align-items: center; justify-content: center; gap: 2px;">
-                            <span>Норма мастил</span>
+                            <span>Oil</span>
                             ${efBtn('oilNorm10Days', 'Норма мастил')}
                         </div>
                     </th>
                     <th style="padding: 6px 4px; width: 75px;">
                         <div style="display: flex; align-items: center; justify-content: center; gap: 2px;">
-                            <span>Макс 5 діб</span>
+                            <span>5 днів</span>
                             ${efBtn('max5Days', 'Макс на 5 діб')}
                         </div>
                     </th>
                     <th style="padding: 6px 4px; width: 75px;">
                         <div style="display: flex; align-items: center; justify-content: center; gap: 2px;">
-                            <span>Макс 10 діб</span>
+                            <span>10 днів</span>
                             ${efBtn('max10Days', 'Макс на 10 діб')}
                         </div>
                     </th>
                     <th style="padding: 6px 4px; width: 75px;">
                         <div style="display: flex; align-items: center; justify-content: center; gap: 2px;">
-                            <span>Макс 30 діб</span>
+                            <span>30 днів</span>
                             ${efBtn('max30Days', 'Макс на 30 діб')}
                         </div>
                     </th>
                     <th style="padding: 6px 4px; width: 65px;">
                         <div style="display: flex; align-items: center; justify-content: center; gap: 2px;">
-                            <span>Норма мотог.</span>
+                            <span>м/год</span>
                             ${efBtn('motoHoursDay', 'Норма мотог.')}
                         </div>
                     </th>
+                    <th style="min-width:78px;white-space:normal;overflow:visible">№ Д/Л<input type="search" id="filter-chain-waybill" placeholder="Фільтр..." value="${escapeHtml(chainsawsFilters.waybillNumber||'')}" oninput="updateChainFilter('waybillNumber',this.value)" style="display:block;width:100%;min-width:0;box-sizing:border-box;font-size:11px;margin-top:3px;height:21px"></th>
+                    <th style="min-width:90px;white-space:normal;overflow:visible">Служба<input type="search" id="filter-chain-service" list="chainsaws-service-options" placeholder="Фільтр..." value="${escapeHtml(chainsawsFilters.service||'')}" oninput="updateChainFilter('service',this.value)" style="display:block;width:100%;min-width:0;box-sizing:border-box;font-size:11px;margin-top:3px;height:21px"></th>
                     <th style="padding: 6px 4px; min-width: 90px;">
                         <div style="display: flex; align-items: center; justify-content: center; gap: 4px;">
                             <span>Підрозділ</span>
@@ -210,13 +214,14 @@ function renderChainsawsView() {
                     <th style="padding: 6px 4px; min-width: 120px;">
                         <div style="display: flex; align-items: center; justify-content: center; gap: 2px;">
                             <span>Серійний номер</span>
-                            ${efBtn('serialNumber', 'Серійний номер')}
+                            
                         </div>
-                    </th>
+                    <input type="search" id="filter-chain-serial" placeholder="Фільтр..." value="${escapeHtml(chainsawsFilters.serialNumber||'')}" oninput="updateChainFilter('serialNumber',this.value)" style="display:block;width:100%;min-width:0;box-sizing:border-box;font-size:11px;margin-top:3px;height:21px"></th>
+                    <th style="min-width:68px">Мотогодини</th>
                     <th style="padding: 6px 4px; min-width: 80px;">
                         <div style="display: flex; align-items: center; justify-content: center; gap: 2px;">
                             <span>Примітка</span>
-                            ${efBtn('note', 'Примітка')}
+                            
                         </div>
                     </th>
                     <th style="padding: 6px 4px; min-width: 110px;">Наказ/ Акт</th>
@@ -239,7 +244,12 @@ function renderChainsawsView() {
         list = applyCategoryExcelSort(list, 'chainsaws');
     }
 
+    const waybillNumbers=generatorReportWaybills('Бензопила',getChainsawsList());
+    if(window.excelFiltersState?.chainsaws){delete window.excelFiltersState.chainsaws.serialNumber;delete window.excelFiltersState.chainsaws.note;}
     const filtered = list.filter(item => {
+        if(chainsawsFilters.waybillNumber&&!String(waybillNumbers.get(`Бензопила_${item.id}`)||'').toLowerCase().includes(chainsawsFilters.waybillNumber.trim().toLowerCase()))return false;
+        if(chainsawsFilters.service&&!String(item.service||'').toLowerCase().includes(chainsawsFilters.service.trim().toLowerCase()))return false;
+        if(chainsawsFilters.serialNumber&&!String(item.serialNumber||'').toLowerCase().includes(chainsawsFilters.serialNumber.trim().toLowerCase()))return false;
         if (/знищ/ui.test(String(item.note || item.comment || ''))) return false;
 
         // Построковий текстовий пошук (швидкий)
@@ -267,10 +277,13 @@ function renderChainsawsView() {
             <td style="padding: 3px 4px;"><input type="text" class="table-cell-input" style="text-align:center; width: 100%; box-sizing: border-box; padding: 3px;" value="${item.max10Days || ''}" oninput="updateChainsawsProp(${item.id}, 'max10Days', this.value)"></td>
             <td style="padding: 3px 4px;"><input type="text" class="table-cell-input" style="text-align:center; width: 100%; box-sizing: border-box; padding: 3px;" value="${item.max30Days || ''}" oninput="updateChainsawsProp(${item.id}, 'max30Days', this.value)"></td>
             <td style="padding: 3px 4px;"><input type="text" class="table-cell-input" style="text-align:center; width: 100%; box-sizing: border-box; padding: 3px;" value="${item.motoHoursDay || ''}" oninput="updateChainsawsProp(${item.id}, 'motoHoursDay', this.value)"></td>
+            <td style="text-align:center">${escapeHtml(waybillNumbers.get(`Бензопила_${item.id}`)||'')}</td>
+            <td style="padding:3px 4px"><input class="table-cell-input" list="chainsaws-service-options" value="${escapeHtml(item.service||'')}" oninput="updateChainsawsProp(${item.id},'service',this.value)" style="width:100%;min-width:0;box-sizing:border-box"></td>
             <td style="padding: 3px 4px;"><input type="text" class="table-cell-input" style="text-align:center; width: 100%; box-sizing: border-box; padding: 3px;" value="${item.subdivision || ''}" oninput="updateChainsawsProp(${item.id}, 'subdivision', this.value)"></td>
             <td style="padding: 3px 4px;"><input type="text" class="table-cell-input" value="${item.responsiblePerson || ''}" oninput="updateChainsawsProp(${item.id}, 'responsiblePerson', this.value)" style="width: 100%; box-sizing: border-box; padding: 3px;"></td>
             <td style="padding: 3px 4px;"><input type="text" class="table-cell-input" style="text-align:center; width: 100%; box-sizing: border-box; padding: 3px;" value="${item.locationSubdivision || ''}" oninput="updateChainsawsProp(${item.id}, 'locationSubdivision', this.value)"></td>
             <td style="padding: 3px 4px;"><input type="text" class="table-cell-input" value="${item.serialNumber || ''}" oninput="updateChainsawsProp(${item.id}, 'serialNumber', this.value)" style="width: 100%; box-sizing: border-box; padding: 3px;"></td>
+            <td style="text-align:center">${escapeHtml(equipmentHoursDisplay(equipmentHoursMonth(equipmentReportPeriod())?.month,'Бензопила_'+item.id))}</td>
             <td style="padding: 3px 4px;"><input type="text" class="table-cell-input" value="${item.note || ''}" oninput="updateChainsawsProp(${item.id}, 'note', this.value); if(/знищ/ui.test(this.value)) { renderChainsawsView(); }" style="width: 100%; box-sizing: border-box; padding: 3px;"></td>
             <td style="padding: 3px 4px;">${equipmentOrderActCell(item, 'updateChainsawsProp')}</td>
             <td style="text-align: center; padding: 3px 4px;"><button class="delete-row-btn" style="padding: 2px 6px; font-size: 10px;" onclick="deleteChainsawsRow(${item.id})">Видалити</button>${window.kesEquipmentPublishButton?.('chainsaws', item) || ''}</td>
@@ -285,7 +298,7 @@ function updateChainFilter(field, val) {
     chainsawsFilters[field] = val;
     renderChainsawsView();
     setTimeout(() => {
-        const inputMap = { model: 'filter-chain-model', subdivision: 'filter-chain-sub', responsiblePerson: 'filter-chain-resp', locationSubdivision: 'filter-chain-loc' };
+        const inputMap = { waybillNumber:'filter-chain-waybill',service:'filter-chain-service',serialNumber:'filter-chain-serial', model: 'filter-chain-model', subdivision: 'filter-chain-sub', responsiblePerson: 'filter-chain-resp', locationSubdivision: 'filter-chain-loc' };
         const el = document.getElementById(inputMap[field]);
         if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); }
     }, 0);

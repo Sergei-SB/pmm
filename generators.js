@@ -334,17 +334,17 @@ function getGeneratorOrderAct(model, orderActsByModel) {
     return values?.size === 1 ? values.values().next().value : '';
 }
 
-function generatorReportWaybills() {
+function generatorReportWaybills(category='Генератор', inventory=getGeneratorsList()) {
     const numbers=new Map();
     try {
         const selected=equipmentFullMonth(equipmentReportPeriod());
         const saved=getSavedEquipmentPeriodsList().sort((a,b)=>(equipmentHoursMonth(b)?.month||'').localeCompare(equipmentHoursMonth(a)?.month||''));
         const serial=value=>String(value??'').trim().toUpperCase().replace(/\s+/g,'');
-        const inventory=getGeneratorsList();
+
         for(const period of [...new Set([selected,...saved])]){
-            const items=getEquipmentReportItems(period).filter(item=>item.category==='Генератор'&&String(item.waybillNumber??'').trim());
+            const items=getEquipmentReportItems(period).filter(item=>item.category===category&&String(item.waybillNumber??'').trim());
             for(const gen of inventory){
-                const key=`Генератор_${gen.id}`;if(numbers.has(key))continue;
+                const key=`${category}_${gen.id}`;if(numbers.has(key))continue;
                 let item=items.find(item=>item.uniqueId===key);
                 if(!item&&serial(gen.serialNumber)){
                     const matches=items.filter(item=>serial(item.serialNumber)===serial(gen.serialNumber));

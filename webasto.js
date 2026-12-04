@@ -14,7 +14,7 @@ let defaultWebastoData = [
     { id: 7, model: "Direltron NFO", kw: "8.0", fuelType: "ДП", consumption: "0.48", max5Days: "28.8", max10Days: "57.6", max30Days: "172.8", motoHoursDay: "12", oilNorm10Days: "0.10", subdivision: "", responsiblePerson: "Ковальов В.В.", locationSubdivision: "", serialNumber: "DIR-NFO-1", note: "" },
 ];
 
-let webastoFilters = { model: "", subdivision: "", responsiblePerson: "", locationSubdivision: "" };
+let webastoFilters = { service:"",waybillNumber:"",serialNumber:"",model: "", subdivision: "", responsiblePerson: "", locationSubdivision: "" };
 
 function getWebastoList() {
     try {
@@ -53,9 +53,9 @@ function printWebastoTable() {
             <table>
                 <thead>
                     <tr>
-                        <th>№</th><th>Модель</th><th>кВт</th><th>Тип пал.</th><th>Розхід літ./год.</th><th>Норма мастил</th>
-                        <th>Макс з. на 5 діб</th><th>Макс з. на 10 діб</th><th>Макс з. на 30 діб</th><th>Норма мотог.</th>
-                        <th>Підрозділ</th><th>Мат. Відп. Особа</th><th>Де знаходиться</th><th>Серійний номер</th><th>Примітка</th>
+                        <th>№</th><th>Модель</th><th>кВт</th><th>Тип пал.</th><th>літ/год</th><th>Oil</th>
+                        <th>Макс з. на 5 діб</th><th>Макс з. на 10 діб</th><th>Макс з. на 30 діб</th><th>м/год</th><th>№ Д/Л</th><th>Служба</th>
+                        <th>Підрозділ</th><th>Мат. Відп. Особа</th><th>Де знаходиться</th><th>Серійний номер</th><th>Мотогодини</th><th>Примітка</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -65,8 +65,8 @@ function printWebastoTable() {
             <td>${index + 1}</td><td>${item.model || ''}</td><td>${item.kw || ''}</td><td>${item.fuelType || ''}</td>
             <td>${item.consumption || ''}</td><td>${item.oilNorm10Days || ''}</td><td>${item.max5Days || ''}</td>
             <td>${item.max10Days || ''}</td><td>${item.max30Days || ''}</td><td>${item.motoHoursDay || ''}</td>
-            <td>${item.subdivision || ''}</td><td>${item.responsiblePerson || ''}</td><td>${item.locationSubdivision || ''}</td>
-            <td>${item.serialNumber || ''}</td><td>${item.note || ''}</td>
+            <td>${escapeHtml(generatorReportWaybills('Webasto',getWebastoList()).get(`Webasto_${item.id}`)||'')}</td><td>${escapeHtml(item.service||'')}</td><td>${item.subdivision || ''}</td><td>${item.responsiblePerson || ''}</td><td>${item.locationSubdivision || ''}</td>
+            <td>${item.serialNumber || ''}</td><td>${escapeHtml(equipmentHoursDisplay(equipmentHoursMonth(equipmentReportPeriod())?.month,'Webasto_'+item.id))}</td><td>${item.note || ''}</td>
         </tr>`;
     });
     html += `</tbody></table></body></html>`;
@@ -97,7 +97,7 @@ function renderWebastoView() {
             // Кнопка скидання фільтрів
             let resetBtn = document.getElementById('reset-web-filters-btn');
             const hasFilters = (typeof hasAnyActiveExcelFilters === 'function' && hasAnyActiveExcelFilters('webasto')) || 
-                               webastoFilters.model || webastoFilters.subdivision || webastoFilters.responsiblePerson || webastoFilters.locationSubdivision;
+                               webastoFilters.service || webastoFilters.waybillNumber || webastoFilters.serialNumber || webastoFilters.model || webastoFilters.subdivision || webastoFilters.responsiblePerson || webastoFilters.locationSubdivision;
             
             if (hasFilters) {
                 if (!resetBtn) {
@@ -133,6 +133,8 @@ function renderWebastoView() {
     const efBtn = (colKey, title) => typeof renderExcelHeaderFilterButton === 'function' ? renderExcelHeaderFilterButton('webasto', colKey, title) : '';
 
     wrapper.innerHTML = `
+        <datalist id="webasto-service-options"><option value="КЕС"></option><option value="ІС 3122"></option><option value="ІС 3102"></option></datalist>
+        <style>#webasto-table th:nth-child(5),#webasto-table td:nth-child(5){width:78px!important;min-width:78px!important}#webasto-table th:nth-child(6),#webasto-table td:nth-child(6){width:46px!important;min-width:46px!important}#webasto-table th:nth-child(10),#webasto-table td:nth-child(10){width:68px!important;min-width:68px!important}#webasto-table th input{display:block!important}#webasto-table th{white-space:normal!important;overflow:visible!important}</style>
         <table id="webasto-table" class="compact-base-table" style="width: 100%; border-collapse: collapse; background: white; font-size: 12px;">
             <thead>
                 <tr style="background-color: #2e7d32; color: white;">
@@ -158,40 +160,42 @@ function renderWebastoView() {
                     </th>
                     <th style="padding: 6px 4px; width: 60px;">
                         <div style="display: flex; align-items: center; justify-content: center; gap: 2px;">
-                            <span>Розхід літ./год.</span>
+                            <span>літ/год</span>
                             ${efBtn('consumption', 'Розхід')}
                         </div>
                     </th>
                     <th style="padding: 6px 4px; width: 65px;">
                         <div style="display: flex; align-items: center; justify-content: center; gap: 2px;">
-                            <span>Норма мастил</span>
+                            <span>Oil</span>
                             ${efBtn('oilNorm10Days', 'Норма мастил')}
                         </div>
                     </th>
                     <th style="padding: 6px 4px; width: 75px;">
                         <div style="display: flex; align-items: center; justify-content: center; gap: 2px;">
-                            <span>Макс 5 діб</span>
+                            <span>5 днів</span>
                             ${efBtn('max5Days', 'Макс на 5 діб')}
                         </div>
                     </th>
                     <th style="padding: 6px 4px; width: 75px;">
                         <div style="display: flex; align-items: center; justify-content: center; gap: 2px;">
-                            <span>Макс 10 діб</span>
+                            <span>10 днів</span>
                             ${efBtn('max10Days', 'Макс на 10 діб')}
                         </div>
                     </th>
                     <th style="padding: 6px 4px; width: 75px;">
                         <div style="display: flex; align-items: center; justify-content: center; gap: 2px;">
-                            <span>Макс 30 діб</span>
+                            <span>30 днів</span>
                             ${efBtn('max30Days', 'Макс на 30 діб')}
                         </div>
                     </th>
                     <th style="padding: 6px 4px; width: 65px;">
                         <div style="display: flex; align-items: center; justify-content: center; gap: 2px;">
-                            <span>Норма мотог.</span>
+                            <span>м/год</span>
                             ${efBtn('motoHoursDay', 'Норма мотог.')}
                         </div>
                     </th>
+                    <th style="min-width:78px;white-space:normal;overflow:visible">№ Д/Л<input type="search" id="filter-web-waybill" placeholder="Фільтр..." value="${escapeHtml(webastoFilters.waybillNumber||'')}" oninput="updateWebFilter('waybillNumber',this.value)" style="display:block;width:100%;min-width:0;box-sizing:border-box;font-size:11px;margin-top:3px;height:21px"></th>
+                    <th style="min-width:90px;white-space:normal;overflow:visible">Служба<input type="search" id="filter-web-service" list="webasto-service-options" placeholder="Фільтр..." value="${escapeHtml(webastoFilters.service||'')}" oninput="updateWebFilter('service',this.value)" style="display:block;width:100%;min-width:0;box-sizing:border-box;font-size:11px;margin-top:3px;height:21px"></th>
                     <th style="padding: 6px 4px; min-width: 90px;">
                         <div style="display: flex; align-items: center; justify-content: center; gap: 4px;">
                             <span>Підрозділ</span>
@@ -216,13 +220,14 @@ function renderWebastoView() {
                     <th style="padding: 6px 4px; min-width: 120px;">
                         <div style="display: flex; align-items: center; justify-content: center; gap: 2px;">
                             <span>Серійний номер</span>
-                            ${efBtn('serialNumber', 'Серійний номер')}
+                            
                         </div>
-                    </th>
+                    <input type="search" id="filter-web-serial" placeholder="Фільтр..." value="${escapeHtml(webastoFilters.serialNumber||'')}" oninput="updateWebFilter('serialNumber',this.value)" style="display:block;width:100%;min-width:0;box-sizing:border-box;font-size:11px;margin-top:3px;height:21px"></th>
+                    <th style="min-width:68px">Мотогодини</th>
                     <th style="padding: 6px 4px; min-width: 80px;">
                         <div style="display: flex; align-items: center; justify-content: center; gap: 2px;">
                             <span>Примітка</span>
-                            ${efBtn('note', 'Примітка')}
+                            
                         </div>
                     </th>
                     <th style="padding: 6px 4px; min-width: 110px;">Наказ/ Акт</th>
@@ -245,7 +250,12 @@ function renderWebastoView() {
         list = applyCategoryExcelSort(list, 'webasto');
     }
 
+    const waybillNumbers=generatorReportWaybills('Webasto',getWebastoList());
+    if(window.excelFiltersState?.webasto){delete window.excelFiltersState.webasto.serialNumber;delete window.excelFiltersState.webasto.note;}
     const filtered = list.filter(item => {
+        if(webastoFilters.waybillNumber&&!String(waybillNumbers.get(`Webasto_${item.id}`)||'').toLowerCase().includes(webastoFilters.waybillNumber.trim().toLowerCase()))return false;
+        if(webastoFilters.service&&!String(item.service||'').toLowerCase().includes(webastoFilters.service.trim().toLowerCase()))return false;
+        if(webastoFilters.serialNumber&&!String(item.serialNumber||'').toLowerCase().includes(webastoFilters.serialNumber.trim().toLowerCase()))return false;
         if (/знищ/ui.test(String(item.note || item.comment || ''))) return false;
 
         // Построковий текстовий пошук (швидкий)
@@ -273,10 +283,13 @@ function renderWebastoView() {
             <td style="padding: 3px 4px;"><input type="text" class="table-cell-input" style="text-align:center; width: 100%; box-sizing: border-box; padding: 3px;" value="${item.max10Days || ''}" oninput="updateWebastoProp(${item.id}, 'max10Days', this.value)"></td>
             <td style="padding: 3px 4px;"><input type="text" class="table-cell-input" style="text-align:center; width: 100%; box-sizing: border-box; padding: 3px;" value="${item.max30Days || ''}" oninput="updateWebastoProp(${item.id}, 'max30Days', this.value)"></td>
             <td style="padding: 3px 4px;"><input type="text" class="table-cell-input" style="text-align:center; width: 100%; box-sizing: border-box; padding: 3px;" value="${item.motoHoursDay || ''}" oninput="updateWebastoProp(${item.id}, 'motoHoursDay', this.value)"></td>
+            <td style="text-align:center">${escapeHtml(waybillNumbers.get(`Webasto_${item.id}`)||'')}</td>
+            <td style="padding:3px 4px"><input class="table-cell-input" list="webasto-service-options" value="${escapeHtml(item.service||'')}" oninput="updateWebastoProp(${item.id},'service',this.value)" style="width:100%;min-width:0;box-sizing:border-box"></td>
             <td style="padding: 3px 4px;"><input type="text" class="table-cell-input" style="text-align:center; width: 100%; box-sizing: border-box; padding: 3px;" value="${item.subdivision || ''}" oninput="updateWebastoProp(${item.id}, 'subdivision', this.value)"></td>
             <td style="padding: 3px 4px;"><input type="text" class="table-cell-input" value="${item.responsiblePerson || ''}" oninput="updateWebastoProp(${item.id}, 'responsiblePerson', this.value)" style="width: 100%; box-sizing: border-box; padding: 3px;"></td>
             <td style="padding: 3px 4px;"><input type="text" class="table-cell-input" style="text-align:center; width: 100%; box-sizing: border-box; padding: 3px;" value="${item.locationSubdivision || ''}" oninput="updateWebastoProp(${item.id}, 'locationSubdivision', this.value)"></td>
             <td style="padding: 3px 4px;"><input type="text" class="table-cell-input" value="${item.serialNumber || ''}" oninput="updateWebastoProp(${item.id}, 'serialNumber', this.value)" style="width: 100%; box-sizing: border-box; padding: 3px;"></td>
+            <td style="text-align:center">${escapeHtml(equipmentHoursDisplay(equipmentHoursMonth(equipmentReportPeriod())?.month,'Webasto_'+item.id))}</td>
             <td style="padding: 3px 4px;"><input type="text" class="table-cell-input" value="${item.note || ''}" oninput="updateWebastoProp(${item.id}, 'note', this.value); if(/знищ/ui.test(this.value)) { renderWebastoView(); }" style="width: 100%; box-sizing: border-box; padding: 3px;"></td>
             <td style="padding: 3px 4px;">${equipmentOrderActCell(item, 'updateWebastoProp')}</td>
             <td style="text-align: center; padding: 3px 4px;"><button class="delete-row-btn" style="padding: 2px 6px; font-size: 10px;" onclick="deleteWebastoRow(${item.id})">Видалити</button>${window.kesEquipmentPublishButton?.('webasto', item) || ''}</td>
@@ -291,7 +304,7 @@ function updateWebFilter(field, val) {
     webastoFilters[field] = val;
     renderWebastoView();
     setTimeout(() => {
-        const inputMap = { model: 'filter-web-model', subdivision: 'filter-web-sub', responsiblePerson: 'filter-web-resp', locationSubdivision: 'filter-web-loc' };
+        const inputMap = { waybillNumber:'filter-web-waybill',service:'filter-web-service',serialNumber:'filter-web-serial', model: 'filter-web-model', subdivision: 'filter-web-sub', responsiblePerson: 'filter-web-resp', locationSubdivision: 'filter-web-loc' };
         const el = document.getElementById(inputMap[field]);
         if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); }
     }, 0);
