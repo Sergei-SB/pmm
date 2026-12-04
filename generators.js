@@ -334,27 +334,49 @@ function getGeneratorOrderAct(model, orderActsByModel) {
     return values?.size === 1 ? values.values().next().value : '';
 }
 
+function inventoryReportPeriods() {
+    const periods=[...new Set(getSavedEquipmentPeriodsList().map(p=>equipmentFullMonth(p)))];
+    return periods.sort((a,b)=>(equipmentHoursMonth(a)?.month||'').localeCompare(equipmentHoursMonth(b)?.month||''));
+}
+function inventoryReportPeriod() {
+    const periods=inventoryReportPeriods(),saved=localStorage.getItem('equipment_inventory_period');
+    return periods.includes(saved)?saved:(periods.at(-1)||equipmentFullMonth(equipmentReportPeriod()));
+}
+function changeInventoryReportPeriod(value) {
+    localStorage.setItem('equipment_inventory_period',value);
+    triggerCategoryRerender(currentEquipmentTabName);
+}
+function stepInventoryReportPeriod(step) {
+    const periods=inventoryReportPeriods(),index=periods.indexOf(inventoryReportPeriod());
+    changeInventoryReportPeriod(periods[Math.max(0,Math.min(periods.length-1,index+step))]||inventoryReportPeriod());
+}
+function inventoryPeriodToolbar() {
+    const period=inventoryReportPeriod(),periods=inventoryReportPeriods();
+    return '<div style="display:flex;justify-content:flex-end;margin:0 0 10px"><div style="display:flex;align-items:center;gap:8px;padding:7px 10px;border:1px solid #bdc3c7;border-radius:4px;background:#eef2f4">Період: <button type="button" onclick="stepInventoryReportPeriod(-1)" style="background:#34495e;color:white;border:0;border-radius:2px">◀</button><select aria-label="Період обліку обладнання" onchange="changeInventoryReportPeriod(this.value)">'+periods.map(p=>'<option value="'+escapeHtml(p)+'" '+(p===period?'selected':'')+'>'+escapeHtml(p)+' · '+escapeHtml(equipmentHoursMonth(p)?.month.slice(0,4)||'')+'</option>').join('')+'</select><button type="button" onclick="stepInventoryReportPeriod(1)" style="background:#34495e;color:white;border:0;border-radius:2px">▶</button></div></div>';
+}
+function inventoryReportMatch(items,category,gen) {
+    const matching=items.filter(item=>item.category===category&&String(item.waybillNumber??'').trim());
+    const exact=matching.find(item=>item.uniqueId===category+'_'+gen.id);
+    if(exact)return exact;
+    const serial=value=>String(value??'').trim().toUpperCase().replace(/\s+/g,'');
+    const matches=serial(gen.serialNumber)?matching.filter(item=>serial(item.serialNumber)===serial(gen.serialNumber)):[];
+    return matches.length===1?matches[0]:null;
+}
 function generatorReportWaybills(category='Генератор', inventory=getGeneratorsList()) {
     const numbers=new Map();
     try {
-        const selected=equipmentFullMonth(equipmentReportPeriod());
-        const saved=getSavedEquipmentPeriodsList().sort((a,b)=>(equipmentHoursMonth(b)?.month||'').localeCompare(equipmentHoursMonth(a)?.month||''));
-        const serial=value=>String(value??'').trim().toUpperCase().replace(/\s+/g,'');
-
-        for(const period of [...new Set([selected,...saved])]){
-            const items=getEquipmentReportItems(period).filter(item=>item.category===category&&String(item.waybillNumber??'').trim());
-            for(const gen of inventory){
-                const key=`${category}_${gen.id}`;if(numbers.has(key))continue;
-                let item=items.find(item=>item.uniqueId===key);
-                if(!item&&serial(gen.serialNumber)){
-                    const matches=items.filter(item=>serial(item.serialNumber)===serial(gen.serialNumber));
-                    if(matches.length===1)item=matches[0];
-                }
-                if(item)numbers.set(key,String(item.waybillNumber));
-            }
-        }
-    } catch(_) {}
+        const items=getEquipmentReportItems(inventoryReportPeriod());
+        for(const gen of inventory){const item=inventoryReportMatch(items,category,gen);if(item)numbers.set(category+'_'+gen.id,String(item.waybillNumber));}
+    }catch(_){}
     return numbers;
+}
+function inventoryFirstWaybillPeriods(category,inventory) {
+    const first=new Map();
+    for(const period of inventoryReportPeriods()){
+        const items=getEquipmentReportItems(period);
+        for(const gen of inventory){const key=category+'_'+gen.id;if(!first.has(key)&&inventoryReportMatch(items,category,gen))first.set(key,period);}
+    }
+    return first;
 }
 
 function renderGeneratorsView() {
@@ -416,6 +438,7 @@ function renderGeneratorsView() {
     const efBtn = (colKey, title) => typeof renderExcelHeaderFilterButton === 'function' ? renderExcelHeaderFilterButton('generators', colKey, title) : '';
 
     wrapper.innerHTML = `
+        ${inventoryPeriodToolbar()}
         <style>#generators-table th:nth-child(5),#generators-table td:nth-child(5){width:78px!important;min-width:78px!important;max-width:78px!important}#generators-table th:nth-child(6),#generators-table td:nth-child(6){width:46px!important;min-width:46px!important;max-width:46px!important}#generators-table th:nth-child(10),#generators-table td:nth-child(10){width:68px!important;min-width:68px!important;max-width:68px!important}#generators-table td:nth-child(5) input,#generators-table td:nth-child(6) input,#generators-table td:nth-child(10) input{min-width:0!important}#generators-table th:nth-child(11),#generators-table td:nth-child(11){width:78px!important;min-width:78px!important;white-space:normal!important;overflow:visible!important}</style>
         <datalist id="generator-service-options"><option value="КЕС"></option><option value="ІС 3122"></option><option value="ІС 3102"></option></datalist>
         <table id="generators-table" class="compact-base-table" style="width: 100%; border-collapse: collapse; background: white; font-size: 12px;">
@@ -478,6 +501,7 @@ function renderGeneratorsView() {
                         </div>
                     </th>
                     <th style="padding:6px 2px;width:78px;min-width:78px;white-space:normal;overflow:visible;">№ Д/Л<input type="search" id="filter-gen-waybill" aria-label="Пошук за номером дорожнього листа" placeholder="Фільтр..." value="${escapeHtml(generatorsFilters.waybillNumber || '')}" oninput="updateGenFilter('waybillNumber',this.value)" style="display:block!important;width:100%;min-width:0;box-sizing:border-box;font-size:11px;margin-top:4px;height:21px"></th>
+                    <th style="min-width:100px;white-space:normal">Вперше № Д/Л</th>
                     <th style="padding:6px 4px;min-width:90px;width:90px;">Служба<input type="search" id="filter-gen-service" aria-label="Фільтр за службою" list="generator-service-options" placeholder="Фільтр..." value="${escapeHtml(generatorsFilters.service || '')}" oninput="updateGenFilter('service',this.value)" style="width:100%;box-sizing:border-box;font-size:11px;margin-top:2px"></th>
                     <th style="padding: 6px 4px; width: 90px; min-width: 90px;">
                         <div style="display: flex; align-items: center; justify-content: center; gap: 4px;">
@@ -542,6 +566,7 @@ function renderGeneratorsView() {
         list = applyCategoryExcelSort(list, 'generators');
     }
 
+    const firstWaybillPeriods=inventoryFirstWaybillPeriods('Генератор',getGeneratorsList());
     const waybillNumbers=generatorReportWaybills();
     if(window.excelFiltersState?.generators){for(const key of ['serialNumber','motoHours','note'])delete window.excelFiltersState.generators[key];}
     const filtered = list.filter(item => {
@@ -577,6 +602,7 @@ function renderGeneratorsView() {
             <td style="padding: 3px 4px;"><input type="text" class="table-cell-input" style="text-align:center; width: 100%; box-sizing: border-box; padding: 3px;" value="${item.max30Days || ''}" oninput="updateGeneratorProp(${item.id}, 'max30Days', this.value)"></td>
             <td style="padding: 3px 4px;"><input type="text" class="table-cell-input" style="text-align:center; width: 100%; box-sizing: border-box; padding: 3px;" value="${item.motoHoursDay || ''}" oninput="updateGeneratorProp(${item.id}, 'motoHoursDay', this.value)"></td>
             <td style="text-align:center;padding:3px 2px;" title="Номер зі звіту по обладнанню">${escapeHtml(waybillNumbers.get(`Генератор_${item.id}`) || '')}</td>
+            <td style="text-align:center;font-size:11px" title="Період першої появи номера дорожнього листа">${escapeHtml(firstWaybillPeriods.get(`Генератор_${item.id}`)||'—')}</td>
             <td style="padding:3px 4px;"><input type="text" class="table-cell-input" aria-label="Служба" list="generator-service-options" value="${escapeHtml(item.service || '')}" oninput="updateGeneratorProp(${item.id}, 'service', this.value)" style="width:100%;min-width:0;box-sizing:border-box;text-align:center;padding:3px;"></td>
             <td style="padding: 3px 4px;"><input type="text" class="table-cell-input" style="text-align:center; width: 100%; box-sizing: border-box; padding: 3px;" value="${item.subdivision || ''}" oninput="updateGeneratorProp(${item.id}, 'subdivision', this.value)"></td>
             <td style="padding: 3px 4px;"><input type="text" class="table-cell-input" value="${item.responsiblePerson || ''}" oninput="updateGeneratorProp(${item.id}, 'responsiblePerson', this.value)" style="width: 100%; box-sizing: border-box; padding: 3px;"></td>

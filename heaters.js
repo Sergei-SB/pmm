@@ -60,7 +60,7 @@ function printHeatersTable() {
             <td>${item.consumption || ''}</td><td>${item.oilNorm10Days || ''}</td><td>${item.max5Days || ''}</td>
             <td>${item.max10Days || ''}</td><td>${item.max30Days || ''}</td><td>${item.motoHoursDay || ''}</td>
             <td>${escapeHtml(generatorReportWaybills('Теплова пушка',getHeatersList()).get(`Теплова пушка_${item.id}`)||'')}</td><td>${escapeHtml(item.service||'')}</td><td>${item.subdivision || ''}</td><td>${item.responsiblePerson || ''}</td><td>${item.locationSubdivision || ''}</td>
-            <td>${item.serialNumber || ''}</td><td>${escapeHtml(equipmentHoursDisplay(equipmentHoursMonth(equipmentReportPeriod())?.month,'Теплова пушка_'+item.id))}</td><td>${item.note || ''}</td>
+            <td>${item.serialNumber || ''}</td><td>${escapeHtml(equipmentHoursDisplay(equipmentHoursMonth(inventoryReportPeriod())?.month,'Теплова пушка_'+item.id))}</td><td>${item.note || ''}</td>
         </tr>`;
     });
     html += `</tbody></table></body></html>`;
@@ -127,6 +127,7 @@ function renderHeatersView() {
     const efBtn = (colKey, title) => typeof renderExcelHeaderFilterButton === 'function' ? renderExcelHeaderFilterButton('heaters', colKey, title) : '';
 
     wrapper.innerHTML = `
+        ${inventoryPeriodToolbar()}
         <datalist id="heaters-service-options"><option value="КЕС"></option><option value="ІС 3122"></option><option value="ІС 3102"></option></datalist>
         <style>#heaters-table th:nth-child(5),#heaters-table td:nth-child(5){width:78px!important;min-width:78px!important}#heaters-table th:nth-child(6),#heaters-table td:nth-child(6){width:46px!important;min-width:46px!important}#heaters-table th:nth-child(10),#heaters-table td:nth-child(10){width:68px!important;min-width:68px!important}#heaters-table th input{display:block!important}#heaters-table th{white-space:normal!important;overflow:visible!important}</style>
         <table id="heaters-table" class="compact-base-table" style="width: 100%; border-collapse: collapse; background: white; font-size: 12px;">
@@ -189,6 +190,7 @@ function renderHeatersView() {
                         </div>
                     </th>
                     <th style="min-width:78px;white-space:normal;overflow:visible">№ Д/Л<input type="search" id="filter-heat-waybill" placeholder="Фільтр..." value="${escapeHtml(heatersFilters.waybillNumber||'')}" oninput="updateHeatFilter('waybillNumber',this.value)" style="display:block;width:100%;min-width:0;box-sizing:border-box;font-size:11px;margin-top:3px;height:21px"></th>
+                    <th style="min-width:100px;white-space:normal">Вперше № Д/Л</th>
                     <th style="min-width:90px;white-space:normal;overflow:visible">Служба<input type="search" id="filter-heat-service" list="heaters-service-options" placeholder="Фільтр..." value="${escapeHtml(heatersFilters.service||'')}" oninput="updateHeatFilter('service',this.value)" style="display:block;width:100%;min-width:0;box-sizing:border-box;font-size:11px;margin-top:3px;height:21px"></th>
                     <th style="padding: 6px 4px; min-width: 90px;">
                         <div style="display: flex; align-items: center; justify-content: center; gap: 4px;">
@@ -244,6 +246,7 @@ function renderHeatersView() {
         list = applyCategoryExcelSort(list, 'heaters');
     }
 
+    const firstWaybillPeriods=inventoryFirstWaybillPeriods('Теплова пушка',getHeatersList());
     const waybillNumbers=generatorReportWaybills('Теплова пушка',getHeatersList());
     if(window.excelFiltersState?.heaters){delete window.excelFiltersState.heaters.serialNumber;delete window.excelFiltersState.heaters.note;}
     const filtered = list.filter(item => {
@@ -278,6 +281,7 @@ function renderHeatersView() {
             <td style="padding: 3px 4px;"><input type="text" class="table-cell-input" style="text-align:center; width: 100%; box-sizing: border-box; padding: 3px;" value="${item.max30Days || ''}" oninput="updateHeatersProp(${item.id}, 'max30Days', this.value)"></td>
             <td style="padding: 3px 4px;"><input type="text" class="table-cell-input" style="text-align:center; width: 100%; box-sizing: border-box; padding: 3px;" value="${item.motoHoursDay || ''}" oninput="updateHeatersProp(${item.id}, 'motoHoursDay', this.value)"></td>
             <td style="text-align:center">${escapeHtml(waybillNumbers.get(`Теплова пушка_${item.id}`)||'')}</td>
+            <td style="text-align:center;font-size:11px" title="Період першої появи номера дорожнього листа">${escapeHtml(firstWaybillPeriods.get(`Теплова пушка_${item.id}`)||'—')}</td>
             <td style="padding:3px 4px"><input class="table-cell-input" list="heaters-service-options" value="${escapeHtml(item.service||'')}" oninput="updateHeatersProp(${item.id},'service',this.value)" style="width:100%;min-width:0;box-sizing:border-box"></td>
             <td style="padding: 3px 4px;"><input type="text" class="table-cell-input" style="text-align:center; width: 100%; box-sizing: border-box; padding: 3px;" value="${item.subdivision || ''}" oninput="updateHeatersProp(${item.id}, 'subdivision', this.value)"></td>
             <td style="padding: 3px 4px;"><input type="text" class="table-cell-input" value="${item.responsiblePerson || ''}" oninput="updateHeatersProp(${item.id}, 'responsiblePerson', this.value)" style="width: 100%; box-sizing: border-box; padding: 3px;"></td>

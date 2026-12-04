@@ -65,7 +65,7 @@ function printPumpsTable() {
             <td>${escapePumpValue(item.consumption)}</td><td>${escapePumpValue(item.oilNorm10Days)}</td><td>${escapePumpValue(item.max5Days)}</td>
             <td>${escapePumpValue(item.max10Days)}</td><td>${escapePumpValue(item.max30Days)}</td><td>${escapePumpValue(item.motoHoursDay)}</td>
             <td>${escapeHtml(generatorReportWaybills('Помпа',getPumpsList()).get(`Помпа_${item.id}`)||'')}</td><td>${escapeHtml(item.service||'')}</td><td>${escapePumpValue(item.subdivision)}</td><td>${escapePumpValue(item.responsiblePerson)}</td><td>${escapePumpValue(item.locationSubdivision)}</td>
-            <td>${escapePumpValue(item.serialNumber)}</td><td>${escapeHtml(equipmentHoursDisplay(equipmentHoursMonth(equipmentReportPeriod())?.month,'Помпа_'+item.id))}</td><td>${escapePumpValue(item.note)}</td>
+            <td>${escapePumpValue(item.serialNumber)}</td><td>${escapeHtml(equipmentHoursDisplay(equipmentHoursMonth(inventoryReportPeriod())?.month,'Помпа_'+item.id))}</td><td>${escapePumpValue(item.note)}</td>
         </tr>`;
     });
     html += `</tbody></table></body></html>`;
@@ -132,6 +132,7 @@ function renderPumpsView() {
     const efBtn = (colKey, title) => typeof renderExcelHeaderFilterButton === 'function' ? renderExcelHeaderFilterButton('pumps', colKey, title) : '';
 
     wrapper.innerHTML = `
+        ${inventoryPeriodToolbar()}
         <datalist id="pumps-service-options"><option value="КЕС"></option><option value="ІС 3122"></option><option value="ІС 3102"></option></datalist>
         <style>#pumps-table th:nth-child(5),#pumps-table td:nth-child(5){width:78px!important;min-width:78px!important}#pumps-table th:nth-child(6),#pumps-table td:nth-child(6){width:46px!important;min-width:46px!important}#pumps-table th:nth-child(10),#pumps-table td:nth-child(10){width:68px!important;min-width:68px!important}#pumps-table th input{display:block!important}#pumps-table th{white-space:normal!important;overflow:visible!important}</style>
         <table id="pumps-table" class="compact-base-table" style="width: 100%; border-collapse: collapse; background: white; font-size: 12px;">
@@ -194,6 +195,7 @@ function renderPumpsView() {
                         </div>
                     </th>
                     <th style="min-width:78px;white-space:normal;overflow:visible">№ Д/Л<input type="search" id="filter-pump-waybill" placeholder="Фільтр..." value="${escapeHtml(pumpsFilters.waybillNumber||'')}" oninput="updatePumpFilter('waybillNumber',this.value)" style="display:block;width:100%;min-width:0;box-sizing:border-box;font-size:11px;margin-top:3px;height:21px"></th>
+                    <th style="min-width:100px;white-space:normal">Вперше № Д/Л</th>
                     <th style="min-width:90px;white-space:normal;overflow:visible">Служба<input type="search" id="filter-pump-service" list="pumps-service-options" placeholder="Фільтр..." value="${escapeHtml(pumpsFilters.service||'')}" oninput="updatePumpFilter('service',this.value)" style="display:block;width:100%;min-width:0;box-sizing:border-box;font-size:11px;margin-top:3px;height:21px"></th>
                     <th style="padding: 6px 4px; min-width: 90px;">
                         <div style="display: flex; align-items: center; justify-content: center; gap: 4px;">
@@ -249,6 +251,7 @@ function renderPumpsView() {
         list = applyCategoryExcelSort(list, 'pumps');
     }
 
+    const firstWaybillPeriods=inventoryFirstWaybillPeriods('Помпа',getPumpsList());
     const waybillNumbers=generatorReportWaybills('Помпа',getPumpsList());
     if(window.excelFiltersState?.pumps){delete window.excelFiltersState.pumps.serialNumber;delete window.excelFiltersState.pumps.note;}
     const filtered = list.filter(item => {
@@ -283,6 +286,7 @@ function renderPumpsView() {
             <td style="padding: 3px 4px;"><input type="text" class="table-cell-input" style="text-align:center; width: 100%; box-sizing: border-box; padding: 3px;" value="${escapePumpValue(item.max30Days)}" oninput="updatePumpsProp(${item.id}, 'max30Days', this.value)"></td>
             <td style="padding: 3px 4px;"><input type="text" class="table-cell-input" style="text-align:center; width: 100%; box-sizing: border-box; padding: 3px;" value="${escapePumpValue(item.motoHoursDay)}" oninput="updatePumpsProp(${item.id}, 'motoHoursDay', this.value)"></td>
             <td style="text-align:center">${escapeHtml(waybillNumbers.get(`Помпа_${item.id}`)||'')}</td>
+            <td style="text-align:center;font-size:11px" title="Період першої появи номера дорожнього листа">${escapeHtml(firstWaybillPeriods.get(`Помпа_${item.id}`)||'—')}</td>
             <td style="padding:3px 4px"><input class="table-cell-input" list="pumps-service-options" value="${escapeHtml(item.service||'')}" oninput="updatePumpsProp(${item.id},'service',this.value,false)" style="width:100%;min-width:0;box-sizing:border-box"></td>
             <td style="padding: 3px 4px;"><input type="text" class="table-cell-input" style="text-align:center; width: 100%; box-sizing: border-box; padding: 3px;" value="${escapePumpValue(item.subdivision)}" oninput="updatePumpsProp(${item.id}, 'subdivision', this.value)"></td>
             <td style="padding: 3px 4px;"><input type="text" class="table-cell-input" value="${escapePumpValue(item.responsiblePerson)}" oninput="updatePumpsProp(${item.id}, 'responsiblePerson', this.value)" style="width: 100%; box-sizing: border-box; padding: 3px;"></td>
@@ -302,7 +306,7 @@ function renderPumpsView() {
         tbody.appendChild(tr);
     });
     window.showKesEquipmentNotice?.(tbody, getPumpsList());
-    if (!filtered.length) tbody.innerHTML = '<tr><td colspan="20" style="padding:24px;text-align:center;color:#64748b">Помп за цими умовами немає. Для нової позиції натисніть «+ Додати позицію».</td></tr>';
+    if (!filtered.length) tbody.innerHTML = '<tr><td colspan="21" style="padding:24px;text-align:center;color:#64748b">Помп за цими умовами немає. Для нової позиції натисніть «+ Додати позицію».</td></tr>';
 }
 
 function updatePumpFilter(field, val) {
