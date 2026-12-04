@@ -191,7 +191,7 @@ function renderWebastoView() {
                         </div>
                     </th>
                     <th style="min-width:78px;white-space:normal;overflow:visible">№ Д/Л<input type="search" id="filter-web-waybill" placeholder="Фільтр..." value="${escapeHtml(webastoFilters.waybillNumber||'')}" oninput="updateWebFilter('waybillNumber',this.value)" style="display:block;width:100%;min-width:0;box-sizing:border-box;font-size:11px;margin-top:3px;height:21px"></th>
-                    <th style="min-width:90px;white-space:normal;overflow:visible">Служба<input type="search" id="filter-web-service" list="webasto-service-options" placeholder="Фільтр..." value="${escapeHtml(webastoFilters.service||'')}" oninput="updateWebFilter('service',this.value)" style="display:block;width:100%;min-width:0;box-sizing:border-box;font-size:11px;margin-top:3px;height:21px"></th>
+                    <th style="padding:6px 4px;min-width:100px;width:100px;white-space:normal!important;overflow:visible!important"><div style="display:flex;justify-content:center;align-items:center;gap:4px">Служба ${efBtn('service','Служба')}</div><input type="search" id="filter-web-service" list="webasto-service-options" placeholder="Фільтр..." value="${escapeHtml(webastoFilters.service||'')}" oninput="updateWebFilter('service',this.value)" style="display:block!important;width:100%;min-width:0;box-sizing:border-box;font-size:11px;padding:2px;margin-top:3px;height:21px;border:1px solid #1b5e20;border-radius:2px"></th>
                     <th style="padding: 6px 4px; min-width: 90px;">
                         <div style="display: flex; align-items: center; justify-content: center; gap: 4px;">
                             <span>Підрозділ</span>
