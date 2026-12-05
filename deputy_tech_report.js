@@ -1,3 +1,18 @@
+function deputyTechService(item) {
+    return String(item.service??item.rawItem?.service??'').normalize('NFKC').trim().toUpperCase().replace(/\s+/g,' ').replace(/^IC(?= |\d)/,'ІС').replace(/^ИС(?= |\d)/,'ІС');
+}
+function deputyTechServiceStats(period,subdivision,service) {
+    const stats={dpFuel:0,abFuel:0,adblue:0,oilMap:{},washerMap:{}};
+    const data=readEquipmentReportData(equipmentFullMonth(period));
+    const groups=isFullEquipmentMonth(period)?[1,2,3]:[Math.min(3,Math.floor((Number(period.split('.')[0])-1)/10)+1)];
+    for(const item of getEquipmentReportItems(equipmentFullMonth(period))){
+        if(deputyTechService(item)!==service||normalizeSubdivision(item.subdivision)!==normalizeSubdivision(subdivision)||shouldHideItemInReport('equipment',item.uniqueId,item.note||item.description,period))continue;
+        const row=data[item.uniqueId];if(!row||row._excluded)continue;
+        for(const group of groups){stats[String(item.fuelType||'').toUpperCase().includes('ДП')?'dpFuel':'abFuel']+=evaluateExpression(row['p'+group+'Fuel']);mergeFluidMaps(stats.oilMap,parseFluidEntries(row['p'+group+'Oil']));}
+    }
+    return stats;
+}
+
 let deputyTechReceiptTargets=[];
 function deputyTechReceiptDetails(target) {
     const entries=[],allowed=new Set(target.subdivisions.map(normalizeSubdivision));
@@ -16,6 +31,7 @@ function deputyTechReceiptDetails(target) {
         const groups=isFullEquipmentMonth(period)?[1,2,3]:[Math.min(3,Math.floor((Number(period.split('.')[0])-1)/10)+1)];
         for(const item of getEquipmentReportItems(equipmentFullMonth(period))){
             if(!allowed.has(normalizeSubdivision(item.subdivision))||shouldHideItemInReport('equipment',item.uniqueId,item.note||item.description,period))continue;
+            if(target.service&&deputyTechService(item)!==target.service)continue;
             const row=data[item.uniqueId];if(!row||row._excluded||!fuelMatches(item.fuelType))continue;
             const amount=groups.reduce((sum,g)=>sum+evaluateExpression(row['p'+g+'Fuel']),0);
             if(amount)entries.push({kind:'equipment',id:item.uniqueId,label:item.category+' · '+item.model+' · '+(item.serialNumber||'без серійного номера')+' · № Д/Л '+(item.waybillNumber||'—'),subdivision:item.subdivision,period,amount});
@@ -43,7 +59,7 @@ function canViewDeputyTechReport() {
     return role === 'developer' || Boolean(window.canRoleAccess?.(role, 'subdivisions'));
 }
 
-const deputyTechSelection = { period: '', month: '', mode: 'all', showPeriod: true, showMonth: true };
+const deputyTechSelection = { period: '', month: '', mode: 'all', service: '', showPeriod: true, showMonth: true };
 const deputyTechLitres = new Intl.NumberFormat('uk-UA', { maximumFractionDigits: 2 });
 
 function deputyTechModeStats(stats,mode) {
@@ -92,6 +108,7 @@ function renderDeputyTechReport(keepSelection = false) {
     if (!keepSelection || !months.includes(deputyTechSelection.month)) deputyTechSelection.month = currentMonth;
     const { period, month } = deputyTechSelection;
     const mode=['all','cars','eq'].includes(deputyTechSelection.mode)?deputyTechSelection.mode:'all';
+    const service=mode==='eq'?deputyTechSelection.service||'':'';
     const sources=mode==='all'?['cars','eq','total']:[mode];
     const modeLabels={all:'Усе разом',cars:'Автомобілі',eq:'Агрегати'};
     const visibleScopes={period:deputyTechSelection.showPeriod!==false,month:deputyTechSelection.showMonth!==false};
@@ -114,7 +131,7 @@ function renderDeputyTechReport(keepSelection = false) {
     const format = value => deputyTechLitres.format(value);
     deputyTechReceiptTargets=[];
     const cells = (stats, fuel,label,scope) => sources.map(source=>{
-        const index=deputyTechReceiptTargets.push({label,source,fuel,subdivisions:label==='ББССП — усього'?reportSubdivisions:[label],carPeriods:scope==='month'?monthlyPeriods:[period],equipmentPeriod:scope==='month'?equipmentMonth:period,range:scope==='month'?monthRange(month):period})-1;
+        const index=deputyTechReceiptTargets.push({label,source,fuel,service,subdivisions:label==='ББССП — усього'?reportSubdivisions:[label],carPeriods:scope==='month'?monthlyPeriods:[period],equipmentPeriod:scope==='month'?equipmentMonth:period,range:scope==='month'?monthRange(month):period})-1;
         return '<td><button type="button" onclick="openDeputyTechReceipts('+index+')" title="Показати заправки" style="width:100%;border:0;padding:0;background:none;color:inherit;font:inherit;cursor:pointer">'+format(stats[source][fuel])+'</button></td>';
     }).join('');
     const fluidCells = ({total}) => [
@@ -137,6 +154,7 @@ function renderDeputyTechReport(keepSelection = false) {
         let monthStats = calculate(monthlyPeriods);
         // Equipment is stored by calendar month, including months without vehicle reports.
         monthStats.eq = calculateEquipmentSubdivisionTotals([equipmentMonth], label);
+        if(service){periodStats.eq=deputyTechServiceStats(period,label,service);monthStats.eq=deputyTechServiceStats(equipmentMonth,label,service);}
         periodStats=deputyTechModeStats(periodStats,mode);
         monthStats=deputyTechModeStats(monthStats,mode);
         for (const [key, stats] of [['period', periodStats], ['month', monthStats]]) {
@@ -176,12 +194,13 @@ function renderDeputyTechReport(keepSelection = false) {
     const scopeColumns=scope=>visibleScopes[scope]?'<col>'.repeat(columnsPerScope):'<col class="deputy-scope-collapsed" style="width:29px">';
     container.innerHTML = `
         <header class="deputy-tech-toolbar">
-            <h2>Зведений звіт по підрозділам для зампотехів${mode==='all'?'':' — '+modeLabels[mode]}</h2>
+            <h2>Зведений звіт по підрозділам для зампотехів${mode==='all'?'':' — '+modeLabels[mode]}${service?' · '+escape(service):''}</h2>
             <div class="deputy-tech-controls no-print">
                 ${selector('period', 'Період', periods, value => value)}
                 ${selector('month', 'Місяць', months, monthRange)}
                 <button type="button" class="action-btn print-btn" onclick="printDeputyTechReport()">🖨️ Друк звіту</button>
                 <div role="group" aria-label="Тип техніки у звіті" style="display:flex;gap:3px;padding:3px;background:#ecf0f1;border:1px solid #bdc3c7;border-radius:4px">${Object.entries(modeLabels).map(([value,label])=>'<button type="button" class="action-btn" data-deputy-mode="'+value+'" aria-pressed="'+(mode===value)+'" style="padding:6px 12px;border:0;border-radius:3px;background:'+(mode===value?'#27ae60':'#34495e')+';color:white;font-weight:bold;cursor:pointer">'+label+'</button>').join('')}</div>
+                ${mode==='eq'?'<div role="group" aria-label="Служба агрегатів" style="display:flex;gap:3px;padding:3px;background:#ecf0f1;border:1px solid #bdc3c7;border-radius:4px">'+['КЕС','ІС 3102','ІС 3122'].map(value=>'<button type="button" class="action-btn" data-deputy-service="'+value+'" aria-pressed="'+(service===value)+'" style="padding:6px 12px;border:0;border-radius:3px;background:'+(service===value?'#27ae60':'#34495e')+';color:white;font-weight:bold;cursor:pointer">'+value+'</button>').join('')+'</div>':''}
             </div>
         </header>
         <style>
@@ -238,8 +257,13 @@ function renderDeputyTechReport(keepSelection = false) {
         renderDeputyTechReport(true);
         container.querySelector('[data-deputy-scope="'+scope+'"]')?.focus();
     }));
+    container.querySelectorAll('[data-deputy-service]').forEach(button=>button.addEventListener('click',()=>{
+        deputyTechSelection.service=button.dataset.deputyService;
+        renderDeputyTechReport(true);
+    }));
     container.querySelectorAll('[data-deputy-mode]').forEach(button=>button.addEventListener('click',()=>{
         deputyTechSelection.mode=button.dataset.deputyMode;
+        deputyTechSelection.service='';
         renderDeputyTechReport(true);
     }));
     for (const control of container.querySelectorAll('[data-field]')) {
