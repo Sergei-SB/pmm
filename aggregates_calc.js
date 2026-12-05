@@ -21,6 +21,7 @@ function saveAggCalcState() {
         const rows = [];
         for (let i = 1; i <= 10; i++) {
             rows.push({
+                openingBalancePeriod:i===1&&!!window._openingBalancePeriod,
                 days: document.getElementById(`b-days-${i}`)?.value || '',
                 start: document.getElementById(`b-start-${i}`)?.value || '',
                 autoStart: document.getElementById(`b-start-${i}`)?.dataset?.auto === 'true',
@@ -907,6 +908,20 @@ function aggregateScheduleStart(nextDate, receiptDate) {
     return Math.max(nextDate, receiptDate);
 }
 
+function aggregateOpeningHours(fuel,rate,days,limit) {
+    const target=Math.round(fuel*100),max=Math.floor(limit*100),layers=[new Map([[0,[]]])];
+    for(let day=0;day<days;day++){
+        const next=new Map();
+        for(const [spent,hours]of layers[day]){
+            const remaining=target-spent,ideal=Math.min(max,Math.round(remaining/(days-day)/rate));
+            const candidates=new Set([0,max]);for(let delta=-5;delta<=5;delta++)candidates.add(Math.max(0,Math.min(max,ideal+delta)));
+            for(const units of candidates){const cents=Math.round(units*rate+1e-8),total=spent+cents;if(total<=target&&!next.has(total))next.set(total,[...hours,units/100]);}
+        }
+        layers.push(next);
+    }
+    return layers[days].get(target)||null;
+}
+
 function triggerRecalc() {
     const eq = getSelectedEquipment();
     if (!eq) return;
@@ -957,7 +972,12 @@ function triggerRecalc() {
         let periodDailyFuels = [];
         const periodHours = [];
 
-        if (isVerification || window._lockedPeriodHours?.[i]) {
+        const openingHours=i===1&&window._openingBalancePeriod?aggregateOpeningHours(targetFuelToSpend,hourlyRate,periodDays,maxDailyHours):null;
+        if(openingHours){
+            window._lockedPeriodHours ||= {};window._lockedPeriodHours[1]=Object.fromEntries(openingHours.map((hours,day)=>['1_'+day,hours]));
+            periodHours.push(...openingHours);periodDailyFuels=openingHours.map(hours=>aggregateFuelForMode(hours,hourlyRate));
+            targetFuelToSpend=periodDailyFuels.reduce((sum,value)=>sum+value,0);
+        } else if (isVerification || window._lockedPeriodHours?.[i]) {
             let periodSpentSum = 0;
             for (let d = 0; d < periodDays; d++) {
                 let mInputKey = `${i}_${d}`;

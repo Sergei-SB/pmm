@@ -205,3 +205,14 @@ test('Locked 13-day period retains every hour through recalculation, format chan
  for(const integer of [false,true]){c._isIntegerHours=integer;c._periodRandomSeeds={};c.triggerRecalc();assert.deepEqual(Array.from(captured[6]),Array.from({length:13},(_,d)=>d%2?8.5:9));}
  c.onManualMotoHourChange(1,0,'2');assert.equal(c._manualMotoHours['1_0'],undefined);
 });
+
+test('Automatic opening period spends exactly 8 litres before refuelling using exact displayed hours',()=>{
+ const {c}=fixture();const hours=c.aggregateOpeningHours(8,1.9,4,12);assert.equal(hours.length,4);assert.ok(hours.every(h=>h>=0&&h<=12));assert.equal(Math.round(hours.reduce((sum,h)=>sum+c.aggregateFuelForMode(h,1.9),0)*100),800);assert.ok(hours.every(h=>Math.abs(h*100-Math.round(h*100))<1e-7));
+ assert.equal(c.aggregateOpeningHours(1000,1,1,12),null);
+});
+
+test('Opening fuel is counted once across the automatic pre-refuel days and later receipt period',()=>{
+ const {c,nodes}=fixture();c.getSelectedEquipment=()=>({consumption:1.9});c._openingBalancePeriod=true;c._isIntegerHours=false;nodes['calc-max-daily-hours']={value:'12'};
+ for(const [i,row]of [[1,{days:'4',start:'8',rec:'',end:'0',spent:'8'}],[2,{days:'10',start:'0',rec:'180',end:'15',spent:'165'}]]){for(const [field,value]of Object.entries(row))nodes['b-'+field+'-'+i]={value,dataset:{manualEnd:'true',auto:'true'}};nodes['b-receipt-date-'+i]={value:i===1?'01.12':'05.12',dataset:{}};}
+ let result;c.displayCalcResults=(...args)=>result=args;c.triggerRecalc();assert.equal(result[6].length,14);assert.equal(Math.round(result[5].slice(0,4).reduce((s,v)=>s+v,0)*100),800);assert.equal(nodes['b-start-2'].value,'0');assert.equal(nodes['b-spent-2'].value,'165');
+});

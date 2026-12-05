@@ -219,3 +219,9 @@ test('Another device restores complete server balances and locked daily rows wit
  assert.equal(c.aggregateSharedRecord('draft',{rows:[]},snapshot,{}).rows[0].end,'44');assert.equal(c.aggregateSharedRecord('draft',null,snapshot,{}).manualMotoHours['1_0'],8);assert.equal(c.aggregateSharedRecord('report',{},snapshot,{}).gen_98.nextFuel,'151.1');
  const local={rows:[{end:'55'}]};assert.equal(c.aggregateSharedRecord('draft',local,snapshot,{draft:{value:JSON.stringify(local)}}),local);assert.equal(c.aggregateSharedRecord('draft',local,snapshot,{draft:{blocked:true}}).rows[0].end,'44');
 });
+
+test('Opening 8 litres get a separate 1–4 December period before the 5 December receipt',()=>{
+ const ast=ts.createSourceFile('sheet.js',fs.readFileSync(path.join(__dirname,'../equipment_work_sheet.js'),'utf8'),ts.ScriptTarget.Latest,true),c={JSON,Array,Number,String,Object};vm.createContext(c);vm.runInContext(ast.statements.find(n=>ts.isFunctionDeclaration(n)&&n.name?.text==='aggregateOpeningPeriod').getText(ast),c);
+ const calc={rows:[{days:'10',start:'8',rec:'180',receiptDate:'05.12',end:'15',manualEnd:true},...Array.from({length:9},()=>({days:'',rec:'',end:''}))],manualMotoHours:{'1_0':9},periodRandomSeeds:{1:[1]}};
+ const prepared=c.aggregateOpeningPeriod(calc,'2026-12');assert.equal(prepared.rows[0].days,'4');assert.equal(prepared.rows[0].spent,'8');assert.equal(prepared.rows[0].end,'0');assert.equal(prepared.rows[1].start,'0');assert.equal(prepared.rows[1].rec,'180');assert.equal(prepared.rows[1].end,'15');assert.equal(prepared.manualMotoHours['2_0'],9);assert.equal(c.aggregateOpeningPeriod(prepared,'2026-12'),null);assert.equal(calc.rows[0].start,'8');
+});

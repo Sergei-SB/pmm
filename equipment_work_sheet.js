@@ -143,6 +143,23 @@ function aggregateSheetCanEdit(role,month,today) {
     return !['user','moderator'].includes(role)||month>=today;
 }
 
+function aggregateOpeningPeriod(calc,month) {
+    if(!Array.isArray(calc?.rows)||calc.rows[0]?.openingBalancePeriod)return null;
+    const first=calc.rows[0],opening=Number(String(first.start||0).replace(',','.'));
+    const match=/^(\d{2})\.(\d{2})$/.exec(first.receiptDate||'');
+    if(!(opening>0)||!match||match[2]!==month.slice(5)||Number(match[1])<=1)return null;
+    if(calc.rows.slice(6).some(row=>Number(row.days)>0||Number(row.rec)>0))return null;
+    const next=JSON.parse(JSON.stringify(calc));
+    next.rows.unshift({days:String(Number(match[1])-1),start:String(opening),rec:'',receiptDate:'01.'+match[2],end:'0',spent:String(opening),manualEnd:true,openingBalancePeriod:true});
+    next.rows=next.rows.slice(0,10);next.rows[1].start='0';
+    for(const field of ['manualMotoHours','periodRandomSeeds']){
+        const shifted={};for(const [key,value]of Object.entries(next[field]||{})){
+            const parts=key.split('_');parts[0]=String(Number(parts[0])+1);shifted[parts.join('_')]=value;
+        }next[field]=shifted;
+    }
+    return next;
+}
+
 function aggregateSheetRestoreCalculator(draft,saved,seed,sameSource,opening) {
     const valid=value=>value&&Array.isArray(value.rows)&&value.rows.length===10;
     const source=valid(draft)&&(sameSource||!valid(saved))?draft:(valid(saved)?saved:seed);
@@ -396,7 +413,11 @@ function aggregateSheetApplyReceipts(row,receipts,opening,month) {
                 try { draft=JSON.parse(localStorage.getItem(key)); } catch(_){}
                 draft=aggregateSharedRecord(key,draft,window.pmmSharedStateSnapshot,syncPending);
                 initial=aggregateSheetRestoreCalculator(draft,row._workSheet?.calculator,seed,!!window.pmmSharedStateSnapshot?.[key]||localStorage.getItem(key+':source')===base,opening);
-                if(initial.rows.slice(6).some(row=>Number(row.days)>0||Number(row.rec)>0))throw new Error('У збереженому листі понад 6 заповнених рядків. Дані збережено без змін.');
+                const openingPeriod=Object.keys(row._rowLocks||{}).length?null:aggregateOpeningPeriod(initial,month);
+                if(openingPeriod)initial=openingPeriod;
+                child._aggregateReceiptRowCount=initial.rows[0]?.openingBalancePeriod?7:6;
+                child._openingBalancePeriod=initial.rows[0]?.openingBalancePeriod;
+                if(initial.rows.slice(child._aggregateReceiptRowCount).some(row=>Number(row.days)>0||Number(row.rec)>0))throw new Error('У збереженому листі понад 6 заповнених рядків. Дані збережено без змін.');
                 initial.rows[0].start=String(opening);
                 localStorage.setItem(key,JSON.stringify(initial));localStorage.setItem(key+':source',base);
                 child.equipmentReportEscape=equipmentReportEscape;
@@ -590,6 +611,10 @@ function aggregateSheetApplyReceipts(row,receipts,opening,month) {
                 }
                 const recalc=child.triggerRecalc;
                 child.triggerRecalc=(...args)=>{
+                    if(!Object.keys(rowLocks).length){
+                        const prepared=aggregateOpeningPeriod(child.loadAggCalcState(),month);
+                        if(prepared){localStorage.setItem(key,JSON.stringify(prepared));current=null;openFromHash();return;}
+                    }
                     const start=child.document.getElementById('b-start-1');
                     if(start){start.value=String(opening);start.readOnly=true;start.title='Залишок на кінець попереднього місяця';}
                     restoreRows();
@@ -618,7 +643,7 @@ function aggregateSheetApplyReceipts(row,receipts,opening,month) {
                 errors.textContent=receipts.problems.join('\n');
             }catch(error){errors.textContent='Не вдалося відкрити калькулятор: '+error.message;}
         };
-        const script=new URL('aggregates_calc.js?v=20261205-six-receipts',location.href).href;
+        const script=new URL('aggregates_calc.js?v=20261205-opening-period',location.href).href;
         frame.srcdoc=`<!doctype html><html lang="uk"><meta charset="utf-8"><style>html,body{margin:0;padding:0;background:transparent;font-family:Arial,sans-serif;color:#2c3e50}.action-btn{background:#27ae60;color:white;border:0;border-radius:3px;padding:8px 12px;font-weight:bold;cursor:pointer}@media print{#btn-reset-agg-calc,.print-btn{display:none!important}[style*="overflow-y: auto"]{max-height:none!important;overflow:visible!important}table{break-inside:auto}tr{break-inside:avoid}}</style><div id="aggregates-calc-container"></div><script src="${esc(script)}"><\/script></html>`;
         root.querySelector('[data-template-save]').onclick=()=>{
             try {
