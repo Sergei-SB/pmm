@@ -43,7 +43,7 @@ function canViewDeputyTechReport() {
     return role === 'developer' || Boolean(window.canRoleAccess?.(role, 'subdivisions'));
 }
 
-const deputyTechSelection = { period: '', month: '', mode: 'all' };
+const deputyTechSelection = { period: '', month: '', mode: 'all', showPeriod: true, showMonth: true };
 const deputyTechLitres = new Intl.NumberFormat('uk-UA', { maximumFractionDigits: 2 });
 
 function deputyTechModeStats(stats,mode) {
@@ -94,6 +94,7 @@ function renderDeputyTechReport(keepSelection = false) {
     const mode=['all','cars','eq'].includes(deputyTechSelection.mode)?deputyTechSelection.mode:'all';
     const sources=mode==='all'?['cars','eq','total']:[mode];
     const modeLabels={all:'Усе разом',cars:'Автомобілі',eq:'Агрегати'};
+    const visibleScopes={period:deputyTechSelection.showPeriod!==false,month:deputyTechSelection.showMonth!==false};
     const columnsPerScope=sources.length+3;
     const sourceHeaders={cars:'Авто, л',eq:'Обладнання, л',total:'Усього, л'};
     const monthlyPeriods = periods.filter(entry => monthKey(entry) === month);
@@ -124,8 +125,8 @@ function renderDeputyTechReport(keepSelection = false) {
     const rows = (label, periodStats, monthStats) => ['dpFuel', 'abFuel'].map((fuel, index) =>
         '<tr>' + (index === 0 ? '<th rowspan="2" scope="rowgroup">' + escape(label) + '</th>' : '') +
         '<th scope="row" class="deputy-tech-fuel">' + (index === 0 ? 'ДП' : 'АБ') + '</th>' +
-        cells(periodStats, fuel,label,'period') + (index === 0 ? fluidCells(periodStats) : '') +
-        cells(monthStats, fuel,label,'month') + (index === 0 ? fluidCells(monthStats) : '') + '</tr>'
+        (visibleScopes.period?cells(periodStats, fuel,label,'period')+(index===0?fluidCells(periodStats):''):(index===0?'<td rowspan="2" class="deputy-scope-collapsed"></td>':'')) +
+        (visibleScopes.month?cells(monthStats, fuel,label,'month')+(index===0?fluidCells(monthStats):''):(index===0?'<td rowspan="2" class="deputy-scope-collapsed"></td>':'')) + '</tr>'
     ).join('');
     const summary = { period: {cars: {dpFuel: 0, abFuel: 0}, eq: {dpFuel: 0, abFuel: 0}, total: {dpFuel: 0, abFuel: 0}}, month: {cars: {dpFuel: 0, abFuel: 0}, eq: {dpFuel: 0, abFuel: 0}, total: {dpFuel: 0, abFuel: 0}} };
     for (const stats of Object.values(summary)) {
@@ -167,6 +168,12 @@ function renderDeputyTechReport(keepSelection = false) {
             '<button type="button" class="action-btn" aria-label="Наступний ' + title.toLowerCase() + '" data-field="' + field + '" data-step="1"' + (index >= values.length - 1 ? ' disabled' : '') + '>►</button></div>';
     };
 
+    const scopeHeader=(scope,title)=>{
+        const shown=visibleScopes[scope],hint=(shown?'Приховати ':'Показати ')+(scope==='period'?'звіт за період':'звіт за місяць');
+        const circle='<button type="button" class="deputy-scope-toggle" data-deputy-scope="'+scope+'" title="'+hint+'" aria-label="'+hint+'" aria-pressed="'+shown+'" style="width:13px;height:13px;min-width:13px;padding:0;border:1px solid white;border-radius:50%;background:'+(shown?'#f1c40f':'transparent')+';cursor:pointer;'+(shown?'position:absolute;right:8px;top:50%;transform:translateY(-50%);':'vertical-align:middle;')+'"></button>';
+        return '<th scope="colgroup" style="position:relative;'+(shown?'padding-right:28px;':'width:29px;padding:3px;')+'" '+(shown?'colspan="'+columnsPerScope+'"':'rowspan="2" class="deputy-scope-collapsed"')+'>'+(shown?escape(title):'')+circle+'</th>';
+    };
+    const scopeColumns=scope=>visibleScopes[scope]?'<col>'.repeat(columnsPerScope):'<col class="deputy-scope-collapsed" style="width:29px">';
     container.innerHTML = `
         <header class="deputy-tech-toolbar">
             <h2>Зведений звіт по підрозділам для зампотехів${mode==='all'?'':' — '+modeLabels[mode]}</h2>
@@ -213,18 +220,24 @@ function renderDeputyTechReport(keepSelection = false) {
         </style>
         <div class="deputy-tech-table">
             <table>
-                <colgroup><col style="width:14%"><col style="width:4%">${'<col>'.repeat(columnsPerScope*2)}</colgroup>
+                <colgroup><col style="width:14%"><col style="width:4%">${scopeColumns('period')+scopeColumns('month')}</colgroup>
                 <thead>
                     <tr><th rowspan="2" scope="col">Підрозділ</th><th rowspan="2" scope="col">Пальне</th>
-                        <th colspan="${columnsPerScope}" scope="colgroup">Період ${escape(period)}</th>
-                        <th colspan="${columnsPerScope}" scope="colgroup">За місяць ${escape(monthRange(month))}</th></tr>
-                    <tr>${(sources.map(source=>'<th scope="col">'+sourceHeaders[source]+'</th>').join('')+'<th scope="col">Мастила, л</th><th scope="col">Омивач, л</th><th scope="col">AdBlue, л</th>').repeat(2)}</tr>
+                        ${scopeHeader('period','Період '+period)}
+                        ${scopeHeader('month','За місяць '+monthRange(month))}</tr>
+                    <tr>${(sources.map(source=>'<th scope="col">'+sourceHeaders[source]+'</th>').join('')+'<th scope="col">Мастила, л</th><th scope="col">Омивач, л</th><th scope="col">AdBlue, л</th>').repeat(Number(visibleScopes.period)+Number(visibleScopes.month))}</tr>
                 </thead>
                 ${reportSubdivisions.map(name => '<tbody>' + group(name, dates => calculateSubStatsDetailed(name, dates)) + '</tbody>').join('')}
                 <tfoot>${rows('ББССП — усього', summary.period, summary.month)}</tfoot>
             </table>
         </div>`;
 
+    container.querySelectorAll('[data-deputy-scope]').forEach(button=>button.addEventListener('click',()=>{
+        const scope=button.dataset.deputyScope,key=scope==='period'?'showPeriod':'showMonth';
+        deputyTechSelection[key]=!visibleScopes[scope];
+        renderDeputyTechReport(true);
+        container.querySelector('[data-deputy-scope="'+scope+'"]')?.focus();
+    }));
     container.querySelectorAll('[data-deputy-mode]').forEach(button=>button.addEventListener('click',()=>{
         deputyTechSelection.mode=button.dataset.deputyMode;
         renderDeputyTechReport(true);
@@ -272,6 +285,7 @@ function printDeputyTechReport() {
     printWindow.document.close();
     const sheet = printWindow.document.querySelector('main');
     sheet.append(content.querySelector('h2').cloneNode(true), content.querySelector('table').cloneNode(true));
+    sheet.querySelectorAll('.deputy-scope-collapsed,.deputy-scope-toggle').forEach(element=>element.remove());
     const availableHeight = printWindow.document.querySelector('.ruler').getBoundingClientRect().height;
     const scale = Math.min(1, availableHeight / sheet.getBoundingClientRect().height);
     // Keep the measured column widths: enlarging the sheet after measuring
