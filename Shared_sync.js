@@ -976,6 +976,7 @@
                 // новий — { revision, keys }.
                 var wasFirstPull = awaitingFirstPull;
                 var incomingKeys = data.keys || data.storage || {};
+                window.pmmSharedStateSnapshot=Object.assign(window.pmmSharedStateSnapshot||{},incomingKeys);
                 var propertiesReconciled = await reconcileSafeModificationsRecord(incomingKeys.cars_modifications_data);
                 var registryReconciled = await reconcileSafeModificationsRecord(incomingKeys.user_cars_database_v2, 'user_cars_database_v2');
                 var routesReconciled = await reconcileSafeRouteRecords(incomingKeys);

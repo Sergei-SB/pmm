@@ -206,3 +206,9 @@ test('Fresh device hydrates shared reports before resolving entered number and k
  await c.window.openAggregateWaybillChooser();assert.deepEqual(opened,[['gen_1','2026-12']]);assert.equal(c.window._aggregateWaybillSearchBusy,false);
  input={value:'151'};c.window.refreshPmmSharedState=async()=>{throw Error('offline')};await c.window.openAggregateWaybillChooser();assert.equal(opened.length,1);assert.equal(status.textContent,'offline');
 });
+
+test('Server report numbers remain searchable on a device with no matching local inventory',()=>{
+ const ast=ts.createSourceFile('sheet.js',fs.readFileSync(path.join(__dirname,'../equipment_work_sheet.js'),'utf8'),ts.ScriptTarget.Latest,true);const c={String,JSON,Object,Array,equipmentHoursMonth:()=>({month:'2026-12'}),isKesReportEquipment:()=>false};vm.createContext(c);vm.runInContext(ast.statements.find(n=>ts.isFunctionDeclaration(n)&&n.name?.text==='aggregateSharedWaybills').getText(ast),c);
+ const snapshot={'equipment_report_data_01.12-31.12':{value:JSON.stringify({gen_98:{waybillNumber:'151'},web_24:{waybillNumber:'77'},web_25:{waybillNumber:'78',_excluded:true}})},generators_custom_data:{value:JSON.stringify([{id:98,model:'GEN',serialNumber:'S'}])}};
+ const items=c.aggregateSharedWaybills(snapshot);assert.equal(items.length,2);assert.equal(items.find(i=>i.waybillNumber==='151').uniqueId,'gen_98');assert.equal(items.find(i=>i.waybillNumber==='151').model,'GEN');assert.equal(items.find(i=>i.waybillNumber==='77').category,'Webasto');
+});

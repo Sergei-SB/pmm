@@ -71,6 +71,28 @@ function aggregateDirectWaybill(items,number) {
     return aggregateWaybillMatches(items,number).sort((a,b)=>String(b.waybillMonth||'').localeCompare(String(a.waybillMonth||'')))[0]||null;
 }
 
+function aggregateSharedWaybills(snapshot) {
+    const decode=record=>{if(record?.deleted)return null;try{return JSON.parse(typeof record==='string'?record:record?.value||'null');}catch(_){return null;}};
+    const categories={gen:['Генератор','generators_custom_data'],web:['Webasto','webasto_custom_data'],heat:['Теплова пушка','heaters_custom_data'],saw:['Бензопила','chainsaws_custom_data'],pump:['Помпа','pumps_custom_data']};
+    const records=[];
+    for(const [key,value]of Object.entries(snapshot||{})){
+        if(!key.startsWith('equipment_report_data_'))continue;
+        const period=key.slice('equipment_report_data_'.length),month=equipmentHoursMonth(period)?.month;
+        if(!month)continue;
+        for(const [id,row]of Object.entries(decode(value)||{})){
+            if(!row||row._excluded||!String(row.waybillNumber??'').trim())continue;
+            const prefix=id.slice(0,id.lastIndexOf('_')),entry=categories[prefix]||Object.values(categories).find(entry=>entry[0]===prefix);
+            if(!entry&&!row._equipment?.category)continue;
+            const inventory=entry?decode(snapshot[entry[1]]):[];
+            const raw=Array.isArray(inventory)?inventory.find(item=>String(item.id)===id.slice(id.lastIndexOf('_')+1)):null;
+            const item={...raw,...row._equipment,uniqueId:id,category:row._equipment?.category||entry?.[0],model:row._equipment?.model||raw?.model||id,serialNumber:row._equipment?.serialNumber||raw?.serialNumber||'',waybillNumber:String(row.waybillNumber),waybillMonth:month};
+            if(typeof isKesReportEquipment==='function'&&isKesReportEquipment(item))continue;
+            records.push(item);
+        }
+    }
+    return records;
+}
+
 function aggregateAllWaybills() {
     const periods=new Set([...getSavedEquipmentPeriodsList(),equipmentFullMonth(equipmentReportPeriod())]);
     const seen=new Set(),items=[];
@@ -81,6 +103,11 @@ function aggregateAllWaybills() {
             const key=month+'|'+item.uniqueId;if(seen.has(key))continue;
             seen.add(key);items.push({...item,waybillMonth:month});
         }
+    }
+    for(const item of aggregateSharedWaybills(window.pmmSharedStateSnapshot)){
+        const key=item.waybillMonth+'|'+item.uniqueId;
+        const index=items.findIndex(row=>row.waybillMonth+'|'+row.uniqueId===key);
+        if(index>=0)items[index]=item;else items.push(item);
     }
     return items.sort((a,b)=>b.waybillMonth.localeCompare(a.waybillMonth)||String(a.waybillNumber).localeCompare(String(b.waybillNumber),'uk',{numeric:true}));
 }
@@ -270,7 +297,7 @@ function aggregateSheetApplyReceipts(row,receipts,opening,month) {
         const params=new URLSearchParams(location.hash.split('?')[1]),id=params.get('id'),month=params.get('month');
         if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(month||''))return;
         const period=equipmentFullMonth('01.'+month.slice(5)+'.'+month.slice(0,4));
-        const item=getEquipmentReportItems(period).find(row=>row.uniqueId===id);
+        const item=getEquipmentReportItems(period).find(row=>row.uniqueId===id)||aggregateSharedWaybills(window.pmmSharedStateSnapshot).find(row=>row.uniqueId===id&&row.waybillMonth===month);
         if(!item){alert('Агрегат не знайдено у вибраному звіті.');return;}
         const report=readEquipmentReportData(period),row=report[id]||{};
         const previous=readEquipmentReportData(equipmentFullMonth(period,-1))[id];
