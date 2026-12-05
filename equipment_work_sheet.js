@@ -390,12 +390,13 @@ function aggregateSheetApplyReceipts(row,receipts,opening,month) {
         frame.onload=()=>{
             child=frame.contentWindow;
             try {
-                child._aggregateCalcStateKey=key;child._aggregateCalcYear=month.slice(0,4);
+                child._aggregateCalcStateKey=key;child._aggregateCalcYear=month.slice(0,4);child._aggregateReceiptRowCount=6;
                 let initial;
                 let draft;
                 try { draft=JSON.parse(localStorage.getItem(key)); } catch(_){}
                 draft=aggregateSharedRecord(key,draft,window.pmmSharedStateSnapshot,syncPending);
                 initial=aggregateSheetRestoreCalculator(draft,row._workSheet?.calculator,seed,!!window.pmmSharedStateSnapshot?.[key]||localStorage.getItem(key+':source')===base,opening);
+                if(initial.rows.slice(6).some(row=>Number(row.days)>0||Number(row.rec)>0))throw new Error('У збереженому листі понад 6 заповнених рядків. Дані збережено без змін.');
                 initial.rows[0].start=String(opening);
                 localStorage.setItem(key,JSON.stringify(initial));localStorage.setItem(key+':source',base);
                 child.equipmentReportEscape=equipmentReportEscape;
@@ -450,6 +451,7 @@ function aggregateSheetApplyReceipts(row,receipts,opening,month) {
                     for(let index=1;index<=10;index++){
                         const source=child.document.getElementById(`b-rec-${index}`),display=child.document.getElementById(`receipt-amount-${index}`);
                         if(!source||!display)continue;
+                        source.readOnly=true;source.tabIndex=-1;source.setAttribute('aria-readonly','true');source.style.backgroundColor='#f1f3f5';
                         display.value=source.value;
                         display.disabled=!!rowLocks[index]||!editable();
                     }
@@ -614,7 +616,7 @@ function aggregateSheetApplyReceipts(row,receipts,opening,month) {
                 errors.textContent=receipts.problems.join('\n');
             }catch(error){errors.textContent='Не вдалося відкрити калькулятор: '+error.message;}
         };
-        const script=new URL('aggregates_calc.js?v=20261204-exact-transfer',location.href).href;
+        const script=new URL('aggregates_calc.js?v=20261205-six-receipts',location.href).href;
         frame.srcdoc=`<!doctype html><html lang="uk"><meta charset="utf-8"><style>html,body{margin:0;padding:0;background:transparent;font-family:Arial,sans-serif;color:#2c3e50}.action-btn{background:#27ae60;color:white;border:0;border-radius:3px;padding:8px 12px;font-weight:bold;cursor:pointer}@media print{#btn-reset-agg-calc,.print-btn{display:none!important}[style*="overflow-y: auto"]{max-height:none!important;overflow:visible!important}table{break-inside:auto}tr{break-inside:avoid}}</style><div id="aggregates-calc-container"></div><script src="${esc(script)}"><\/script></html>`;
         root.querySelector('[data-template-save]').onclick=()=>{
             try {

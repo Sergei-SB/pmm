@@ -261,7 +261,7 @@ function renderAggregatesCalcView() {
                             <tbody>
     `;
 
-    for (let i = 1; i <= 10; i++) {
+    for (let i = 1; i <= (window._aggregateReceiptRowCount || 10); i++) {
         const rowData = (savedState && savedState.rows && savedState.rows[i - 1]) ? savedState.rows[i - 1] : { days: '', start: '', rec: '', end: '', spent: '' };
         html += `
             <tr>
