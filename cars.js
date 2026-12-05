@@ -10,6 +10,8 @@ const VEHICLE_CATEGORIES = {
     MINIBUS: "Мікроавтобуси",
     MILES: "Автомобілі з милями",
     HMMWV: "HMMWV",
+    NOVATOR: "НОВАТОР",
+    GYURZA: "GYURZA",
     HQ: "Штабні автомобілі",
     SPECIAL: "Спецтехніка",
     MOTORCYCLE: "Мотоцикли",

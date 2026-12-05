@@ -615,6 +615,8 @@ function getCarGroup(car) {
     const vType = String(car.vehicleType || "").toLowerCase().trim();
     const cat = String(car.category || "").toLowerCase().trim();
     
+    if (vType === 'новатор' || cat === 'novator') return 'новатор';
+    if (vType === 'gyurza' || cat === 'gyurza') return 'gyurza';
     if (vType === 'hmmwv' || cat === 'hmmwv') return 'hmmwv';
     if (vType === 'мотоцикл' || cat === 'motorcycle') return 'мотоцикл';
     if (vType === 'квадроцикл' || cat === 'quad') return 'квадроцикл';
@@ -649,6 +651,8 @@ function filterCarsByCategory(category) {
     const btnMap = {
         'all': 'btn-cat-all',
         'hmmwv': 'btn-cat-hmmwv',
+        'новатор': 'btn-cat-novator',
+        'gyurza': 'btn-cat-gyurza',
         'легковий': 'btn-cat-car',
         'вантажний': 'btn-cat-truck',
         'мотоцикл': 'btn-cat-moto',
@@ -687,7 +691,9 @@ function updateCarVehicleType(carId, newType) {
         if (newType === 'hmmwv') {
             car.category = 'hmmwv';
             car.isMiles = true;
-        } else if (newType === 'мотоцикл') car.category = 'motorcycle';
+        } else if (newType === 'новатор') car.category = 'novator';
+        else if (newType === 'gyurza') car.category = 'gyurza';
+        else if (newType === 'мотоцикл') car.category = 'motorcycle';
         else if (newType === 'квадроцикл') car.category = 'quad';
         else if (newType === 'вантажний') car.category = 'truck';
         else car.category = getTowedVehicleCategory({vehicleType: newType}) || 'passenger';
@@ -807,6 +813,8 @@ function renderCarsTable(filterQuery = '') {
                     <option value="легковий" ${group === 'легковий' ? 'selected' : ''}>Легковий</option>
                     <option value="вантажний" ${group === 'вантажний' ? 'selected' : ''}>Вантажний</option>
                     <option value="мотоцикл" ${group === 'мотоцикл' ? 'selected' : ''}>Мотоцикл</option>
+                    <option value="новатор" ${group === 'новатор' ? 'selected' : ''}>НОВАТОР</option>
+                    <option value="gyurza" ${group === 'gyurza' ? 'selected' : ''}>GYURZA</option>
                     <option value="hmmwv" ${group === 'hmmwv' ? 'selected' : ''}>HMMWV</option>
                     <option value="квадроцикл" ${group === 'квадроцикл' ? 'selected' : ''}>Квадроцикл</option>
                     <option value="причіп" ${group === 'причіп' ? 'selected' : ''}>Причіп</option>
@@ -955,6 +963,8 @@ function getCarCategoryDisplayName(car) {
         }
     }
     const vType = String(car.vehicleType || '').toLowerCase();
+    if (vType === 'новатор') return 'НОВАТОР';
+    if (vType === 'gyurza') return 'GYURZA';
     if (vType === 'легковий') return 'Легкові автомобілі';
     if (vType === 'вантажний') return car.hasAdBlue ? 'Вантажні автомобілі з AdBlue' : 'Вантажні автомобілі';
     if (vType === 'мотоцикл') return 'Мотоцикли';
