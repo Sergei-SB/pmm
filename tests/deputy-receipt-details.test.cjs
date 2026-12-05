@@ -10,3 +10,13 @@ test('Receipt details separate cars and aggregates, period and month without mix
  rows=c.deputyTechReceiptDetails({...base,source:'cars',fuel:'abFuel'});assert.equal(rows.length,1);assert.equal(rows[0].id,2);assert.equal(rows[0].amount,40);
  assert.equal(c.deputyTechReceiptDetails({...base,subdivisions:['ПУСТО']}).length,0);
 });
+
+test('Vehicle, aggregate and combined modes show only selected columns, totals and fluid sources',()=>{
+ const c=fixture(),container={innerHTML:'',querySelectorAll:()=>[]};c.document={getElementById:()=>container};c.equipmentReportEscape=value=>String(value??'').replaceAll('&','&amp;').replaceAll('<','&lt;');c.getCurrentAppRole=()=> 'developer';c.getSavedPeriodsList=()=>['01.12-10.12'];c.getAvailableMonthsList=()=>['12.2026'];c.subdivisionAllEquipmentPeriods=()=>[];c.parsePeriodDateVal=()=>20261201;c.equipmentFullMonth=()=> '01.12-31.12';c.getUniqueSubdivisions=()=>['РМТЗ'];
+ c.mergeFluidMaps=(target,source)=>{for(const [key,value]of Object.entries(source))target[key]=(target[key]||0)+value;return target;};c.formatFluidBreakdown=map=>JSON.stringify(map);
+ const cars={dpFuel:100,abFuel:20,adblue:5,oilMap:{carOil:2},washerMap:{carWasher:1}},eq={dpFuel:30,abFuel:10,adblue:0,oilMap:{eqOil:3},washerMap:{}};c.calculateSubStatsDetailed=()=>({cars:{...cars},eq:{...eq},total:{dpFuel:130,abFuel:30}});c.calculateEquipmentSubdivisionTotals=()=>({...eq});
+ vm.runInContext("deputyTechSelection.period='01.12-10.12';deputyTechSelection.month='12.2026';deputyTechSelection.mode='cars'",c);c.renderDeputyTechReport(true);assert.match(container.innerHTML,/colspan="4"/);assert.match(container.innerHTML,/<th scope="col">Авто, л/);assert.doesNotMatch(container.innerHTML,/<th scope="col">Обладнання, л/);assert.doesNotMatch(container.innerHTML,/>30<\/button>/);assert.ok(vm.runInContext('deputyTechReceiptTargets.every(t=>t.source===\'cars\')',c));
+ vm.runInContext("deputyTechSelection.mode='eq'",c);c.renderDeputyTechReport(true);assert.match(container.innerHTML,/<th scope="col">Обладнання, л/);assert.doesNotMatch(container.innerHTML,/<th scope="col">Авто, л/);assert.doesNotMatch(container.innerHTML,/>100<\/button>/);assert.ok(vm.runInContext('deputyTechReceiptTargets.every(t=>t.source===\'eq\')',c));
+ vm.runInContext("deputyTechSelection.mode='all'",c);c.renderDeputyTechReport(true);assert.match(container.innerHTML,/colspan="6"/);assert.match(container.innerHTML,/>130<\/button>/);assert.match(container.innerHTML,/<th scope="col">Усього, л/);
+ assert.equal(vm.runInContext('deputyTechSelection.period',c),'01.12-10.12');
+});

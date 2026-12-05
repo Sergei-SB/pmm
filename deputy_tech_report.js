@@ -43,8 +43,15 @@ function canViewDeputyTechReport() {
     return role === 'developer' || Boolean(window.canRoleAccess?.(role, 'subdivisions'));
 }
 
-const deputyTechSelection = { period: '', month: '' };
+const deputyTechSelection = { period: '', month: '', mode: 'all' };
 const deputyTechLitres = new Intl.NumberFormat('uk-UA', { maximumFractionDigits: 2 });
+
+function deputyTechModeStats(stats,mode) {
+    if(mode==='all')return stats;
+    const empty=()=>({dpFuel:0,abFuel:0,adblue:0,oilMap:{},washerMap:{}});
+    const cars=mode==='cars'?stats.cars:empty(),eq=mode==='eq'?stats.eq:empty();
+    return {cars,eq,total:{dpFuel:(cars.dpFuel||0)+(eq.dpFuel||0),abFuel:(cars.abFuel||0)+(eq.abFuel||0)}};
+}
 
 function renderDeputyTechReport(keepSelection = false) {
     if (!canViewDeputyTechReport()) return;
@@ -84,6 +91,11 @@ function renderDeputyTechReport(keepSelection = false) {
     if (!keepSelection || !periods.includes(deputyTechSelection.period)) deputyTechSelection.period = currentPeriod;
     if (!keepSelection || !months.includes(deputyTechSelection.month)) deputyTechSelection.month = currentMonth;
     const { period, month } = deputyTechSelection;
+    const mode=['all','cars','eq'].includes(deputyTechSelection.mode)?deputyTechSelection.mode:'all';
+    const sources=mode==='all'?['cars','eq','total']:[mode];
+    const modeLabels={all:'Усе разом',cars:'Автомобілі',eq:'Агрегати'};
+    const columnsPerScope=sources.length+3;
+    const sourceHeaders={cars:'Авто, л',eq:'Обладнання, л',total:'Усього, л'};
     const monthlyPeriods = periods.filter(entry => monthKey(entry) === month);
     const [monthNumber, year] = month.split('.');
     const equipmentMonth = equipmentFullMonth('01.' + monthNumber + '.' + year);
@@ -100,7 +112,7 @@ function renderDeputyTechReport(keepSelection = false) {
     const reportSubdivisions = [...subdivisions].filter(name => name.toUpperCase() !== 'ББССП');
     const format = value => deputyTechLitres.format(value);
     deputyTechReceiptTargets=[];
-    const cells = (stats, fuel,label,scope) => ['cars','eq','total'].map(source=>{
+    const cells = (stats, fuel,label,scope) => sources.map(source=>{
         const index=deputyTechReceiptTargets.push({label,source,fuel,subdivisions:label==='ББССП — усього'?reportSubdivisions:[label],carPeriods:scope==='month'?monthlyPeriods:[period],equipmentPeriod:scope==='month'?equipmentMonth:period,range:scope==='month'?monthRange(month):period})-1;
         return '<td><button type="button" onclick="openDeputyTechReceipts('+index+')" title="Показати заправки" style="width:100%;border:0;padding:0;background:none;color:inherit;font:inherit;cursor:pointer">'+format(stats[source][fuel])+'</button></td>';
     }).join('');
@@ -120,10 +132,12 @@ function renderDeputyTechReport(keepSelection = false) {
         Object.assign(stats.total, {oilMap: {}, washerMap: {}, adblue: 0});
     }
     const group = (label, calculate) => {
-        const periodStats = calculate([period]);
-        const monthStats = calculate(monthlyPeriods);
+        let periodStats = calculate([period]);
+        let monthStats = calculate(monthlyPeriods);
         // Equipment is stored by calendar month, including months without vehicle reports.
         monthStats.eq = calculateEquipmentSubdivisionTotals([equipmentMonth], label);
+        periodStats=deputyTechModeStats(periodStats,mode);
+        monthStats=deputyTechModeStats(monthStats,mode);
         for (const [key, stats] of [['period', periodStats], ['month', monthStats]]) {
             for (const field of ['oilMap', 'washerMap']) {
                 stats.total[field] = mergeFluidMaps(
@@ -135,6 +149,7 @@ function renderDeputyTechReport(keepSelection = false) {
             summary[key].total.adblue += stats.total.adblue;
         }
         for (const fuel of ['dpFuel', 'abFuel']) {
+            periodStats.total[fuel] = periodStats.cars[fuel] + periodStats.eq[fuel];
             monthStats.total[fuel] = monthStats.cars[fuel] + monthStats.eq[fuel];
             for (const [key, stats] of [['period', periodStats], ['month', monthStats]]) {
                 for (const source of ['cars', 'eq', 'total']) summary[key][source][fuel] += stats[source][fuel];
@@ -154,11 +169,12 @@ function renderDeputyTechReport(keepSelection = false) {
 
     container.innerHTML = `
         <header class="deputy-tech-toolbar">
-            <h2>Зведений звіт по підрозділам для зампотехів</h2>
+            <h2>Зведений звіт по підрозділам для зампотехів${mode==='all'?'':' — '+modeLabels[mode]}</h2>
             <div class="deputy-tech-controls no-print">
                 ${selector('period', 'Період', periods, value => value)}
                 ${selector('month', 'Місяць', months, monthRange)}
                 <button type="button" class="action-btn print-btn" onclick="printDeputyTechReport()">🖨️ Друк звіту</button>
+                <div role="group" aria-label="Тип техніки у звіті" style="display:flex;gap:3px;padding:3px;background:#ecf0f1;border:1px solid #bdc3c7;border-radius:4px">${Object.entries(modeLabels).map(([value,label])=>'<button type="button" class="action-btn" data-deputy-mode="'+value+'" aria-pressed="'+(mode===value)+'" style="padding:6px 12px;border:0;border-radius:3px;background:'+(mode===value?'#27ae60':'#34495e')+';color:white;font-weight:bold;cursor:pointer">'+label+'</button>').join('')}</div>
             </div>
         </header>
         <style>
@@ -197,18 +213,22 @@ function renderDeputyTechReport(keepSelection = false) {
         </style>
         <div class="deputy-tech-table">
             <table>
-                <colgroup><col style="width:12%"><col style="width:4%">${'<col style="width:8%"><col style="width:9%"><col style="width:8.5%"><col style="width:7.5%"><col style="width:5%"><col style="width:4%">'.repeat(2)}</colgroup>
+                <colgroup><col style="width:14%"><col style="width:4%">${'<col>'.repeat(columnsPerScope*2)}</colgroup>
                 <thead>
                     <tr><th rowspan="2" scope="col">Підрозділ</th><th rowspan="2" scope="col">Пальне</th>
-                        <th colspan="6" scope="colgroup">Період ${escape(period)}</th>
-                        <th colspan="6" scope="colgroup">За місяць ${escape(monthRange(month))}</th></tr>
-                    <tr>${'<th scope="col">Авто, л</th><th scope="col">Обладнання, л</th><th scope="col">Усього, л</th><th scope="col">Мастила, л</th><th scope="col">Омивач, л</th><th scope="col">AdBlue, л</th>'.repeat(2)}</tr>
+                        <th colspan="${columnsPerScope}" scope="colgroup">Період ${escape(period)}</th>
+                        <th colspan="${columnsPerScope}" scope="colgroup">За місяць ${escape(monthRange(month))}</th></tr>
+                    <tr>${(sources.map(source=>'<th scope="col">'+sourceHeaders[source]+'</th>').join('')+'<th scope="col">Мастила, л</th><th scope="col">Омивач, л</th><th scope="col">AdBlue, л</th>').repeat(2)}</tr>
                 </thead>
                 ${reportSubdivisions.map(name => '<tbody>' + group(name, dates => calculateSubStatsDetailed(name, dates)) + '</tbody>').join('')}
                 <tfoot>${rows('ББССП — усього', summary.period, summary.month)}</tfoot>
             </table>
         </div>`;
 
+    container.querySelectorAll('[data-deputy-mode]').forEach(button=>button.addEventListener('click',()=>{
+        deputyTechSelection.mode=button.dataset.deputyMode;
+        renderDeputyTechReport(true);
+    }));
     for (const control of container.querySelectorAll('[data-field]')) {
         const { field, step } = control.dataset;
         const event = step ? 'click' : 'change';
