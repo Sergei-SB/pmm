@@ -20,8 +20,11 @@
         return ids.size;
     }
     function refreshOnlineCounter() {
+        var role=getActiveRole();
+        if(role!=='developer'&&role!=='dev')return Promise.resolve();
         if(onlineCounterInFlight)return onlineCounterInFlight;
         onlineCounterInFlight=window.presenceRequest('online').then(function(data){
+            if(getActiveRole()!=='developer'&&getActiveRole()!=='dev')return;
             if(!Array.isArray(data.sessions))throw new Error('Некоректний список онлайн');
             var badge=document.getElementById('presence-online-badge'),count=document.getElementById('presence-online-count');
             if(count)count.textContent=String(countPresenceVisitors(data.sessions,Number(data.serverTime)||Date.now()));
