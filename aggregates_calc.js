@@ -1167,7 +1167,7 @@ function syncAggregateFuelToBalance(periodFuel) {
             if (manualBalance) {
                 // A user-entered closing balance defines the actual row expenditure.
                 // Keep the separate hours calculation visible for reconciliation.
-                if (spent) spent.value = precise((Number(start.value)||0)+(Number(received?.value)||0)-(Number(end.value)||0));
+                if (spent) spent.value = precise(Math.max(0,(Number(start.value)||0)+(Number(received?.value)||0)-(Number(end.value)||0)));
             } else {
                 if (spent) spent.value = precise(fuel);
                 if (end && start && start.value !== '') end.value = precise((Number(start.value)||0)+(Number(received?.value)||0)-fuel);

@@ -235,6 +235,7 @@ function aggregateSheetApplyReceipts(row,receipts,opening,month) {
     const fmt=value=>Number(value||0).toFixed(2).replace('.',',');
     const fmtRate=value=>new Intl.NumberFormat('uk-UA',{useGrouping:false,maximumFractionDigits:6}).format(value);
     let current;
+    let preparedOpeningState;
     function rateFor(item) {
         return aggregateSheetInventoryRate(item,getAllEquipmentList());
     }
@@ -413,7 +414,8 @@ function aggregateSheetApplyReceipts(row,receipts,opening,month) {
                 try { draft=JSON.parse(localStorage.getItem(key)); } catch(_){}
                 draft=aggregateSharedRecord(key,draft,window.pmmSharedStateSnapshot,syncPending);
                 initial=aggregateSheetRestoreCalculator(draft,row._workSheet?.calculator,seed,!!window.pmmSharedStateSnapshot?.[key]||localStorage.getItem(key+':source')===base,opening);
-                const openingPeriod=Object.keys(row._rowLocks||{}).length?null:aggregateOpeningPeriod(initial,month);
+                if(preparedOpeningState?.id===id&&preparedOpeningState.month===month){initial=preparedOpeningState.state;preparedOpeningState=null;}
+                const openingPeriod=row._rowLocks?.[1]?null:aggregateOpeningPeriod(initial,month);
                 if(openingPeriod)initial=openingPeriod;
                 child._aggregateReceiptRowCount=initial.rows[0]?.openingBalancePeriod?7:6;
                 child._openingBalancePeriod=initial.rows[0]?.openingBalancePeriod;
@@ -465,7 +467,7 @@ function aggregateSheetApplyReceipts(row,receipts,opening,month) {
                         if(!fixedValues&&start){start.value=String(balance);start.dataset.auto='true';start.readOnly=true;}
                         if(end?.value.trim()!==''&&Number.isFinite(Number(end.value)))balance=Number(end.value);
                         const rec=child.document.getElementById(`b-rec-${index}`),spent=child.document.getElementById(`b-spent-${index}`);
-                        if(!rowLocks[index]&&spent&&end?.value.trim()!==''){end.dataset.manualEnd='true';spent.value=String(aggregateSheetRound(Number(start.value)+(Number(rec?.value)||0)-Number(end.value)));}
+                        if(!rowLocks[index]&&spent&&end?.value.trim()!==''){end.dataset.manualEnd='true';spent.value=Number(end.value)>Number(start.value)+(Number(rec?.value)||0)?'':String(aggregateSheetRound(Number(start.value)+(Number(rec?.value)||0)-Number(end.value)));}
                     }
                 };
                 const syncReceiptAmounts=()=>{
@@ -611,9 +613,9 @@ function aggregateSheetApplyReceipts(row,receipts,opening,month) {
                 }
                 const recalc=child.triggerRecalc;
                 child.triggerRecalc=(...args)=>{
-                    if(!Object.keys(rowLocks).length){
+                    if(!rowLocks[1]){
                         const prepared=aggregateOpeningPeriod(child.loadAggCalcState(),month);
-                        if(prepared){localStorage.setItem(key,JSON.stringify(prepared));current=null;openFromHash();return;}
+                        if(prepared){preparedOpeningState={id,month,state:prepared};localStorage.setItem(key,JSON.stringify(prepared));current=null;openFromHash();return;}
                     }
                     const start=child.document.getElementById('b-start-1');
                     if(start){start.value=String(opening);start.readOnly=true;start.title='Залишок на кінець попереднього місяця';}
@@ -643,7 +645,7 @@ function aggregateSheetApplyReceipts(row,receipts,opening,month) {
                 errors.textContent=receipts.problems.join('\n');
             }catch(error){errors.textContent='Не вдалося відкрити калькулятор: '+error.message;}
         };
-        const script=new URL('aggregates_calc.js?v=20261205-opening-period',location.href).href;
+        const script=new URL('aggregates_calc.js?v=20261205-opening-live-fix',location.href).href;
         frame.srcdoc=`<!doctype html><html lang="uk"><meta charset="utf-8"><style>html,body{margin:0;padding:0;background:transparent;font-family:Arial,sans-serif;color:#2c3e50}.action-btn{background:#27ae60;color:white;border:0;border-radius:3px;padding:8px 12px;font-weight:bold;cursor:pointer}@media print{#btn-reset-agg-calc,.print-btn{display:none!important}[style*="overflow-y: auto"]{max-height:none!important;overflow:visible!important}table{break-inside:auto}tr{break-inside:avoid}}</style><div id="aggregates-calc-container"></div><script src="${esc(script)}"><\/script></html>`;
         root.querySelector('[data-template-save]').onclick=()=>{
             try {
