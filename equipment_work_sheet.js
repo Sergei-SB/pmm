@@ -517,11 +517,12 @@ function aggregateSheetApplyReceipts(row,receipts,opening,month) {
                     dateControls?.querySelector('button')?.remove();
                     dateControls?.querySelector('input[type="date"]')?.remove();
                     if(dateControls){
-                        dateControls.style.flexWrap='wrap';
-                        const line=child.document.createElement('label');line.style.cssText='display:flex;align-items:center;gap:3px;width:100%;font-size:10px;margin-top:3px';
-                        const amount=child.document.createElement('input');amount.type='number';amount.step='0.01';amount.min='0';amount.id=`receipt-amount-${rowIndex}`;amount.placeholder='Отримано';amount.setAttribute('aria-label','Отримано пального, л, рядок '+rowIndex);amount.style.cssText='width:72px;min-width:0;box-sizing:border-box;text-align:center;font-size:11px;padding:2px;border:1px solid #bdc3c7;border-radius:2px';
+                        dateControls.style.cssText='display:grid;grid-template-columns:1fr 1fr;width:100%;gap:0;border:1px solid #95a5a6;border-radius:2px;box-sizing:border-box;overflow:hidden';
+                        dateField.style.cssText='width:100%;min-width:0;box-sizing:border-box;border:0;border-right:1px solid #95a5a6;border-radius:0;text-align:center;font-size:11px;padding:2px;height:20px';
+
+                        const amount=child.document.createElement('input');amount.type='number';amount.step='0.01';amount.min='0';amount.id=`receipt-amount-${rowIndex}`;amount.placeholder='л';amount.setAttribute('aria-label','Отримано пального, л, рядок '+rowIndex);amount.style.cssText='width:100%;min-width:0;box-sizing:border-box;text-align:center;font-size:11px;padding:2px;border:0;border-radius:0;height:20px';
                         amount.oninput=()=>{if(rowLocks[rowIndex]||!editable())return;const source=child.document.getElementById(`b-rec-${rowIndex}`);source.value=amount.value;child.calculateVariantBRow(rowIndex);};
-                        line.append(amount,child.document.createTextNode('л'));dateControls.append(line);
+                        dateControls.append(amount);
                     }
                 }
                 syncReceiptAmounts();
