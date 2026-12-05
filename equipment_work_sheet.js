@@ -446,6 +446,14 @@ function aggregateSheetApplyReceipts(row,receipts,opening,month) {
                         if(!rowLocks[index]&&spent&&end?.value.trim()!==''){end.dataset.manualEnd='true';spent.value=String(aggregateSheetRound(Number(start.value)+(Number(rec?.value)||0)-Number(end.value)));}
                     }
                 };
+                const syncReceiptAmounts=()=>{
+                    for(let index=1;index<=10;index++){
+                        const source=child.document.getElementById(`b-rec-${index}`),display=child.document.getElementById(`receipt-amount-${index}`);
+                        if(!source||!display)continue;
+                        display.value=source.value;
+                        display.disabled=!!rowLocks[index]||!editable();
+                    }
+                };
                 const restoreRows=()=>{
                     for(const [index,locked] of Object.entries(rowLocks)){
                         for(const [field,prefix] of [['days','days'],['start','start'],['rec','rec'],['end','end'],['receiptDate','receipt-date'],['spent','spent']]){
@@ -457,7 +465,9 @@ function aggregateSheetApplyReceipts(row,receipts,opening,month) {
                         child._lockedPeriodHours[index]=locked.hours||{};
                         child.document.querySelectorAll(`[id^="row-hours-${index}-"]`).forEach(input=>{input.disabled=true;});
                     }
+                    syncReceiptAmounts();
                 };
+                applyRowLocks=restoreRows;
                 restoreRows();
                 const originalSave=child.saveAggCalcState;
                 const signature=()=>sheetRole()+'|'+todayMonth()+'|'+localStorage.getItem(key)+'|'+JSON.stringify(readEquipmentReportData(period)[id]||{});
@@ -506,7 +516,15 @@ function aggregateSheetApplyReceipts(row,receipts,opening,month) {
                     const dateControls=dateField?.parentElement;
                     dateControls?.querySelector('button')?.remove();
                     dateControls?.querySelector('input[type="date"]')?.remove();
+                    if(dateControls){
+                        dateControls.style.flexWrap='wrap';
+                        const line=child.document.createElement('label');line.style.cssText='display:flex;align-items:center;gap:3px;width:100%;font-size:10px;margin-top:3px';
+                        const amount=child.document.createElement('input');amount.type='number';amount.step='0.01';amount.min='0';amount.id=`receipt-amount-${rowIndex}`;amount.placeholder='Отримано';amount.setAttribute('aria-label','Отримано пального, л, рядок '+rowIndex);amount.style.cssText='width:72px;min-width:0;box-sizing:border-box;text-align:center;font-size:11px;padding:2px;border:1px solid #bdc3c7;border-radius:2px';
+                        amount.oninput=()=>{if(rowLocks[rowIndex]||!editable())return;const source=child.document.getElementById(`b-rec-${rowIndex}`);source.value=amount.value;child.calculateVariantBRow(rowIndex);};
+                        line.append(amount,child.document.createTextNode('л'));dateControls.append(line);
+                    }
                 }
+                syncReceiptAmounts();
                 const receiptTable=child.document.getElementById('b-receipt-date-1')?.closest('table');
                 if(receiptTable){
                     for(const tableRow of receiptTable.rows){
@@ -514,7 +532,7 @@ function aggregateSheetApplyReceipts(row,receipts,opening,month) {
                         if(dateCell)tableRow.insertBefore(dateCell,tableRow.cells[0]);
                     }
                     const dateHeading=receiptTable.tHead?.rows[0]?.cells[0];
-                    if(dateHeading){dateHeading.style.width='105px';dateHeading.style.minWidth='85px';}
+                    if(dateHeading){dateHeading.textContent='Дата отримання / Отримано';dateHeading.style.width='115px';dateHeading.style.minWidth='100px';}
                     const heading=child.document.createElement('th');heading.textContent='';heading.style.width='24px';receiptTable.tHead.rows[0].prepend(heading);
                     const footer=child.document.createElement('td');receiptTable.tFoot.rows[0].prepend(footer);
                     [...receiptTable.tBodies[0].rows].forEach((tableRow,offset)=>{
