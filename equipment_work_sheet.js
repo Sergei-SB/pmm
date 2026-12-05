@@ -71,6 +71,14 @@ function aggregateDirectWaybill(items,number) {
     return aggregateWaybillMatches(items,number).sort((a,b)=>String(b.waybillMonth||'').localeCompare(String(a.waybillMonth||'')))[0]||null;
 }
 
+function aggregateSharedRecord(key,localValue,snapshot,pending) {
+    const change=pending?.[key];
+    if(change&&!change.blocked&&!change.deleted)return localValue;
+    const record=snapshot?.[key];
+    if(!record||record.deleted)return localValue;
+    try {return JSON.parse(typeof record==='string'?record:record.value)||localValue;}catch(_){return localValue;}
+}
+
 function aggregateSharedWaybills(snapshot) {
     const decode=record=>{if(record?.deleted)return null;try{return JSON.parse(typeof record==='string'?record:record?.value||'null');}catch(_){return null;}};
     const categories={gen:['Генератор','generators_custom_data'],web:['Webasto','webasto_custom_data'],heat:['Теплова пушка','heaters_custom_data'],saw:['Бензопила','chainsaws_custom_data'],pump:['Помпа','pumps_custom_data']};
@@ -299,19 +307,21 @@ function aggregateSheetApplyReceipts(row,receipts,opening,month) {
         const period=equipmentFullMonth('01.'+month.slice(5)+'.'+month.slice(0,4));
         const item=getEquipmentReportItems(period).find(row=>row.uniqueId===id)||aggregateSharedWaybills(window.pmmSharedStateSnapshot).find(row=>row.uniqueId===id&&row.waybillMonth===month);
         if(!item){alert('Агрегат не знайдено у вибраному звіті.');return;}
-        const report=readEquipmentReportData(period),row=report[id]||{};
-        const previous=readEquipmentReportData(equipmentFullMonth(period,-1))[id];
+        let syncPending={};try{syncPending=JSON.parse(localStorage.getItem('__sync_pending_v1')||'{}');}catch(_){}
+        const report=aggregateSharedRecord('equipment_report_data_'+period,readEquipmentReportData(period),window.pmmSharedStateSnapshot,syncPending),row=report[id]||{};
+        const previousPeriod=equipmentFullMonth(period,-1);
+        const previous=aggregateSharedRecord('equipment_report_data_'+previousPeriod,readEquipmentReportData(previousPeriod),window.pmmSharedStateSnapshot,syncPending)[id];
         const previousDate=new Date(Date.UTC(Number(month.slice(0,4)),Number(month.slice(5))-2,1));
         const previousMonth=previousDate.toISOString().slice(0,7);
         let previousClosing=null;
-        try {previousClosing=aggregateSheetClosingBalance(JSON.parse(localStorage.getItem('aggregate_waybill_calculator:'+previousMonth+':'+id)||'null'));}catch(_){}
+        try {previousClosing=aggregateSheetClosingBalance(aggregateSharedRecord('aggregate_waybill_calculator:'+previousMonth+':'+id,JSON.parse(localStorage.getItem('aggregate_waybill_calculator:'+previousMonth+':'+id)||'null'),window.pmmSharedStateSnapshot,syncPending));}catch(_){}
         const opening=row._periodLocked?evaluateExpression(row.prevFuel):aggregateSheetOpening(row,previousClosing!==null?{...previous,nextFuel:previousClosing}:previous);
         const receipts=aggregateSheetReceipts(row,month);
         const inventory=getAllEquipmentList();
         const original=inventory.find(e=>e.category===item.category&&`${e.category}_${e.id}`===id);
         const rate=aggregateInventoryNumber(row._workSheet?.rate)||rateFor(item);
         const oil=aggregateInventoryNumber(original?.oilNorm10Days);
-        const base=reportFingerprint(row);
+        const base=reportFingerprint(readEquipmentReportData(period)[id]||{});
         const key='aggregate_waybill_calculator:'+month+':'+id;
         const root=document.createElement('section');root.id='aggregate-work-sheet-page';root.className='aggregate-sheet-page';
         const sheetRole=()=>window.getCurrentAppRole?.()??(typeof currentRole!=='undefined'?currentRole:'user');
@@ -384,7 +394,8 @@ function aggregateSheetApplyReceipts(row,receipts,opening,month) {
                 let initial;
                 let draft;
                 try { draft=JSON.parse(localStorage.getItem(key)); } catch(_){}
-                initial=aggregateSheetRestoreCalculator(draft,row._workSheet?.calculator,seed,localStorage.getItem(key+':source')===base,opening);
+                draft=aggregateSharedRecord(key,draft,window.pmmSharedStateSnapshot,syncPending);
+                initial=aggregateSheetRestoreCalculator(draft,row._workSheet?.calculator,seed,!!window.pmmSharedStateSnapshot?.[key]||localStorage.getItem(key+':source')===base,opening);
                 initial.rows[0].start=String(opening);
                 localStorage.setItem(key,JSON.stringify(initial));localStorage.setItem(key+':source',base);
                 child.equipmentReportEscape=equipmentReportEscape;

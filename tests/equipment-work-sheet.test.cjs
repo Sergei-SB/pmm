@@ -212,3 +212,10 @@ test('Server report numbers remain searchable on a device with no matching local
  const snapshot={'equipment_report_data_01.12-31.12':{value:JSON.stringify({gen_98:{waybillNumber:'151'},web_24:{waybillNumber:'77'},web_25:{waybillNumber:'78',_excluded:true}})},generators_custom_data:{value:JSON.stringify([{id:98,model:'GEN',serialNumber:'S'}])}};
  const items=c.aggregateSharedWaybills(snapshot);assert.equal(items.length,2);assert.equal(items.find(i=>i.waybillNumber==='151').uniqueId,'gen_98');assert.equal(items.find(i=>i.waybillNumber==='151').model,'GEN');assert.equal(items.find(i=>i.waybillNumber==='77').category,'Webasto');
 });
+
+test('Another device restores complete server balances and locked daily rows without replacing unsent edits',()=>{
+ const ast=ts.createSourceFile('sheet.js',fs.readFileSync(path.join(__dirname,'../equipment_work_sheet.js'),'utf8'),ts.ScriptTarget.Latest,true),c={JSON};vm.createContext(c);vm.runInContext(ast.statements.find(n=>ts.isFunctionDeclaration(n)&&n.name?.text==='aggregateSharedRecord').getText(ast),c);
+ const saved={rows:[{days:'7',start:'12',rec:'160',end:'44'}],manualMotoHours:{'1_0':8},calculatedDays:[{hours:8}]},snapshot={draft:{value:JSON.stringify(saved)},report:{value:JSON.stringify({gen_98:{prevFuel:'12',nextFuel:'151.1',_rowLocks:{1:{hours:{'1_0':8}}}}})}};
+ assert.equal(c.aggregateSharedRecord('draft',{rows:[]},snapshot,{}).rows[0].end,'44');assert.equal(c.aggregateSharedRecord('draft',null,snapshot,{}).manualMotoHours['1_0'],8);assert.equal(c.aggregateSharedRecord('report',{},snapshot,{}).gen_98.nextFuel,'151.1');
+ const local={rows:[{end:'55'}]};assert.equal(c.aggregateSharedRecord('draft',local,snapshot,{draft:{value:JSON.stringify(local)}}),local);assert.equal(c.aggregateSharedRecord('draft',local,snapshot,{draft:{blocked:true}}).rows[0].end,'44');
+});
