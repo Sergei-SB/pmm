@@ -215,12 +215,22 @@ function aggregateSheetApplyReceipts(row,receipts,opening,month) {
             if (status) status.textContent = 'Не вдалося прочитати номери. Перевірте «Звіт по обладнанню».';
         }
     };
-    window.openAggregateWaybillChooser = function() {
+    window.openAggregateWaybillChooser = async function() {
+        const requestedNumber=document.getElementById('agg-waybill-number')?.value.trim()||'';
+        const status=document.getElementById('agg-waybill-status');
+        if(window._aggregateWaybillSearchBusy)return;
+        window._aggregateWaybillSearchBusy=true;
+        try {
+            if(status)status.textContent='Шукаю лист у спільній базі…';
+            if(typeof window.refreshPmmSharedState==='function')await window.refreshPmmSharedState();
+        }catch(error){if(status)status.textContent=error.message;return;}
+        finally{window._aggregateWaybillSearchBusy=false;}
+        if(status)status.textContent='';
         saveCurrentEquipmentReportSilently();
         const period=equipmentFullMonth(equipmentReportPeriod());
         const monthInfo=equipmentHoursMonth(period);
         if (!monthInfo) return;
-        const initialQuery=document.getElementById('agg-waybill-number')?.value.trim() || '';
+        const initialQuery=requestedNumber;
         const direct=aggregateDirectWaybill(aggregateAllWaybills(),initialQuery);
         if(direct){openWaybill(direct,direct.waybillMonth);return;}
         if(initialQuery){
@@ -324,10 +334,13 @@ function aggregateSheetApplyReceipts(row,receipts,opening,month) {
             option.label=[candidate.model,candidate.serialNumber,candidate.subdivision].filter(Boolean).join(' — ');
             options.append(option);
         }
-        search.onsubmit=event=>{
+        search.onsubmit=async event=>{
             event.preventDefault();searchResults.replaceChildren();
             const query=search.querySelector('input').value.trim();
             if(!query){searchResults.textContent='Введіть номер дорожнього листа.';return;}
+            searchResults.textContent='Шукаю лист у спільній базі…';
+            try{if(typeof window.refreshPmmSharedState==='function')await window.refreshPmmSharedState();}
+            catch(error){searchResults.textContent=error.message;return;}
             const candidate=aggregateDirectWaybill(aggregateAllWaybills(),query);
             if(candidate){location.hash='aggregate-work-sheet?'+new URLSearchParams({id:candidate.uniqueId,month:candidate.waybillMonth});return;}
             searchResults.textContent='Дорожній лист № '+query+' не знайдено.';

@@ -197,3 +197,12 @@ test('Entered waybill opens directly at newest matching month even if its number
  const items=[{uniqueId:'old',waybillNumber:'151',waybillMonth:'2026-11'},{uniqueId:'new',waybillNumber:'151',waybillMonth:'2026-12'},{uniqueId:'other',waybillNumber:'15',waybillMonth:'2026-12'}];
  assert.equal(c.aggregateDirectWaybill(items,' 151 ').uniqueId,'new');assert.equal(c.aggregateDirectWaybill(items,'15').uniqueId,'other');assert.equal(c.aggregateDirectWaybill(items,'999'),null);
 });
+
+test('Fresh device hydrates shared reports before resolving entered number and keeps it through rerender',async()=>{
+ const ast=ts.createSourceFile('sheet.js',fs.readFileSync(path.join(__dirname,'../equipment_work_sheet.js'),'utf8'),ts.ScriptTarget.Latest,true);let fn;
+ function visit(n){if(ts.isBinaryExpression(n)&&n.left.getText(ast)==='window.openAggregateWaybillChooser')fn=n.right.getText(ast);ts.forEachChild(n,visit);}visit(ast);
+ let ready=false,input={value:'151'},opened=[];const status={textContent:''};
+ const c={window:{refreshPmmSharedState:async()=>{await Promise.resolve();ready=true;input={value:''};}},document:{getElementById:id=>id==='agg-waybill-number'?input:status},saveCurrentEquipmentReportSilently(){},equipmentFullMonth:()=> '01.12-31.12',equipmentReportPeriod:()=> '01.12-31.12',equipmentHoursMonth:()=>({month:'2026-12'}),aggregateAllWaybills:()=>ready?[{uniqueId:'gen_1',waybillNumber:'151',waybillMonth:'2026-12'}]:[],aggregateDirectWaybill:(items,q)=>items.find(i=>i.waybillNumber===q),openWaybill:(item,month)=>opened.push([item.uniqueId,month])};vm.createContext(c);vm.runInContext('window.openAggregateWaybillChooser='+fn,c);
+ await c.window.openAggregateWaybillChooser();assert.deepEqual(opened,[['gen_1','2026-12']]);assert.equal(c.window._aggregateWaybillSearchBusy,false);
+ input={value:'151'};c.window.refreshPmmSharedState=async()=>{throw Error('offline')};await c.window.openAggregateWaybillChooser();assert.equal(opened.length,1);assert.equal(status.textContent,'offline');
+});

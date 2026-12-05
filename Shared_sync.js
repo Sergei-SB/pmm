@@ -949,7 +949,7 @@
         return changedCount;
     }
 
-    function pullServer(isInitial) {
+    function pullServer(isInitial, failLoudly) {
         if (manualBackupInProgress || pullInFlight || pushInFlight) return Promise.resolve();
         pullInFlight = true;
 
@@ -1018,6 +1018,7 @@
             })
             .catch(function () {
                 setStatus('offline');
+                if(failLoudly)throw new Error('Не вдалося отримати номери зі спільної бази. Перевірте інтернет і повторіть пошук.');
             })
             .then(function () {
                 pullInFlight = false;
@@ -1116,6 +1117,16 @@
         }).finally(function () { docPushPromise = null; });
         return docPushPromise;
     }
+    // Searches on another device must hydrate all report keys, even when its revision cursor is already current.
+    window.refreshPmmSharedState = async function () {
+        var deadline=Date.now()+25000;
+        while(pullInFlight||pushInFlight||manualBackupInProgress){
+            if(Date.now()>deadline)throw new Error('Синхронізація ще триває. Спробуйте пошук повторно.');
+            await new Promise(function(resolve){setTimeout(resolve,100);});
+        }
+        await pullServer(true,true);
+    };
+
     window.refreshPmmSharedDocuments = function () {
         return pullDocsIfNewer(0, true);
     };
