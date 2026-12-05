@@ -565,6 +565,7 @@ function aggregateSheetApplyReceipts(row,receipts,opening,month) {
                     const footer=child.document.createElement('td');receiptTable.tFoot.rows[0].prepend(footer);
                     [...receiptTable.tBodies[0].rows].forEach((tableRow,offset)=>{
                         const index=offset+1,cell=child.document.createElement('td'),button=child.document.createElement('button');
+                        if(offset===0&&child._openingBalancePeriod){tableRow.hidden=true;tableRow.style.display='none';}
                         cell.style.cssText='width:24px;text-align:center;padding:0';button.type='button';button.textContent=rowLocks[index]?'🔒':'🔓';
                         button.title=rowLocks[index]?(aggregateSheetCanUnlock(sheetRole())?'Розблокувати період':'Період зафіксовано'):'Зафіксувати цей період';button.setAttribute('aria-label',button.title+', рядок '+index);
                         button.setAttribute('aria-pressed',String(!!rowLocks[index]));button.disabled=rowLocks[index]?!aggregateSheetCanUnlock(sheetRole())||!editable():!editable();
@@ -613,6 +614,13 @@ function aggregateSheetApplyReceipts(row,receipts,opening,month) {
                 }
                 const recalc=child.triggerRecalc;
                 child.triggerRecalc=(...args)=>{
+                    if(child._openingBalancePeriod){
+                        const firstReceipt=child.document.getElementById('b-receipt-date-2')?.value||'';
+                        const match=/^(\d{2})\.(\d{2})$/.exec(firstReceipt);
+                        if(match&&match[2]===month.slice(5)){
+                            const days=child.document.getElementById('b-days-1');if(days)days.value=String(Math.max(0,Number(match[1])-1));
+                        }
+                    }
                     if(!rowLocks[1]){
                         const prepared=aggregateOpeningPeriod(child.loadAggCalcState(),month);
                         if(prepared){preparedOpeningState={id,month,state:prepared};localStorage.setItem(key,JSON.stringify(prepared));current=null;openFromHash();return;}
@@ -645,7 +653,7 @@ function aggregateSheetApplyReceipts(row,receipts,opening,month) {
                 errors.textContent=receipts.problems.join('\n');
             }catch(error){errors.textContent='Не вдалося відкрити калькулятор: '+error.message;}
         };
-        const script=new URL('aggregates_calc.js?v=20261205-opening-live-fix',location.href).href;
+        const script=new URL('aggregates_calc.js?v=20261205-opening-distribution',location.href).href;
         frame.srcdoc=`<!doctype html><html lang="uk"><meta charset="utf-8"><style>html,body{margin:0;padding:0;background:transparent;font-family:Arial,sans-serif;color:#2c3e50}.action-btn{background:#27ae60;color:white;border:0;border-radius:3px;padding:8px 12px;font-weight:bold;cursor:pointer}@media print{#btn-reset-agg-calc,.print-btn{display:none!important}[style*="overflow-y: auto"]{max-height:none!important;overflow:visible!important}table{break-inside:auto}tr{break-inside:avoid}}</style><div id="aggregates-calc-container"></div><script src="${esc(script)}"><\/script></html>`;
         root.querySelector('[data-template-save]').onclick=()=>{
             try {

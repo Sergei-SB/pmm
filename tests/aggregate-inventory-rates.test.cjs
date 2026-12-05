@@ -216,3 +216,7 @@ test('Opening fuel is counted once across the automatic pre-refuel days and late
  for(const [i,row]of [[1,{days:'4',start:'8',rec:'',end:'0',spent:'8'}],[2,{days:'10',start:'0',rec:'180',end:'15',spent:'165'}]]){for(const [field,value]of Object.entries(row))nodes['b-'+field+'-'+i]={value,dataset:{manualEnd:'true',auto:'true'}};nodes['b-receipt-date-'+i]={value:i===1?'01.12':'05.12',dataset:{}};}
  let result;c.displayCalcResults=(...args)=>result=args;c.triggerRecalc();assert.equal(result[6].length,14);assert.equal(Math.round(result[5].slice(0,4).reduce((s,v)=>s+v,0)*100),800);assert.equal(nodes['b-start-2'].value,'0');assert.equal(nodes['b-spent-2'].value,'165');
 });
+
+test('Opening 8 litres are distributed over all four days rather than concentrated on the last day',()=>{
+ const {c}=fixture();const hours=c.aggregateOpeningHours(8,1.9,4,12);assert.equal(hours.length,4);assert.ok(hours.every(value=>value>0));const fuel=hours.map(h=>c.aggregateFuelForMode(h,1.9));assert.deepEqual(Array.from(fuel),[2,2,2,2]);
+});

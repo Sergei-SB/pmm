@@ -909,17 +909,21 @@ function aggregateScheduleStart(nextDate, receiptDate) {
 }
 
 function aggregateOpeningHours(fuel,rate,days,limit) {
-    const target=Math.round(fuel*100),max=Math.floor(limit*100),layers=[new Map([[0,[]]])];
+    const target=Math.round(fuel*100),max=Math.floor(limit*100);
+    let states=new Map([[0,{hours:[],score:0}]]);
     for(let day=0;day<days;day++){
         const next=new Map();
-        for(const [spent,hours]of layers[day]){
+        for(const [spent,state]of states){
             const remaining=target-spent,ideal=Math.min(max,Math.round(remaining/(days-day)/rate));
             const candidates=new Set([0,max]);for(let delta=-5;delta<=5;delta++)candidates.add(Math.max(0,Math.min(max,ideal+delta)));
-            for(const units of candidates){const cents=Math.round(units*rate+1e-8),total=spent+cents;if(total<=target&&!next.has(total))next.set(total,[...hours,units/100]);}
+            for(const units of candidates){
+                const cents=Math.round(units*rate+1e-8),total=spent+cents,score=state.score+(cents-target/days)**2;
+                if(total<=target&&(!next.has(total)||score<next.get(total).score))next.set(total,{hours:[...state.hours,units/100],score});
+            }
         }
-        layers.push(next);
+        states=next;
     }
-    return layers[days].get(target)||null;
+    return states.get(target)?.hours||null;
 }
 
 function triggerRecalc() {
