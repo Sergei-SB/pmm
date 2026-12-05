@@ -1,3 +1,43 @@
+let deputyTechReceiptTargets=[];
+function deputyTechReceiptDetails(target) {
+    const entries=[],allowed=new Set(target.subdivisions.map(normalizeSubdivision));
+    const fuelMatches=value=>(String(value||'').toUpperCase().includes('ДП')?'dpFuel':'abFuel')===target.fuel;
+    if(target.source!=='eq')for(const period of target.carPeriods){
+        let report={};try{report=JSON.parse(localStorage.getItem('report_data_'+period)||'{}');}catch(_){}
+        for(const car of (typeof carsData!=='undefined'?carsData:[])){
+            if(!allowed.has(normalizeSubdivision(car.subdivision))||shouldHideItemInReport('car',car.id,car.note,period))continue;
+            const row=readSubdivisionVehicleReceipts(car.id,period,report[car.id]);
+            const amount=evaluateExpression(row.refuelFuel);
+            if(amount&&fuelMatches(row.fuelType||car.fuelType))entries.push({kind:'car',id:car.id,label:car.plate+' — '+car.model,subdivision:car.subdivision,period,amount});
+        }
+    }
+    if(target.source!=='cars'){
+        const period=target.equipmentPeriod,data=readEquipmentReportData(equipmentFullMonth(period));
+        const groups=isFullEquipmentMonth(period)?[1,2,3]:[Math.min(3,Math.floor((Number(period.split('.')[0])-1)/10)+1)];
+        for(const item of getEquipmentReportItems(equipmentFullMonth(period))){
+            if(!allowed.has(normalizeSubdivision(item.subdivision))||shouldHideItemInReport('equipment',item.uniqueId,item.note||item.description,period))continue;
+            const row=data[item.uniqueId];if(!row||row._excluded||!fuelMatches(item.fuelType))continue;
+            const amount=groups.reduce((sum,g)=>sum+evaluateExpression(row['p'+g+'Fuel']),0);
+            if(amount)entries.push({kind:'equipment',id:item.uniqueId,label:item.category+' · '+item.model+' · '+(item.serialNumber||'без серійного номера')+' · № Д/Л '+(item.waybillNumber||'—'),subdivision:item.subdivision,period,amount});
+        }
+    }
+    return entries;
+}
+function openDeputyTechReceipts(index) {
+    if(!canViewDeputyTechReport())return;
+    const target=deputyTechReceiptTargets[index];if(!target)return;
+    const entries=deputyTechReceiptDetails(target),escape=equipmentReportEscape;
+    const dialog=document.createElement('dialog');dialog.style.cssText='width:min(1000px,94vw);max-height:85vh;border:1px solid #bdc3c7;border-radius:6px;padding:20px;color:#2c3e50;font:14px Arial,sans-serif';
+    dialog.innerHTML='<h2 style="margin:0 0 8px">Заправки: '+escape(target.label)+'</h2><p>'+escape(target.range)+' · '+(target.fuel==='dpFuel'?'ДП':'АБ')+'</p><div style="overflow:auto;max-height:58vh"><table style="width:100%;border-collapse:collapse"><thead><tr><th>Автомобіль / агрегат</th><th>Підрозділ</th><th>Період</th><th>Заправлено, л</th></tr></thead><tbody>'+entries.map((entry,i)=>{
+        const label=escape(entry.label),link=entry.kind==='car'?'<button type="button" data-receipt-car="'+i+'" style="font:inherit;border:0;padding:0;background:none;color:#246589;cursor:pointer;text-align:left">'+label+'</button>':'<a style="color:#246589;text-decoration:none" href="'+escape('#aggregate-work-sheet?'+new URLSearchParams({id:entry.id,month:equipmentHoursMonth(entry.period).month}))+'">'+label+'</a>';
+        return '<tr><td style="padding:7px">'+link+'</td><td>'+escape(entry.subdivision)+'</td><td>'+escape(entry.period)+'</td><td style="text-align:right">'+deputyTechLitres.format(entry.amount)+'</td></tr>';
+    }).join('')+'</tbody></table>'+(entries.length?'':'<p>За цим періодом заправок немає.</p>')+'</div><p><strong>Разом: '+deputyTechLitres.format(entries.reduce((sum,e)=>sum+e.amount,0))+' л</strong></p><button type="button" class="action-btn" data-close>Закрити</button>';
+    dialog.querySelector('[data-close]').onclick=()=>dialog.close();
+    dialog.querySelectorAll('[data-receipt-car]').forEach(button=>button.onclick=()=>{const entry=entries[Number(button.dataset.receiptCar)];dialog.close();openReportCarCard(entry.id,entry.period);});
+    dialog.querySelectorAll('a').forEach(link=>link.addEventListener('click',()=>dialog.close()));
+    dialog.addEventListener('close',()=>dialog.remove());document.body.append(dialog);dialog.showModal();
+}
+
 function canViewDeputyTechReport() {
     const role = window.getCurrentAppRole?.() ?? window.currentRole ?? 'user';
     return role === 'developer' || Boolean(window.canRoleAccess?.(role, 'subdivisions'));
@@ -59,8 +99,11 @@ function renderDeputyTechReport(keepSelection = false) {
     }
     const reportSubdivisions = [...subdivisions].filter(name => name.toUpperCase() !== 'ББССП');
     const format = value => deputyTechLitres.format(value);
-    const cells = (stats, fuel) => [stats.cars[fuel], stats.eq[fuel], stats.total[fuel]]
-        .map(value => '<td>' + format(value) + '</td>').join('');
+    deputyTechReceiptTargets=[];
+    const cells = (stats, fuel,label,scope) => ['cars','eq','total'].map(source=>{
+        const index=deputyTechReceiptTargets.push({label,source,fuel,subdivisions:label==='ББССП — усього'?reportSubdivisions:[label],carPeriods:scope==='month'?monthlyPeriods:[period],equipmentPeriod:scope==='month'?equipmentMonth:period,range:scope==='month'?monthRange(month):period})-1;
+        return '<td><button type="button" onclick="openDeputyTechReceipts('+index+')" title="Показати заправки" style="width:100%;border:0;padding:0;background:none;color:inherit;font:inherit;cursor:pointer">'+format(stats[source][fuel])+'</button></td>';
+    }).join('');
     const fluidCells = ({total}) => [
         formatFluidBreakdown(total.oilMap),
         formatFluidBreakdown(total.washerMap),
@@ -69,8 +112,8 @@ function renderDeputyTechReport(keepSelection = false) {
     const rows = (label, periodStats, monthStats) => ['dpFuel', 'abFuel'].map((fuel, index) =>
         '<tr>' + (index === 0 ? '<th rowspan="2" scope="rowgroup">' + escape(label) + '</th>' : '') +
         '<th scope="row" class="deputy-tech-fuel">' + (index === 0 ? 'ДП' : 'АБ') + '</th>' +
-        cells(periodStats, fuel) + (index === 0 ? fluidCells(periodStats) : '') +
-        cells(monthStats, fuel) + (index === 0 ? fluidCells(monthStats) : '') + '</tr>'
+        cells(periodStats, fuel,label,'period') + (index === 0 ? fluidCells(periodStats) : '') +
+        cells(monthStats, fuel,label,'month') + (index === 0 ? fluidCells(monthStats) : '') + '</tr>'
     ).join('');
     const summary = { period: {cars: {dpFuel: 0, abFuel: 0}, eq: {dpFuel: 0, abFuel: 0}, total: {dpFuel: 0, abFuel: 0}}, month: {cars: {dpFuel: 0, abFuel: 0}, eq: {dpFuel: 0, abFuel: 0}, total: {dpFuel: 0, abFuel: 0}} };
     for (const stats of Object.values(summary)) {
