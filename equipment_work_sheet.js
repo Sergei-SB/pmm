@@ -452,6 +452,8 @@ function aggregateSheetApplyReceipts(row,receipts,opening,month) {
                         const source=child.document.getElementById(`b-rec-${index}`),display=child.document.getElementById(`receipt-amount-${index}`);
                         if(!source||!display)continue;
                         source.readOnly=true;source.tabIndex=-1;source.setAttribute('aria-readonly','true');source.style.backgroundColor='#f1f3f5';
+                        const spent=child.document.getElementById(`b-spent-${index}`);
+                        for(const field of [source,spent]){if(field){field.style.backgroundColor='#f1f3f5';field.parentElement.style.backgroundColor='#f1f3f5';}}
                         display.value=source.value;
                         display.disabled=!!rowLocks[index]||!editable();
                     }
