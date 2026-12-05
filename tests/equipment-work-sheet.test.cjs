@@ -234,3 +234,10 @@ test('November is locked for every role until explicitly unlocked by Admin or De
 test('Prior-period carry ignores trailing date-only or empty rows with stale zero closing balances',()=>{
  const c=fixture();assert.equal(c.aggregateSheetClosingBalance({rows:[{days:'25',start:0,rec:60,end:12},{days:'',start:12,rec:'',end:0}]}),12);assert.equal(c.aggregateSheetClosingBalance({rows:[{days:'25',start:0,rec:60,end:0},{days:'',start:12,end:99}]}),0);
 });
+
+test('Developer and Admin can use row unlock buttons while the whole sheet is protected',()=>{
+ const c=fixture(),ast=ts.createSourceFile('sheet.js',fs.readFileSync(path.join(__dirname,'../equipment_work_sheet.js'),'utf8'),ts.ScriptTarget.Latest,true);for(const name of ['aggregateSheetCanUnlockMonth','aggregateSheetCanUseRowLock'])vm.runInContext(ast.statements.find(n=>ts.isFunctionDeclaration(n)&&n.name?.text===name).getText(ast),c);
+ for(const role of ['developer','dev','admin']){assert.equal(c.aggregateSheetCanUseRowLock(role,false,true),true);assert.equal(c.aggregateSheetCanUseRowLock(role,false,false),true);}
+ for(const role of ['user','moderator','']){assert.equal(c.aggregateSheetCanUseRowLock(role,false,true),false);assert.equal(c.aggregateSheetCanUseRowLock(role,false,false),false);}
+ assert.equal(c.aggregateSheetCanUseRowLock('user',true,false),true);
+});

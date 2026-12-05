@@ -141,6 +141,10 @@ function aggregateSheetClosingBalance(calc) {
 function aggregateSheetCanUnlock(role) { return ['developer','dev','admin','moderator','user'].includes(role); }
 
 function aggregateSheetCanUnlockMonth(role) {return ['admin','developer','dev'].includes(role);}
+function aggregateSheetCanUseRowLock(role,editable,locked) {
+    if(!editable)return aggregateSheetCanUnlockMonth(role);
+    return !locked||aggregateSheetCanUnlock(role);
+}
 function aggregateSheetMonthLocked(month,unlocks) {return month==='2026-11'&&unlocks?.[month]!==true;}
 
 function aggregateSheetCanEdit(role,month,today) {
@@ -243,7 +247,7 @@ function aggregateSheetApplyReceipts(row,receipts,opening,month) {
     function rateFor(item) {
         return aggregateSheetInventoryRate(item,getAllEquipmentList());
     }
-    function reportFingerprint(row) {return JSON.stringify(['prevFuel','p1Fuel','p1Date','p2Fuel','p2Date','p3Fuel','p3Date','nextFuel','_workSheet','_rowLocks'].map(key=>row?.[key]??null));}
+    function reportFingerprint(row) {return JSON.stringify(['prevFuel','p1Fuel','p1Date','p2Fuel','p2Date','p3Fuel','p3Date','nextFuel','_workSheet','_rowLocks','_periodLocked','_monthUnlocked'].map(key=>row?.[key]??null));}
     function openWaybill(item, month) {
         const input = document.getElementById('agg-waybill-number');
         if (input) { input.value = String(item.waybillNumber ?? ''); saveAggCalcState(); }
@@ -349,7 +353,7 @@ function aggregateSheetApplyReceipts(row,receipts,opening,month) {
         const sheetRole=()=>window.getCurrentAppRole?.()??(typeof currentRole!=='undefined'?currentRole:'user');
         const todayMonth=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Kyiv',year:'numeric',month:'2-digit'}).format(new Date());
         const monthLocked=()=>{let unlocks={};try{unlocks=JSON.parse(localStorage.getItem('aggregate_sheet_month_unlocks_v1')||'{}');}catch(_){}return aggregateSheetMonthLocked(month,unlocks);};
-        const editable=()=>!monthLocked()&&!readEquipmentReportData(period)[id]?._periodLocked&&aggregateSheetCanEdit(sheetRole(),month,todayMonth());
+        const editable=()=>{const entry=readEquipmentReportData(period)[id]||row;return (!monthLocked()||entry._monthUnlocked===true)&&!entry._periodLocked&&aggregateSheetCanEdit(sheetRole(),month,todayMonth());};
         const canEdit=editable();
         document.body.classList.add('aggregate-sheet-active');
         if(!style.isConnected)document.head.append(style);
@@ -456,12 +460,12 @@ function aggregateSheetApplyReceipts(row,receipts,opening,month) {
                     }
                     latest={days,rate:aggregateInventoryNumber(eq.consumption),problems};
                 };
-                if(row._periodLocked||monthLocked())child.saveAggCalcState=()=>{};
+                if(!canEdit)child.saveAggCalcState=()=>{};
                 child.renderAggregatesCalcView();
                 const openingInfo=child.document.createElement('p');openingInfo.style.cssText='margin:0 0 8px;font-size:12px;color:#2c3e50';openingInfo.textContent='Залишок з попереднього місяця: '+fmt(opening)+' л'+(child._openingBalancePeriod?' · розподіляється з 1 числа до першої заправки; початок рядка заправки показує залишок після цієї витрати.':'');child.document.querySelector('h3')?.parentElement.after(openingInfo);
                 const rowLocks={...row._rowLocks};
                 child._lockedPeriodHours={};
-                if(monthLocked()){
+                if(!canEdit){
                     let offset=0;const first=child.aggregateFirstDatedRow();
                     for(let index=1;index<=10;index++){
                         const count=child.aggregateScheduledDays(index,first),hours={};
@@ -585,12 +589,20 @@ function aggregateSheetApplyReceipts(row,receipts,opening,month) {
                     [...receiptTable.tBodies[0].rows].forEach((tableRow,offset)=>{
                         const index=offset+1,cell=child.document.createElement('td'),button=child.document.createElement('button');
                         if(offset===0&&child._openingBalancePeriod){tableRow.hidden=true;tableRow.style.display='none';}
-                        cell.style.cssText='width:24px;text-align:center;padding:0';button.type='button';button.textContent=rowLocks[index]?'🔒':'🔓';
-                        button.title=rowLocks[index]?(aggregateSheetCanUnlock(sheetRole())?'Розблокувати період':'Період зафіксовано'):'Зафіксувати цей період';button.setAttribute('aria-label',button.title+', рядок '+index);
-                        button.setAttribute('aria-pressed',String(!!rowLocks[index]));button.disabled=rowLocks[index]?!aggregateSheetCanUnlock(sheetRole())||!editable():!editable();
+                        cell.style.cssText='width:24px;text-align:center;padding:0';button.type='button';button.dataset.sheetRowUnlock=String(index);button.textContent=rowLocks[index]||!editable()?'🔒':'🔓';
+                        button.title=!editable()?'Розблокувати агрегатний лист':rowLocks[index]?(aggregateSheetCanUnlock(sheetRole())?'Розблокувати період':'Період зафіксовано'):'Зафіксувати цей період';button.setAttribute('aria-label',button.title+', рядок '+index);
+                        button.setAttribute('aria-pressed',String(!!rowLocks[index]||!editable()));button.disabled=!aggregateSheetCanUseRowLock(sheetRole(),editable(),!!rowLocks[index]);
                         button.style.cssText='border:0;background:transparent;padding:2px;cursor:pointer;font-size:13px';
                         button.onclick=()=>{
-                            if(!editable())return;
+                            if(!editable()){
+                                if(!aggregateSheetCanUnlockMonth(sheetRole()))return;
+                                const fresh=readEquipmentReportData(period),entry=fresh[id]||row;
+                                const remaining={...(entry._rowLocks||rowLocks)};delete remaining[index];
+                                fresh[id]={...entry,_periodLocked:false,_monthUnlocked:true,_rowLocks:remaining};
+                                localStorage.setItem('equipment_report_data_'+period,JSON.stringify(fresh));
+                                localStorage.setItem(key+':source',reportFingerprint(fresh[id]));
+                                current=null;openFromHash();return;
+                            }
                             if(rowLocks[index]){
                                 if(!aggregateSheetCanUnlock(sheetRole()))return;
                                 const fresh=readEquipmentReportData(period);
@@ -666,7 +678,7 @@ function aggregateSheetApplyReceipts(row,receipts,opening,month) {
                 const fuel=item.fuelType||original?.fuelType||'';
                 root.querySelector('[data-equipment-rates]').textContent=' | Пальне: '+(fuel||'не вказано')+' | Розхід пального: '+fmtRate(aggregateInventoryNumber(child.document.getElementById('custom-cons-input')?.value))+' л/год | Розхід мастила: '+fmtRate(aggregateInventoryNumber(child.document.getElementById('custom-oil-input')?.value))+' л / 10 днів';
                 child.printAggregatesReport=()=>child.print();
-                if(!canEdit)child.document.querySelectorAll('input,button,[onclick]').forEach(el=>{if(el.classList.contains('print-btn'))return;el.disabled=true;el.removeAttribute('onclick')});
+                if(!canEdit)child.document.querySelectorAll('input,button,[onclick]').forEach(el=>{if(el.classList.contains('print-btn')||(el.dataset.sheetRowUnlock&&aggregateSheetCanUnlockMonth(sheetRole())))return;el.disabled=true;el.removeAttribute('onclick')});
                 const resize=()=>frame.style.height=Math.ceil(child.document.body.scrollHeight)+'px';
                 new child.ResizeObserver(resize).observe(child.document.body);resize();
                 errors.textContent=receipts.problems.join('\n');
