@@ -250,6 +250,7 @@
 
             <input type="text" id="base-search-input" placeholder="Пошук по авто, номеру, водію..." oninput="filterBaseTable(this.value)" style="padding: 6px; width: 220px; border-radius: 4px; border: none;" autocomplete="off">
             <button type="button" id="dev-notes-bell" class="nav-btn" hidden aria-label="Нотатки">🔔</button>
+            <span id="presence-online-badge" role="status" aria-live="polite" title="Людей зараз на сайті" style="display:inline-flex;align-items:center;gap:7px;white-space:nowrap;color:#fff;font-size:14px;padding:4px 9px;border:1px solid #52697c;border-radius:5px;background:#34495e"><span aria-hidden="true" style="font-family:'Segoe UI Emoji','Apple Color Emoji','Noto Color Emoji',sans-serif;font-size:21px;line-height:1">🧑‍🤝‍🧑</span><strong id="presence-online-count" style="min-width:12px;text-align:center;font-variant-numeric:tabular-nums">—</strong><span aria-hidden="true" style="width:6px;height:6px;border-radius:50%;background:#2ecc71"></span></span>
         </div>
     </header>
 
@@ -897,7 +898,7 @@
     <script src="pdf_links.js?v=20261113-share-sync"></script>
     <script src="documents.js?v=20261113-page"></script>
     <script src="doc_margins.js"></script>
-    <script src="presence.js"></script>
+    <script src="presence.js?v=20261206-online-counter"></script>
     <script src="personal_cabinet.js?v=20261125-kes-publish-role"></script>
     <script src="automatic_backup.js"></script>
     <script src="document_sync.js"></script>

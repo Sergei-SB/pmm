@@ -9,6 +9,29 @@
     window.APP_SERVER_URL = window.APP_SERVER_URL || 'https://pmm-server.onrender.com';
     var HEARTBEAT_INTERVAL_MS = 3000;
     var heartbeatInFlight = null;
+    var onlineCounterInFlight = null;
+    function countPresenceVisitors(sessions,now) {
+        var ids=new Set();
+        (sessions||[]).forEach(function(session,index){
+            if(session.isBanned||session.online===false)return;
+            if(Number.isFinite(Number(session.lastSeen))&&Number(session.lastSeen)<now-45000)return;
+            ids.add(session.deviceId||session.id||('session-'+index));
+        });
+        return ids.size;
+    }
+    function refreshOnlineCounter() {
+        if(onlineCounterInFlight)return onlineCounterInFlight;
+        onlineCounterInFlight=window.presenceRequest('online').then(function(data){
+            if(!Array.isArray(data.sessions))throw new Error('Некоректний список онлайн');
+            var badge=document.getElementById('presence-online-badge'),count=document.getElementById('presence-online-count');
+            if(count)count.textContent=String(countPresenceVisitors(data.sessions,Number(data.serverTime)||Date.now()));
+            if(badge){badge.title='Зараз на сайті · оновлення кожні 3 секунди';badge.setAttribute('aria-label','Зараз на сайті: '+(count?count.textContent:''));}
+        }).catch(function(){
+            var count=document.getElementById('presence-online-count'),badge=document.getElementById('presence-online-badge');
+            if(count)count.textContent='—';if(badge)badge.title='Немає зв’язку з лічильником онлайн';
+        }).finally(function(){onlineCounterInFlight=null;});
+        return onlineCounterInFlight;
+    }
 
     window.presenceRequest = async function (route, options) {
         var controller = new AbortController();
@@ -198,6 +221,7 @@
                 body: JSON.stringify(payload)
             });
 
+            refreshOnlineCounter();
             if (data.clientIp) {
                 clientIpCache = data.clientIp;
             }
@@ -210,6 +234,7 @@
                 }
             }
         } catch (e) {
+            refreshOnlineCounter();
             // У разі помилки зв'язку перевіряємо локальний список банів
             checkLocalBans();
         }
