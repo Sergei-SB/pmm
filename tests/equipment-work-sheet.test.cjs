@@ -241,3 +241,9 @@ test('Developer and Admin can use row unlock buttons while the whole sheet is pr
  for(const role of ['user','moderator','']){assert.equal(c.aggregateSheetCanUseRowLock(role,false,true),false);assert.equal(c.aggregateSheetCanUseRowLock(role,false,false),false);}
  assert.equal(c.aggregateSheetCanUseRowLock('user',true,false),true);
 });
+
+test('Every month can be locked and unlocked independently without changing saved receipts or daily snapshots',()=>{
+ const c=fixture(),ast=ts.createSourceFile('sheet.js',fs.readFileSync(path.join(__dirname,'../equipment_work_sheet.js'),'utf8'),ts.ScriptTarget.Latest,true);for(const name of ['aggregateSheetMonthLocked','aggregateSheetSetMonthLock'])vm.runInContext(ast.statements.find(n=>ts.isFunctionDeclaration(n)&&n.name?.text===name).getText(ast),c);
+ const policy={};for(const month of ['2026-10','2026-11','2026-12','2027-01']){policy[month]=false;assert.equal(c.aggregateSheetMonthLocked(month,policy),true);policy[month]=true;assert.equal(c.aggregateSheetMonthLocked(month,policy),false);}
+ const data={gen_1:{p1Fuel:'60',nextFuel:'12',_monthUnlocked:true,_rowLocks:{1:{hours:{'1_0':8}}}},web_1:{nextFuel:'7'}};const locked=c.aggregateSheetSetMonthLock(data,true);assert.equal(locked.gen_1._periodLocked,true);assert.equal(locked.web_1._periodLocked,true);assert.equal(locked.gen_1._monthUnlocked,false);assert.equal(data.gen_1._monthUnlocked,true);const unlocked=c.aggregateSheetSetMonthLock(locked,false);assert.equal(unlocked.gen_1._periodLocked,false);assert.equal(unlocked.gen_1.p1Fuel,'60');assert.equal(unlocked.gen_1._rowLocks[1].hours['1_0'],8);
+});
