@@ -67,6 +67,10 @@ function aggregateWaybillMatches(items, number) {
     return query ? items.filter(item => normalize(item.waybillNumber) === query) : [];
 }
 
+function aggregateDirectWaybill(items,number) {
+    return aggregateWaybillMatches(items,number).sort((a,b)=>String(b.waybillMonth||'').localeCompare(String(a.waybillMonth||'')))[0]||null;
+}
+
 function aggregateAllWaybills() {
     const periods=new Set([...getSavedEquipmentPeriodsList(),equipmentFullMonth(equipmentReportPeriod())]);
     const seen=new Set(),items=[];
@@ -217,8 +221,13 @@ function aggregateSheetApplyReceipts(row,receipts,opening,month) {
         const monthInfo=equipmentHoursMonth(period);
         if (!monthInfo) return;
         const initialQuery=document.getElementById('agg-waybill-number')?.value.trim() || '';
-        const matches=aggregateWaybillMatches(aggregateAllWaybills(), initialQuery);
-        if(matches.length===1){openWaybill(matches[0],matches[0].waybillMonth);return;}
+        const direct=aggregateDirectWaybill(aggregateAllWaybills(),initialQuery);
+        if(direct){openWaybill(direct,direct.waybillMonth);return;}
+        if(initialQuery){
+            const status=document.getElementById('agg-waybill-status');
+            if(status)status.textContent='Лист № '+initialQuery+' не знайдено у збережених звітах.';
+            return;
+        }
         const dialog=document.createElement('dialog');dialog.style.cssText='width:min(760px,90vw);border:1px solid #bdc3c7;border-radius:6px;padding:20px';
         dialog.innerHTML=`<h2>За № дорожнього листа</h2><label>Місяць <input type="month" aria-label="Фільтр за місяцем (порожньо — усі)"></label><small> Усі місяці бази. Можна обрати окремий місяць.</small><p><input type="search" placeholder="№ Д/Л, модель, серійний номер або підрозділ" aria-label="Пошук дорожнього листа" style="width:100%;padding:8px;box-sizing:border-box"></p><div style="max-height:55vh;overflow:auto" data-sheet-options></div><p><button type="button" class="action-btn" data-close>Закрити</button></p>`;
         dialog.querySelector('[type=search]').value=initialQuery;
@@ -319,16 +328,9 @@ function aggregateSheetApplyReceipts(row,receipts,opening,month) {
             event.preventDefault();searchResults.replaceChildren();
             const query=search.querySelector('input').value.trim();
             if(!query){searchResults.textContent='Введіть номер дорожнього листа.';return;}
-            const matches=aggregateWaybillMatches(getEquipmentReportItems(period),query);
-            const navigate=candidate=>{location.hash='aggregate-work-sheet?'+new URLSearchParams({id:candidate.uniqueId,month});};
-            if(matches.length===1){navigate(matches[0]);return;}
-            if(!matches.length){searchResults.textContent='За цей місяць дорожній лист № '+query+' не знайдено.';return;}
-            searchResults.textContent='Цей номер мають кілька агрегатів. Оберіть потрібний: ';
-            for(const candidate of matches){
-                const button=document.createElement('button');button.type='button';button.className='action-btn';
-                button.textContent=[candidate.model,candidate.serialNumber,candidate.subdivision].filter(Boolean).join(' · ');
-                button.onclick=()=>navigate(candidate);searchResults.append(button);
-            }
+            const candidate=aggregateDirectWaybill(aggregateAllWaybills(),query);
+            if(candidate){location.hash='aggregate-work-sheet?'+new URLSearchParams({id:candidate.uniqueId,month:candidate.waybillMonth});return;}
+            searchResults.textContent='Дорожній лист № '+query+' не знайдено.';
         };
         const frame=root.querySelector('iframe');
         let child,latest;

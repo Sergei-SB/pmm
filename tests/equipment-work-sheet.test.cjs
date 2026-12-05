@@ -190,3 +190,10 @@ test('Report transfers actual 291.7 hours and 179 litres rather than dividing re
  const c=fixture();const calc={customCons:1.1,rows:[{days:'2',start:0,rec:0,end:0},{days:'10',start:0,rec:160,end:44},{days:'11',start:44,rec:170,end:92},{days:'7',start:92,rec:170,end:179},{days:'',start:179,rec:'',end:0}],calculatedDays:[{hours:100},{hours:100},{hours:91.7}]};
  const snapshot=c.equipmentCalculatedSnapshot(calc);assert.equal(snapshot.closing,179);assert.equal(snapshot.hours,291.7);
 });
+
+test('Entered waybill opens directly at newest matching month even if its number repeats',()=>{
+ const ast=ts.createSourceFile('sheet.js',fs.readFileSync(path.join(__dirname,'../equipment_work_sheet.js'),'utf8'),ts.ScriptTarget.Latest,true);
+ const c={String};vm.createContext(c);for(const name of ['aggregateWaybillMatches','aggregateDirectWaybill'])vm.runInContext(ast.statements.find(n=>ts.isFunctionDeclaration(n)&&n.name?.text===name).getText(ast),c);
+ const items=[{uniqueId:'old',waybillNumber:'151',waybillMonth:'2026-11'},{uniqueId:'new',waybillNumber:'151',waybillMonth:'2026-12'},{uniqueId:'other',waybillNumber:'15',waybillMonth:'2026-12'}];
+ assert.equal(c.aggregateDirectWaybill(items,' 151 ').uniqueId,'new');assert.equal(c.aggregateDirectWaybill(items,'15').uniqueId,'other');assert.equal(c.aggregateDirectWaybill(items,'999'),null);
+});
