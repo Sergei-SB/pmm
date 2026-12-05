@@ -225,3 +225,12 @@ test('Opening 8 litres get a separate 1–4 December period before the 5 Decembe
  const calc={rows:[{days:'10',start:'8',rec:'180',receiptDate:'05.12',end:'15',manualEnd:true},...Array.from({length:9},()=>({days:'',rec:'',end:''}))],manualMotoHours:{'1_0':9},periodRandomSeeds:{1:[1]}};
  const prepared=c.aggregateOpeningPeriod(calc,'2026-12');assert.equal(prepared.rows[0].days,'4');assert.equal(prepared.rows[0].spent,'8');assert.equal(prepared.rows[0].end,'0');assert.equal(prepared.rows[1].start,'0');assert.equal(prepared.rows[1].rec,'180');assert.equal(prepared.rows[1].end,'15');assert.equal(prepared.manualMotoHours['2_0'],9);assert.equal(c.aggregateOpeningPeriod(prepared,'2026-12'),null);assert.equal(calc.rows[0].start,'8');
 });
+
+test('November is locked for every role until explicitly unlocked by Admin or Developer',()=>{
+ const ast=ts.createSourceFile('sheet.js',fs.readFileSync(path.join(__dirname,'../equipment_work_sheet.js'),'utf8'),ts.ScriptTarget.Latest,true),c={};vm.createContext(c);for(const name of ['aggregateSheetCanUnlockMonth','aggregateSheetMonthLocked'])vm.runInContext(ast.statements.find(n=>ts.isFunctionDeclaration(n)&&n.name?.text===name).getText(ast),c);
+ assert.equal(c.aggregateSheetMonthLocked('2026-11',{}),true);assert.equal(c.aggregateSheetMonthLocked('2026-11',{'2026-11':true}),false);assert.equal(c.aggregateSheetMonthLocked('2026-12',{}),false);
+ for(const role of ['user','moderator',''])assert.equal(c.aggregateSheetCanUnlockMonth(role),false);for(const role of ['admin','developer','dev'])assert.equal(c.aggregateSheetCanUnlockMonth(role),true);
+});
+test('Prior-period carry ignores trailing date-only or empty rows with stale zero closing balances',()=>{
+ const c=fixture();assert.equal(c.aggregateSheetClosingBalance({rows:[{days:'25',start:0,rec:60,end:12},{days:'',start:12,rec:'',end:0}]}),12);assert.equal(c.aggregateSheetClosingBalance({rows:[{days:'25',start:0,rec:60,end:0},{days:'',start:12,end:99}]}),0);
+});
