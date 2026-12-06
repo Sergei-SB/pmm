@@ -477,7 +477,7 @@ function aggregateSheetApplyReceipts(row,receipts,opening,month) {
                 };
                 if(!canEdit)child.saveAggCalcState=()=>{};
                 child.renderAggregatesCalcView();
-                const openingInfo=child.document.createElement('p');openingInfo.style.cssText='margin:0 0 8px;font-size:12px;color:#2c3e50';openingInfo.textContent='Залишок з попереднього місяця: '+fmt(opening)+' л'+(child._openingBalancePeriod?' · розподіляється з 1 числа до першої заправки; початок рядка заправки показує залишок після цієї витрати.':'');child.document.querySelector('h3')?.parentElement.after(openingInfo);
+                const openingInfo=child.document.createElement('p');openingInfo.style.cssText='margin:0 0 8px;font-size:12px;color:#2c3e50';openingInfo.textContent='Залишок з попереднього місяця: '+fmt(opening)+' л'+(child._openingBalancePeriod?' · розподіляється з 1 числа до першої заправки.':'');child.document.querySelector('h3')?.parentElement.after(openingInfo);
                 const rowLocks={...row._rowLocks};
                 child._lockedPeriodHours={};
                 if(!canEdit){
@@ -508,6 +508,16 @@ function aggregateSheetApplyReceipts(row,receipts,opening,month) {
                         if(!rowLocks[index]&&spent&&end?.value.trim()!==''){end.dataset.manualEnd='true';spent.value=Number(end.value)>Number(start.value)+(Number(rec?.value)||0)?'':String(aggregateSheetRound(Number(start.value)+(Number(rec?.value)||0)-Number(end.value)));}
                     }
                 };
+                if(child._openingBalancePeriod){
+                    child._openingPeriodLocked=!!rowLocks[1]||!editable();
+                    const actual=child.document.getElementById('b-start-2');
+                    if(actual){
+                        const display=child.document.createElement('input');display.type='text';display.value=String(opening);display.readOnly=true;
+                        display.setAttribute('aria-label','Залишок на початок місяця');display.title='Залишок з попереднього місяця; врахований у розподілі до першої заправки';
+                        display.className=actual.className;display.style.cssText=actual.style.cssText;
+                        actual.style.display='none';actual.after(display);
+                    }
+                }
                 const syncReceiptAmounts=()=>{
                     for(let index=1;index<=10;index++){
                         const source=child.document.getElementById(`b-rec-${index}`),display=child.document.getElementById(`receipt-amount-${index}`);

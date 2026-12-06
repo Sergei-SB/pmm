@@ -220,3 +220,11 @@ test('Opening fuel is counted once across the automatic pre-refuel days and late
 test('Opening 8 litres are distributed over all four days rather than concentrated on the last day',()=>{
  const {c}=fixture();const hours=c.aggregateOpeningHours(8,1.9,4,12);assert.equal(hours.length,4);assert.ok(hours.every(value=>value>0));const fuel=hours.map(h=>c.aggregateFuelForMode(h,1.9));assert.deepEqual(Array.from(fuel),[2,2,2,2]);
 });
+
+test('Opening 14 litres use varied daily hours with exact rounded fuel and repeatable weights',()=>{
+ const {c}=fixture();const weights=[0.6,1.4,0.8,1.2];
+ const hours=c.aggregateOpeningHours(14,1.8,4,12,weights);
+ assert.ok(hours);assert.ok(new Set(hours).size>1);assert.ok(hours.every(h=>h>0&&h<=12));
+ assert.equal(Math.round(hours.reduce((sum,h)=>sum+c.aggregateFuelForMode(h,1.8),0)*100),1400);
+ assert.deepEqual(Array.from(c.aggregateOpeningHours(14,1.8,4,12,weights)),Array.from(hours));
+});

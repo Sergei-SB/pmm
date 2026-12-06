@@ -907,16 +907,17 @@ function aggregateScheduleStart(nextDate, receiptDate) {
     return Math.max(nextDate, receiptDate);
 }
 
-function aggregateOpeningHours(fuel,rate,days,limit) {
+function aggregateOpeningHours(fuel,rate,days,limit,weights = Array(days).fill(1)) {
+    const weightSum=weights.reduce((sum,value)=>sum+value,0);
     const target=Math.round(fuel*100),max=Math.floor(limit*100);
     let states=new Map([[0,{hours:[],score:0}]]);
     for(let day=0;day<days;day++){
         const next=new Map();
         for(const [spent,state]of states){
-            const remaining=target-spent,ideal=Math.min(max,Math.round(remaining/(days-day)/rate));
+            const remaining=target-spent,ideal=Math.min(max,Math.round(remaining*weights[day]/weights.slice(day).reduce((sum,value)=>sum+value,0)/rate));
             const candidates=new Set([0,max]);for(let delta=-5;delta<=5;delta++)candidates.add(Math.max(0,Math.min(max,ideal+delta)));
             for(const units of candidates){
-                const cents=Math.round(units*rate+1e-8),total=spent+cents,score=state.score+(cents-target/days)**2;
+                const cents=Math.round(units*rate+1e-8),total=spent+cents,score=state.score+(cents-target*weights[day]/weightSum)**2;
                 if(total<=target&&(!next.has(total)||score<next.get(total).score))next.set(total,{hours:[...state.hours,units/100],score});
             }
         }
@@ -975,7 +976,10 @@ function triggerRecalc() {
         let periodDailyFuels = [];
         const periodHours = [];
 
-        const openingHours=i===1&&window._openingBalancePeriod?aggregateOpeningHours(targetFuelToSpend,hourlyRate,periodDays,maxDailyHours):null;
+        if(i===1&&window._openingBalancePeriod&&!window._openingPeriodLocked&&window._periodRandomSeeds[1]?.length!==periodDays){
+            window._periodRandomSeeds[1]=Array.from({length:periodDays},()=>0.5+Math.random());
+        }
+        const openingHours=i===1&&window._openingBalancePeriod&&!window._openingPeriodLocked?aggregateOpeningHours(targetFuelToSpend,hourlyRate,periodDays,maxDailyHours,window._periodRandomSeeds[1]):null;
         if(openingHours){
             window._lockedPeriodHours ||= {};window._lockedPeriodHours[1]=Object.fromEntries(openingHours.map((hours,day)=>['1_'+day,hours]));
             periodHours.push(...openingHours);periodDailyFuels=openingHours.map(hours=>aggregateFuelForMode(hours,hourlyRate));
