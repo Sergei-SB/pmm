@@ -583,6 +583,7 @@ function getAllEquipmentItemsUnified() {
 // Перевірка, чи є авто вантажним
 function isCarTruck(car) {
     if (!car) return false;
+    if (typeof resolveCarCategoryKey === 'function') return ['truck','adblue','minibus','special','trailer','laffette'].includes(resolveCarCategoryKey(car));
     if (getTowedVehicleCategory(car)) return true;
     const vType = String(car.vehicleType || "").toLowerCase().trim();
     if (vType === 'легковий' || vType === 'мотоцикл' || vType === 'квадроцикл') return false;
@@ -610,6 +611,11 @@ function isCarTruck(car) {
 // Точне визначення групи автомобіля для фільтрації кнопками
 function getCarGroup(car) {
     if (!car) return 'легковий';
+    if(typeof resolveCarCategoryKey === 'function'){
+        const category=resolveCarCategoryKey(car);
+        const groups={passenger:'легковий',suv:'легковий',hq:'легковий',miles:'легковий',hmmwv:'hmmwv',novator:'новатор',gyurza:'gyurza',motorcycle:'мотоцикл',quad:'квадроцикл',trailer:'причіп',laffette:'лафета',truck:'вантажний',adblue:'вантажний',minibus:'вантажний',special:'вантажний'};
+        if(groups[category])return groups[category];
+    }
     const towedCategory = getTowedVehicleCategory(car);
     if (towedCategory) return TOWED_VEHICLE_TYPES[towedCategory];
     const vType = String(car.vehicleType || "").toLowerCase().trim();
@@ -1216,8 +1222,9 @@ function updateRouteTotals(renderRestoredDays = false) {
 
     const safeCars = (typeof carsData !== 'undefined' && Array.isArray(carsData)) ? carsData : [];
     const car = safeCars.find(c => Number(c.id) === Number(currentCarId));
-    const isMilesCar = car && car.isMiles;
     const group = getCarGroup(car);
+    const armoredKm = ['новатор','gyurza'].includes(group);
+    const isMilesCar = !armoredKm && (group === 'hmmwv' || !!car?.isMiles);
 
     const rows = Array.from(document.querySelectorAll('#routes-tbody tr')).filter(row => !row.dataset?.dailyDecoration);
     rows.forEach(row => {
@@ -1270,7 +1277,7 @@ function updateRouteTotals(renderRestoredDays = false) {
     let totalFuelRounded = 0;
 
     let baseConsumption = car ? car.consumption : 13.0;
-    let carFormulas = car && car.formulas ? [...car.formulas] : [1, 2, 3];
+    let carFormulas = [1, 2, 3, 4];
 
     const truckActive = isCarTruck(car);
     const hasAdBlue = car && car.hasAdBlue;
@@ -1281,7 +1288,7 @@ function updateRouteTotals(renderRestoredDays = false) {
         <button type="button" class="preset-btn" onclick="applyPresetToActiveRow('Харків – Київ')">Харків – Київ</button>
     `;
 
-    if (group === 'hmmwv') {
+    if (['hmmwv','новатор','gyurza'].includes(group)) {
         presetButtonsHtml = `
             <button type="button" class="preset-btn" onclick="applyPresetToActiveRow('Виконання БЗ Харків')">Виконання БЗ Харків</button>
         `;
