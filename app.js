@@ -1176,17 +1176,16 @@ function calculateGyurzaFuel(km, bzKm) {
     const highwayFuel=highwayMiles*19/100,bzFuel=bzMiles*24.6/100;
     return {highwayMiles,bzMiles,highwayFuel,bzFuel,totalFuel:highwayFuel+bzFuel,calculatedResults:[]};
 }
-function updateGyurzaBzDistance(input) {
+function updateGyurzaBzDistance(input, commit = false) {
     if(typeof isAwaitingRouteProtection==='function'&&isAwaitingRouteProtection())return;
     const raw=input.value,normalized=raw.replace(',','.');
-    if(raw!==''&&(!Number.isFinite(Number(normalized))||Number(normalized)<0||Number(normalized)>Number(input.max))){input.reportValidity();return;}
-    const caret=input.selectionStart,caretEnd=input.selectionEnd;
-    window._gyurzaBzKm=normalized;
+    input.style.width=Math.max(3,raw.length+1)+'ch';
+    if(!commit)return;
+    if(raw!==''&&(!Number.isFinite(Number(normalized))||Number(normalized)<0||Number(normalized)>Number(input.max))){input.setCustomValidity('БЗ має бути від 0 до загального пробігу.');input.reportValidity();return;}
+    input.setCustomValidity('');
+    window._gyurzaBzKm=raw===''?null:normalized;
+    window._gyurzaBzManual=raw!=='';
     updateRouteTotals();
-    const replacement=document.getElementById('gyurza-bz-km');
-    if(replacement&&replacement!==input){input.max=replacement.max;replacement.replaceWith(input);}
-    input.style.width=Math.max(2,raw.length)+'ch';
-    input.focus();if(caret!==null)input.setSelectionRange(caret,caretEnd);
     if(typeof saveCarRoutesForPeriod==='function'&&typeof getStrictActivePeriod==='function')saveCarRoutesForPeriod(getStrictActivePeriod());
 }
 
@@ -1370,7 +1369,6 @@ function updateRouteTotals(renderRestoredDays = false) {
     let baseRate = baseConsumption * (1 + markupPercent / 100);
 
     const hmmwvResult = group === 'gyurza' ? calculateGyurzaFuel(totalKm, window._gyurzaBzKm) : ['hmmwv','новатор'].includes(group) ? calculateHmmwvFuel(totalKm, baseConsumption, !armoredKm) : null;
-    if(group==='gyurza'&&window._gyurzaBzKm!=null&&String(window._gyurzaBzKm).trim()!=='')window._gyurzaBzKm=hmmwvResult.bzMiles;
     let dailyResult = null;
     if (!hmmwvResult && window.isDailyRouteCalculation?.()) {
         const dailyFormulas = carFormulas.filter(id => id !== 7);
@@ -1499,7 +1497,7 @@ function updateRouteTotals(renderRestoredDays = false) {
                 `${number(miles)}${armoredKm ? '' : ' × 1,6'} × ${number(baseConsumption)} / 100 ${modifier} = ${number(fuel)} л`;
             formulasContainer.innerHTML = group === 'gyurza'
                 ? summaryRow('Траса', number(highwayMiles)+' × 19 / 100 = '+number(highwayFuel)+' л') +
-                  summaryRow('БЗ', '<input type="text" inputmode="decimal" id="gyurza-bz-km" min="0" max="'+totalKm+'" step="0.1" value="'+bzMiles+'" aria-label="Пробіг БЗ, км" oninput="updateGyurzaBzDistance(this)" style="width:'+Math.max(2,String(bzMiles).length)+'ch;min-width:2ch;box-sizing:content-box;text-align:left;padding:0;margin:0;border:0!important;border-radius:0;outline:none!important;box-shadow:none!important;background:#CFD0CA;color:inherit;font:inherit;line-height:inherit;appearance:textfield;-moz-appearance:textfield" '+(document.getElementById('fuel-start')?.disabled?'disabled':'')+'> × 24,6 / 100 = '+number(bzFuel)+' л')
+                  summaryRow('БЗ', '<input type="text" inputmode="decimal" id="gyurza-bz-km" min="0" max="'+totalKm+'" step="0.1" value="'+bzMiles+'" aria-label="Пробіг БЗ, км" oninput="updateGyurzaBzDistance(this)" onchange="updateGyurzaBzDistance(this,true)" onkeydown="if(event.keyCode===13){event.preventDefault();this.blur();}" style="width:'+Math.max(3,String(bzMiles).length+1)+'ch;min-width:3ch;box-sizing:content-box;text-align:left;padding:0;margin:0;border:0!important;border-radius:0;outline:none!important;box-shadow:none!important;background:#CFD0CA;color:inherit;font:inherit;line-height:inherit;appearance:textfield;-moz-appearance:textfield" '+(document.getElementById('fuel-start')?.disabled?'disabled':'')+'> × 24,6 / 100 = '+number(bzFuel)+' л')
                 : summaryRow('Траса', distance(highwayMiles, '− 5%', highwayFuel)) +
                   summaryRow('БЗ', distance(bzMiles, '+ 20%', bzFuel));
             fuelTotal = `${number(highwayFuel)} + ${number(bzFuel)}`;
