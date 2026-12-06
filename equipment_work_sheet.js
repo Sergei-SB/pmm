@@ -370,7 +370,7 @@ function aggregateSheetApplyReceipts(row,receipts,opening,month) {
         if(!style.isConnected)document.head.append(style);
         document.getElementById(root.id)?.remove();
         document.querySelectorAll('.view-section').forEach(el=>{el.classList.remove('active');el.style.display='none';});
-        root.innerHTML=`<div class="sheet-toolbar"><a class="action-btn" style="text-decoration:none" href="${esc(location.pathname)}">До сайту</a><button type="button" class="action-btn" data-template-save ${aggregateSheetCanSaveToReport(sheetRole())?'':'hidden style="display:none!important"'} ${canEdit?'':'disabled'}>💾 Зберегти у звіт</button><form class="sheet-number-search" data-sheet-search><input type="search" aria-label="Номер агрегатного листа" placeholder="№ агрегатного листа" list="sheet-number-options" autocomplete="off"><datalist id="sheet-number-options"></datalist><button type="submit" class="action-btn">Знайти</button></form><div class="sheet-period-control"><span>Період:</span><button type="button" data-sheet-prev aria-label="Попередній місяць">◀</button><select data-sheet-period aria-label="Період робочого листа"></select><button type="button" data-sheet-next aria-label="Наступний місяць">▶</button></div></div><div data-sheet-search-results role="status"></div><p class="template-period">${esc(period)} ${esc(month.slice(0,4))} р. | ${esc(item.category)}: ${esc(item.model)} | с/н ${esc(item.serialNumber)} | ${esc(item.subdivision||'Без підрозділу')} <span data-equipment-rates></span></p><p data-template-errors role="alert"></p><iframe title="Розрахунок робочого листа № ${esc(item.waybillNumber||'—')}" class="aggregate-template-frame"></iframe><p data-template-status role="status"></p>`;
+        root.innerHTML=`<div class="sheet-toolbar"><a class="action-btn" style="text-decoration:none" href="${esc(location.pathname)}">До сайту</a><button type="button" class="action-btn" data-template-save ${aggregateSheetCanSaveToReport(sheetRole())?'':'hidden style="display:none!important"'} ${canEdit?'':'disabled'}>💾 Зберегти у звіт</button><form class="sheet-number-search" data-sheet-search><input type="search" aria-label="Номер агрегатного листа" placeholder="№ агрегатного листа" autocomplete="off"><button type="submit" class="action-btn">Знайти</button></form><div class="sheet-period-control"><span>Період:</span><button type="button" data-sheet-prev aria-label="Попередній місяць">◀</button><select data-sheet-period aria-label="Період робочого листа"></select><button type="button" data-sheet-next aria-label="Наступний місяць">▶</button></div></div><div data-sheet-search-results role="status"></div><p class="template-period">${esc(period)} ${esc(month.slice(0,4))} р. | ${esc(item.category)}: ${esc(item.model)} | с/н ${esc(item.serialNumber)} | ${esc(item.subdivision||'Без підрозділу')} <span data-equipment-rates></span></p><p data-template-errors role="alert"></p><iframe title="Розрахунок робочого листа № ${esc(item.waybillNumber||'—')}" class="aggregate-template-frame"></iframe><p data-template-status role="status"></p>`;
         (document.querySelector('main')||document.body).append(root);current={root};
         if(!canEdit)root.querySelector('[data-template-status]').textContent='Захищений період: доступні перегляд і друк.';
         if(aggregateSheetCanUnlockMonth(sheetRole())){
@@ -418,13 +418,6 @@ function aggregateSheetApplyReceipts(row,receipts,opening,month) {
         const search=root.querySelector('[data-sheet-search]');
         search.querySelector('input').value=String(item.waybillNumber??'');
         const searchResults=root.querySelector('[data-sheet-search-results]');
-        const options=search.querySelector('datalist');
-        for(const candidate of getEquipmentReportItems(period)){
-            if(!String(candidate.waybillNumber??'').trim())continue;
-            const option=document.createElement('option');option.value=String(candidate.waybillNumber);
-            option.label=[candidate.model,candidate.serialNumber,candidate.subdivision].filter(Boolean).join(' — ');
-            options.append(option);
-        }
         search.onsubmit=async event=>{
             event.preventDefault();searchResults.replaceChildren();
             const query=search.querySelector('input').value.trim();
