@@ -523,7 +523,7 @@ function aggregateSheetApplyReceipts(row,receipts,opening,month) {
                     child._openingPeriodLocked=!!rowLocks[1]||!editable();
                     const actual=child.document.getElementById('b-start-2');
                     if(actual){
-                        const display=child.document.createElement('input');display.type='text';display.value=String(opening);display.readOnly=true;
+                        const display=child.document.createElement('input');display.type=actual.type;display.step=actual.step;display.value=String(opening);display.readOnly=true;
                         display.setAttribute('aria-label','Залишок на початок місяця');display.title='Залишок з попереднього місяця; врахований у розподілі до першої заправки';
                         display.className=actual.className;display.style.cssText=actual.style.cssText;
                         actual.style.display='none';actual.after(display);
