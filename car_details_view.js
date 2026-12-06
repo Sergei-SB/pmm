@@ -585,7 +585,7 @@ function renderCarPeriodsAndStats(car, onMileage, render = !onMileage) {
                     const armoredKm = ['novator','gyurza'].includes(category);
                     const formulas = category==='motorcycle'?[8,9]:category==='quad'?[8]:['truck','adblue','minibus','special','trailer','laffette'].includes(category)?[5,1,2,3,6,...(car.hasAdBlue?[7]:[])]:[1,2,3,4];
                     const distance = cardObj.rows.reduce((sum, row) => sum + (parseFloat(row.inputs?.[5] ?? row.km ?? row.totalKm) || 0), 0);
-                    const cRes = armoredKm || category==='hmmwv' ? calculateHmmwvFuel(distance, car.consumption, !armoredKm) : calculateRouteFuel(cardObj.rows, car.consumption, formulas, !!car.isMiles);
+                    const cRes = category==='gyurza' ? calculateGyurzaFuel(distance, cardObj.topFields?.gyurzaBzKm) : armoredKm || category==='hmmwv' ? calculateHmmwvFuel(distance, car.consumption, !armoredKm) : calculateRouteFuel(cardObj.rows, car.consumption, formulas, !!car.isMiles);
                     if (cRes && cRes.totalFuel > 0) {
                         periodSpent = cRes.totalFuel;
                     }
