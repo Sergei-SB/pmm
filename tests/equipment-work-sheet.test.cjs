@@ -1,7 +1,7 @@
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm'),ts=require('typescript');
 function fixture(){
  const c={Date,Number,JSON,Error,Math,evaluateExpression:v=>String(v||'').split('+').reduce((s,n)=>s+(Number(n.replace(',','.'))||0),0)};vm.createContext(c);
- for(const [file,names]of [['equipment_report.js',['equipmentSummaryDates','equipmentCalculatedSnapshot']],['aggregates_calc.js',['aggregateInventoryNumber']],['equipment_work_sheet.js',['aggregateSheetClosingBalance','aggregateSheetCanUnlock','aggregateSheetCanEdit','aggregateSheetRestoreCalculator','aggregateSheetOpening','aggregateSheetReceipts','aggregateSheetCalculate','aggregateSheetSaveReport','aggregateSheetInventoryRate','aggregateSheetTemplateSeed','aggregateSheetTemplateData','aggregateSheetApplyReceipts']]]){
+ for(const [file,names]of [['equipment_report.js',['equipmentSummaryDates','equipmentCalculatedSnapshot']],['aggregates_calc.js',['aggregateInventoryNumber']],['equipment_work_sheet.js',['aggregateRepairOpeningBlock','aggregateSheetClosingBalance','aggregateSheetCanUnlock','aggregateSheetCanEdit','aggregateSheetRestoreCalculator','aggregateSheetOpening','aggregateSheetReceipts','aggregateSheetCalculate','aggregateSheetSaveReport','aggregateSheetInventoryRate','aggregateSheetTemplateSeed','aggregateSheetTemplateData','aggregateSheetApplyReceipts']]]){
   const ast=ts.createSourceFile(file,fs.readFileSync(path.join(__dirname,'..',file),'utf8'),ts.ScriptTarget.Latest,true);
   if(file==='equipment_work_sheet.js')vm.runInContext('const aggregateSheetRound = value => Math.round((Number(value)+1e-10)*100)/100;',c);
   for(const name of names)vm.runInContext(ast.statements.find(n=>ts.isFunctionDeclaration(n)&&n.name?.text===name).getText(ast),c);
@@ -246,4 +246,12 @@ test('Every month can be locked and unlocked independently without changing save
  const c=fixture(),ast=ts.createSourceFile('sheet.js',fs.readFileSync(path.join(__dirname,'../equipment_work_sheet.js'),'utf8'),ts.ScriptTarget.Latest,true);for(const name of ['aggregateSheetMonthLocked','aggregateSheetSetMonthLock'])vm.runInContext(ast.statements.find(n=>ts.isFunctionDeclaration(n)&&n.name?.text===name).getText(ast),c);
  const policy={};for(const month of ['2026-10','2026-11','2026-12','2027-01']){policy[month]=false;assert.equal(c.aggregateSheetMonthLocked(month,policy),true);policy[month]=true;assert.equal(c.aggregateSheetMonthLocked(month,policy),false);}
  const data={gen_1:{p1Fuel:'60',nextFuel:'12',_monthUnlocked:true,_rowLocks:{1:{hours:{'1_0':8}}}},web_1:{nextFuel:'7'}};const locked=c.aggregateSheetSetMonthLock(data,true);assert.equal(locked.gen_1._periodLocked,true);assert.equal(locked.web_1._periodLocked,true);assert.equal(locked.gen_1._monthUnlocked,false);assert.equal(data.gen_1._monthUnlocked,true);const unlocked=c.aggregateSheetSetMonthLock(locked,false);assert.equal(unlocked.gen_1._periodLocked,false);assert.equal(unlocked.gen_1.p1Fuel,'60');assert.equal(unlocked.gen_1._rowLocks[1].hours['1_0'],8);
+});
+
+test('Restore damaged hidden opening block keeps 1–4 December before receipt and counts 14 litres once',()=>{
+ const c=fixture();const rows=[{openingBalancePeriod:true,days:'4',start:'14',receiptDate:'',end:'14',spent:'0'},{days:'10',receiptDate:'05.12',start:'14',rec:'60',end:'23'}];
+ const result=c.aggregateRepairOpeningBlock({rows},'2026-12',14);
+ assert.equal(result.rows[0].receiptDate,'01.12');assert.equal(result.rows[0].days,'4');
+ assert.equal(result.rows[0].end,'0');assert.equal(result.rows[0].spent,'14');assert.equal(result.rows[1].start,'0');
+ assert.equal(result.rows[1].receiptDate,'05.12');assert.equal(result.rows[1].end,'23');assert.equal(rows[0].receiptDate,'');
 });

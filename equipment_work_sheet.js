@@ -162,6 +162,16 @@ function aggregateSheetCanEdit(role,month,today) {
     return !['user','moderator'].includes(role)||month>=today;
 }
 
+function aggregateRepairOpeningBlock(calc,month,opening) {
+    if(!calc?.rows?.[0]?.openingBalancePeriod)return calc;
+    const match=/^(\d{2})\.(\d{2})$/.exec(calc.rows[1]?.receiptDate||'');
+    if(!match||match[2]!==month.slice(5)||Number(match[1])<=1)return calc;
+    const next=JSON.parse(JSON.stringify(calc));
+    Object.assign(next.rows[0],{days:String(Number(match[1])-1),start:String(opening),receiptDate:'01.'+match[2],rec:'',end:'0',spent:String(opening),manualEnd:true});
+    next.rows[1].start='0';
+    return next;
+}
+
 function aggregateOpeningPeriod(calc,month) {
     if(!Array.isArray(calc?.rows)||calc.rows[0]?.openingBalancePeriod)return null;
     const first=calc.rows[0],opening=Number(String(first.start||0).replace(',','.'));
@@ -446,6 +456,7 @@ function aggregateSheetApplyReceipts(row,receipts,opening,month) {
                 if(preparedOpeningState?.id===id&&preparedOpeningState.month===month){initial=preparedOpeningState.state;preparedOpeningState=null;}
                 const openingPeriod=!canEdit||row._rowLocks?.[1]?null:aggregateOpeningPeriod(initial,month);
                 if(openingPeriod)initial=openingPeriod;
+                if(canEdit&&!row._rowLocks?.[1])initial=aggregateRepairOpeningBlock(initial,month,opening);
                 child._aggregateReceiptRowCount=initial.rows[0]?.openingBalancePeriod?7:6;
                 child._openingBalancePeriod=initial.rows[0]?.openingBalancePeriod;
                 if(initial.rows.slice(child._aggregateReceiptRowCount).some(row=>Number(row.days)>0||Number(row.rec)>0))throw new Error('У збереженому листі понад 6 заповнених рядків. Дані збережено без змін.');
@@ -675,6 +686,11 @@ function aggregateSheetApplyReceipts(row,receipts,opening,month) {
                         const match=/^(\d{2})\.(\d{2})$/.exec(firstReceipt);
                         if(match&&match[2]===month.slice(5)){
                             const days=child.document.getElementById('b-days-1');if(days)days.value=String(Math.max(0,Number(match[1])-1));
+                            if(editable()&&!rowLocks[1]){
+                                const date=child.document.getElementById('b-receipt-date-1');if(date){date.value='01.'+match[2];date.dataset.auto='false';}
+                                const end=child.document.getElementById('b-end-1');if(end){end.value='0';end.dataset.manualEnd='true';}
+                                const spent=child.document.getElementById('b-spent-1');if(spent)spent.value=String(opening);
+                            }
                         }
                     }
                     if(editable()&&!rowLocks[1]){
