@@ -288,7 +288,7 @@ function printGeneratorsTable() {
                 <thead>
                     <tr>
                         <th>№</th><th>Модель</th><th>кВт</th><th>Тип пал.</th><th>літ/год</th><th>Oil</th>
-                        <th>Макс з. на 5 діб</th><th>Макс з. на 10 діб</th><th>Макс з. на 30 діб</th><th>м/год</th><th>№ Д/Л</th>
+                        <th>Макс з. на 5 діб</th><th>Макс з. на 10 діб</th><th>Макс з. на 30 діб</th><th>м/год</th><th>№ А/Л</th>
                         <th>Служба</th><th>Підрозділ</th><th>Мат. Відп. Особа</th><th>Де знаходиться</th><th>Серійний номер</th><th>Мотогодини</th><th>Примітка</th>
                     </tr>
                 </thead>
@@ -343,7 +343,7 @@ function toggleInventoryNumberedOnly(category) {
 }
 function inventoryNumberedToggle(category) {
     const active=inventoryNumberedOnly(category);
-    const title=active?'Показати також агрегати без № Д/Л':'Приховати агрегати без № Д/Л';
+    const title=active?'Показати також агрегати без № А/Л':'Приховати агрегати без № А/Л';
     return '<button type="button" onclick="toggleInventoryNumberedOnly(\''+category+'\')" title="'+title+'" aria-label="'+title+'" aria-pressed="'+active+'" style="display:inline-block;vertical-align:middle;width:13px;height:13px;min-width:13px;padding:0;margin:0 0 0 3px;border:1px solid white;border-radius:50%;background:'+(active?'#f1c40f':'transparent')+';cursor:pointer;box-sizing:border-box"></button>';
 }
 function inventoryReportPeriods() {
@@ -524,7 +524,7 @@ function renderGeneratorsView() {
                             ${efBtn('motoHoursDay', 'Норма мотог.')}
                         </div>
                     </th>
-                    <th style="padding:6px 2px;width:78px;min-width:78px;white-space:normal;overflow:visible;">№ Д/Л${inventoryNumberedToggle('generators')}<input type="search" id="filter-gen-waybill" aria-label="Пошук за номером дорожнього листа" placeholder="Фільтр..." value="${escapeHtml(generatorsFilters.waybillNumber || '')}" oninput="updateGenFilter('waybillNumber',this.value)" style="display:block!important;width:100%;min-width:0;box-sizing:border-box;font-size:11px;margin-top:4px;height:21px"></th>
+                    <th style="padding:6px 2px;width:78px;min-width:78px;white-space:normal;overflow:visible;">№ А/Л${inventoryNumberedToggle('generators')}<input type="search" id="filter-gen-waybill" aria-label="Пошук за номером агрегатного листа" placeholder="Фільтр..." value="${escapeHtml(generatorsFilters.waybillNumber || '')}" oninput="updateGenFilter('waybillNumber',this.value)" style="display:block!important;width:100%;min-width:0;box-sizing:border-box;font-size:11px;margin-top:4px;height:21px"></th>
                     <th style="padding:6px 4px;min-width:100px;width:100px;white-space:normal!important;overflow:visible!important"><div style="display:flex;justify-content:center;align-items:center;gap:4px">Служба ${efBtn('service','Служба')}</div><input type="search" id="filter-gen-service" aria-label="Фільтр за службою" list="generator-service-options" placeholder="Фільтр..." value="${escapeHtml(generatorsFilters.service || '')}" oninput="updateGenFilter('service',this.value)" style="display:block!important;width:100%;min-width:0;box-sizing:border-box;font-size:11px;padding:2px;margin-top:3px;height:21px;border:1px solid #1b5e20;border-radius:2px"></th>
                     <th style="padding: 6px 4px; width: 90px; min-width: 90px;">
                         <div style="display: flex; align-items: center; justify-content: center; gap: 4px;">

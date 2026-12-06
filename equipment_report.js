@@ -855,12 +855,32 @@ function mergeFluidMaps(targetMap, sourceMap) {
     return targetMap;
 }
 
-function filterEquipmentReportItems(items, subdivision = 'all', model = '', serial = '', waybill = '', category = 'all') {
+function equipmentReportNumberedOnly() {
+    return localStorage.getItem('equipment_report_numbered_only') === 'true';
+}
+function toggleEquipmentReportNumberedOnly() {
+    saveCurrentEquipmentReportSilently();
+    localStorage.setItem('equipment_report_numbered_only', String(!equipmentReportNumberedOnly()));
+    renderEquipmentReportView();
+}
+function updateEquipmentReportNumberedToggle() {
+    const button = document.getElementById('eq-report-numbered-toggle');
+    if (!button) return;
+    const active = equipmentReportNumberedOnly();
+    const title = active ? 'Показати також агрегати без № А/Л' : 'Приховати агрегати без № А/Л';
+    button.setAttribute('aria-pressed', String(active));
+    button.setAttribute('aria-label', title);
+    button.title = title;
+    button.style.background = active ? '#f1c40f' : 'transparent';
+}
+
+function filterEquipmentReportItems(items, subdivision = 'all', model = '', serial = '', waybill = '', category = 'all', numberedOnly = false) {
     const normalize = normalizeEquipmentGeneratorSearch;
     const waybillQuery = normalize(waybill);
     return items.filter(item => {
         const unit = String(item.subdivision || '').trim();
-        return (category === 'all' || item.category === category) &&
+        return (!numberedOnly || String(item.waybillNumber ?? '').trim() !== '') &&
+            (category === 'all' || item.category === category) &&
             (subdivision === 'all' || (subdivision === '__unassigned__' ? !unit : unit === subdivision)) &&
             normalize(item.model).includes(normalize(model)) && normalize(item.serialNumber).includes(normalize(serial)) &&
             normalize(item.waybillNumber).includes(waybillQuery);
@@ -921,7 +941,8 @@ function renderEquipmentReportView() {
     const modelQuery = document.getElementById('eq-report-model-search')?.value || '';
     const serialQuery = document.getElementById('eq-report-serial-search')?.value || '';
     const waybillQuery = document.getElementById('eq-report-waybill-search')?.value || '';
-    const filteredItems = filterEquipmentReportItems(items, selectedSub, modelQuery, serialQuery, waybillQuery, categoryQuery);
+    updateEquipmentReportNumberedToggle();
+    const filteredItems = filterEquipmentReportItems(items, selectedSub, modelQuery, serialQuery, waybillQuery, categoryQuery, equipmentReportNumberedOnly());
     const resultStatus = document.getElementById('eq-report-search-status');
     if (resultStatus) resultStatus.textContent = `Знайдено: ${filteredItems.length} із ${items.length}` + (filteredItems.length ? '' : '. Змініть або очистьте фільтри.');
 
@@ -986,7 +1007,7 @@ function renderEquipmentReportView() {
             <td style="text-align: center;" class="eq-row-fuel-type">${equipmentReportEscape(item.fuelType)}</td>
             <td><input type="text" class="eq-rep-input" data-id="${item.uniqueId}" data-field="prevFuel" value="${itemData.prevFuel || ''}" style="width: 100%; text-align: center; border: 1px solid #ccc; padding: 4px; ${itemData._autoCarried ? 'background-color: #f0fdf4;' : ''}" ${eqLock}></td>
             <td><input type="text" class="eq-rep-input" data-id="${item.uniqueId}" data-field="prevOil" value="${itemData.prevOil || ''}" style="width: 100%; text-align: center; border: 1px solid #ccc; padding: 4px;" ${eqLock}></td>
-            <td><input type="text" class="eq-rep-input table-cell-input" data-id="${equipmentReportEscape(item.uniqueId)}" data-field="waybillNumber" aria-label="№ Д/Л" value="${equipmentReportEscape(itemData.waybillNumber)}" ${eqLock}></td>
+            <td><input type="text" class="eq-rep-input table-cell-input" data-id="${equipmentReportEscape(item.uniqueId)}" data-field="waybillNumber" aria-label="№ А/Л" value="${equipmentReportEscape(itemData.waybillNumber)}" ${eqLock}></td>
             <td><input type="text" class="eq-rep-input" data-id="${item.uniqueId}" data-field="p1Fuel" value="${itemData.p1Fuel || ''}" style="width: 100%; text-align: center; border: 1px solid #ccc; padding: 4px;" ${eqLock}></td>
             <td><input type="text" class="eq-rep-input" data-id="${item.uniqueId}" data-field="p1Oil" value="${itemData.p1Oil || ''}" style="width: 100%; text-align: center; border: 1px solid #ccc; padding: 4px;" ${eqLock}></td>
             <td><input type="text" class="eq-rep-input eq-refuel-date" inputmode="numeric" oninput="formatEquipmentRefuelDates(this, event)" autocomplete="off" data-id="${equipmentReportEscape(item.uniqueId)}" data-field="p1Date" data-year="${equipmentReportEscape(itemData.p1DateYear)}" aria-label="Дати заправок за 1-й період" value="${equipmentReportEscape(itemData.p1Date)}" ${eqLock}></td>
@@ -1136,7 +1157,7 @@ function updateEquipmentReportTotals() {
     if (subFilterEl && subFilterEl.value !== 'all') {
         footerLabel = `ВСЬОГО ПО ПІДРОЗДІЛУ (${subFilterEl.value === '__unassigned__' ? 'Без підрозділу' : equipmentReportEscape(subFilterEl.value)}):`;
     }
-    if (document.getElementById('eq-report-model-search')?.value || document.getElementById('eq-report-serial-search')?.value ||
+    if (equipmentReportNumberedOnly() || document.getElementById('eq-report-model-search')?.value || document.getElementById('eq-report-serial-search')?.value ||
         document.getElementById('eq-report-waybill-search')?.value ||
         (document.getElementById('eq-report-category-search')?.value || 'all') !== 'all') {
         footerLabel = 'ВСЬОГО ЗА ФІЛЬТРОМ:';

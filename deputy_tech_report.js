@@ -34,7 +34,7 @@ function deputyTechReceiptDetails(target) {
             if(target.service&&deputyTechService(item)!==target.service)continue;
             const row=data[item.uniqueId];if(!row||row._excluded||!fuelMatches(item.fuelType))continue;
             const amount=groups.reduce((sum,g)=>sum+evaluateExpression(row['p'+g+'Fuel']),0);
-            if(amount)entries.push({kind:'equipment',id:item.uniqueId,label:item.category+' · '+item.model+' · '+(item.serialNumber||'без серійного номера')+' · № Д/Л '+(item.waybillNumber||'—'),subdivision:item.subdivision,period,amount});
+            if(amount)entries.push({kind:'equipment',id:item.uniqueId,label:item.category+' · '+item.model+' · '+(item.serialNumber||'без серійного номера')+' · № А/Л '+(item.waybillNumber||'—'),subdivision:item.subdivision,period,amount});
         }
     }
     return entries;

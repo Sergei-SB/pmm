@@ -309,3 +309,16 @@ test('Equipment report always groups new and restored rows by category without c
     assert.deepEqual(Array.from(c.getEquipmentReportItems(period),item=>item.uniqueId),expected);
     assert.deepEqual(Array.from(c.getEquipmentReportItems(period,true),item=>item.uniqueId),expected);
 });
+
+ test('Numbered report filter combines with category and treats whitespace as missing without losing zero',()=>{
+ const {c}=fixture();
+ const rows=[{category:'Генератор',model:'A',waybillNumber:'  '},{category:'Генератор',model:'B',waybillNumber:0},{category:'Помпа',model:'C',waybillNumber:'153'}];
+ assert.equal(c.filterEquipmentReportItems(rows).length,3);
+ assert.equal(c.filterEquipmentReportItems(rows,'all','','','','all',true).length,2);
+ assert.equal(c.filterEquipmentReportItems(rows,'all','','','','Генератор',true)[0].model,'B');
+ const {values}=fixture();
+ let saves=0,renders=0;c.saveCurrentEquipmentReportSilently=()=>saves++;c.renderEquipmentReportView=()=>renders++;
+ c.toggleEquipmentReportNumberedOnly();assert.equal(c.equipmentReportNumberedOnly(),true);
+ c.toggleEquipmentReportNumberedOnly();assert.equal(c.equipmentReportNumberedOnly(),false);
+ assert.equal(saves,2);assert.equal(renders,2);
+});

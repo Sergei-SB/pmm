@@ -668,7 +668,7 @@
                             <th rowspan="2" style="padding: 6px 4px; min-width: 140px;">Серійний номер<input class="eq-report-search" id="eq-report-serial-search" type="search" aria-label="Пошук за серійним номером" placeholder="Введіть цифри або букви…" autocomplete="off" oninput="changeEquipmentReportFilter('serial',this.value)" style="display:block;width:100%;margin-top:5px;padding:4px;box-sizing:border-box"></th>
                             <th rowspan="2">Тип<br>пал.</th>
                             <th colspan="2">Залишки на <span class="eq-rep-start">01.10</span></th>
-                            <th rowspan="2" scope="col" style="padding: 6px 4px; min-width: 70px;">№ Д/Л<input class="eq-report-search" id="eq-report-waybill-search" type="search" aria-label="Пошук за № Д/Л" placeholder="Номер…" autocomplete="off" oninput="changeEquipmentReportFilter('waybill',this.value)" style="display:block;width:100%;margin-top:5px;padding:4px;box-sizing:border-box"></th>
+                            <th rowspan="2" scope="col" style="padding: 6px 4px; min-width: 70px;">№ А/Л<button type="button" id="eq-report-numbered-toggle" onclick="toggleEquipmentReportNumberedOnly()" aria-label="Приховати агрегати без № А/Л" title="Приховати агрегати без № А/Л" aria-pressed="false" style="display:inline-block;vertical-align:middle;width:13px;height:13px;min-width:13px;padding:0;margin:0 0 0 3px;border:1px solid white;border-radius:50%;background:transparent;cursor:pointer;box-sizing:border-box"></button><input class="eq-report-search" id="eq-report-waybill-search" type="search" aria-label="Пошук за № А/Л" placeholder="Номер…" autocomplete="off" oninput="changeEquipmentReportFilter('waybill',this.value)" style="display:block;width:100%;margin-top:5px;padding:4px;box-sizing:border-box"></th>
                             <th colspan="3">Заправка <span class="eq-rep-p1-label">1-10.10</span></th>
                             <th colspan="3">Заправка <span class="eq-rep-p2-label">11-20.10</span></th>
                             <th colspan="3">Заправка <span class="eq-rep-p3-label">21-31.10</span></th>
@@ -864,16 +864,16 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
     <script src="cars.js?v=20261205-vehicle-types"></script>
     <script src="formulas.js?v=20261128-miles-16"></script>
-    <script src="report.js?v=20261204-compact-receipts"></script>
-    <script src="deputy_tech_report.js?v=20261206-service-reports"></script>
+    <script src="report.js?v=20261206-aggregate-number-filter"></script>
+    <script src="deputy_tech_report.js?v=20261206-aggregate-number-filter"></script>
     <script src="excel_filter.js?v=20261024-pumps"></script>
     <script src="table_tooltips.js?v=20261116"></script>
     <script src="equipment_limits.js?v=20261130-model-copy-links"></script>
-    <script src="generators.js?v=20261205-waybill-identities"></script>
-    <script src="webasto.js?v=20261205-numbered-toggle"></script>
-    <script src="heaters.js?v=20261205-numbered-toggle"></script>
-    <script src="chainsaws.js?v=20261205-numbered-toggle"></script>
-    <script src="pumps.js?v=20261205-numbered-toggle"></script>
+    <script src="generators.js?v=20261206-aggregate-number-filter"></script>
+    <script src="webasto.js?v=20261206-aggregate-number-filter"></script>
+    <script src="heaters.js?v=20261206-aggregate-number-filter"></script>
+    <script src="chainsaws.js?v=20261206-aggregate-number-filter"></script>
+    <script src="pumps.js?v=20261206-aggregate-number-filter"></script>
     <script src="utils.js?v=20261128-decimal-consumption"></script>
     <script src="car_details_view.js?v=20261128-decimal-consumption"></script>
     <script src="role_login.js?v=20261125-card-sharing"></script>
@@ -885,7 +885,7 @@
     <script src="admin_layout.js?v=20261026-dual-admin"></script>
     <script src="permissions_registry.js"></script>
     <script src="broadcast_mail.js?v=20261114-developer-recipient"></script>
-    <script src="equipment_report.js?v=20261204-exact-transfer"></script>
+    <script src="equipment_report.js?v=20261206-aggregate-number-filter"></script>
     <script src="equipment_range_report.js?v=20261117"></script>
     <script src="driver_routes.js?v=20261128-miles-16"></script>
     <script src="route_trailer.js?v=20261110-daily-routes"></script>
@@ -893,8 +893,8 @@
     <script src="app.js?v=20261205-vehicle-types"></script>
     <script src="card_sharing.js?v=20261129-period-carry"></script>
     <script src="app2.js?v=20261129-period-carry"></script>
-    <script src="aggregates_calc.js?v=20261205-opening-distribution"></script>
-    <script src="equipment_work_sheet.js?v=20261206-back-button"></script>
+    <script src="aggregates_calc.js?v=20261206-aggregate-number-filter"></script>
+    <script src="equipment_work_sheet.js?v=20261206-aggregate-number-filter"></script>
     <script src="destroyed_equipment.js?v=20261024-pumps"></script>
     <script src="pdf_links.js?v=20261113-share-sync"></script>
     <script src="documents.js?v=20261113-page"></script>
