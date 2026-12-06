@@ -394,6 +394,7 @@ function switchView(viewName) {
         }
     }
 
+    window.closeAggregateWorkSheet?.();
     document.querySelectorAll('.view-section').forEach(sec => {
         sec.classList.remove('active');
         sec.style.removeProperty('display');

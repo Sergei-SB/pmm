@@ -445,6 +445,7 @@ function aggregateSheetApplyReceipts(row,receipts,opening,month) {
         const seed=aggregateSheetTemplateSeed(row,month,opening,rate,oil,receipts.entries);
         if(seed.problem){errors.textContent=seed.problem;return;}
         frame.onload=()=>{
+            if(!frame.isConnected||current?.root!==root)return;
             child=frame.contentWindow;
             try {
                 child._aggregateCalcStateKey=key;child._aggregateCalcYear=month.slice(0,4);child._aggregateReceiptRowCount=6;
@@ -573,7 +574,7 @@ function aggregateSheetApplyReceipts(row,receipts,opening,month) {
                     }
                     if(closing!==null){
                         const fresh=readEquipmentReportData(period);
-                        if(reportFingerprint(fresh[id])===(current.base??base)){
+                        if(reportFingerprint(fresh[id])===(current?.base??base)){
                             const entry=fresh[id]||{};
                             if(String(entry.nextFuel??'')!==String(closing)){
                                 fresh[id]={...entry,nextFuel:String(closing)};
@@ -588,6 +589,7 @@ function aggregateSheetApplyReceipts(row,receipts,opening,month) {
                 };
                 current.signature=signature();
                 current.refresh=()=>{
+                    if(current?.root!==root||!frame.isConnected||!location.hash.startsWith('#aggregate-work-sheet?'))return;
                     if(current.signature===signature())return;
                     if(child.document.activeElement?.matches('input,select,textarea'))return;
                     current=null;openFromHash();
@@ -766,11 +768,22 @@ function aggregateSheetApplyReceipts(row,receipts,opening,month) {
     window.refreshAggregateWorkSheet=()=>current?.refresh?.();
     window.addEventListener('beforeunload',()=>current?.persist?.());
     window.addEventListener('hashchange',openFromHash);
+    window.closeAggregateWorkSheet=()=>{
+        const previous=current;
+        if(previous)previous.refresh=null;
+        if(location.hash.startsWith('#aggregate-work-sheet?'))history.replaceState(null,'',location.pathname+location.search);
+        previous?.persist?.();current=null;
+        document.getElementById('aggregate-work-sheet-page')?.remove();
+        document.body.classList.remove('aggregate-sheet-active');style.remove();
+    };
     document.addEventListener('click',event=>{
-        if(current&&event.target.closest('.nav-btn')){
-            current.persist?.();current.root.remove();document.body.classList.remove('aggregate-sheet-active');style.remove();
-            history.replaceState(null,'',location.pathname+location.search);current=null;
+        if(event.target.closest('.nav-btn'))window.closeAggregateWorkSheet();
+    },true);
+    document.addEventListener('DOMContentLoaded',()=>{
+        const navigation=window.performance?.getEntriesByType?.('navigation')?.[0];
+        if(navigation?.type==='reload'&&location.hash.startsWith('#aggregate-work-sheet?')){
+            window.closeAggregateWorkSheet();window.switchView?.('base');return;
         }
+        setTimeout(openFromHash,250);
     });
-    document.addEventListener('DOMContentLoaded',()=>setTimeout(openFromHash,250));
 })();
