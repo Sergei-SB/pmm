@@ -36,3 +36,15 @@ test('Daily mode retains mil and matches the same single-day fuel calculation',(
  const r=c.calculateDailyRoutes([row],10,[1,2,3,4],true);
  assert.equal(r.groups[0].distance,198);assert.equal(r.groups[0].isMiles,true);assert.equal(r.totalFuel,27.69);
 });
+
+test('GYURZA and NOVATOR use HMMWV percentages with kilometres and no 1.6 conversion',()=>{
+ const c=fixture(),source=fs.readFileSync(path.join(__dirname,'../app.js'),'utf8');
+ vm.runInContext(source.match(/function calculateHmmwvFuel\([\s\S]*?\n\}/)[0],c);
+ const r=c.calculateHmmwvFuel(100,18,false);
+ assert.equal(r.highwayMiles,79);assert.equal(r.bzMiles,21);
+ assert.ok(Math.abs(r.highwayFuel-13.509)<1e-9);assert.ok(Math.abs(r.bzFuel-4.536)<1e-9);
+ assert.ok(Math.abs(r.totalFuel-18.045)<1e-9);assert.equal(Math.round(r.totalFuel),18);
+ assert.ok(Math.abs(c.calculateHmmwvFuel(100,18).totalFuel-r.totalFuel*1.6)<1e-9);
+ assert.equal(c.calculateHmmwvFuel(0,18,false).totalFuel,0);
+ assert.ok(source.includes("['hmmwv','новатор','gyurza'].includes(group) ? calculateHmmwvFuel(totalKm, baseConsumption, !armoredKm)"));
+});

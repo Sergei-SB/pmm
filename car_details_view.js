@@ -575,7 +575,9 @@ function renderCarPeriodsAndStats(car, onMileage, render = !onMileage) {
 
                 // 2. Розрахунок за формулами маршрутів для цього періоду
                 if (!periodSpent && cardObj && Array.isArray(cardObj.rows) && cardObj.rows.length > 0 && typeof calculateRouteFuel === 'function') {
-                    const cRes = calculateRouteFuel(cardObj.rows, car.consumption, car.formulas, car.isMiles);
+                    const armoredKm = [car.vehicleType, car.category].some(value => ['новатор','novator','gyurza'].includes(String(value||'').trim().toLowerCase()));
+                    const distance = cardObj.rows.reduce((sum, row) => sum + (parseFloat(row.inputs?.[5] ?? row.km ?? row.totalKm) || 0), 0);
+                    const cRes = armoredKm ? calculateHmmwvFuel(distance, car.consumption, false) : calculateRouteFuel(cardObj.rows, car.consumption, car.formulas, car.isMiles);
                     if (cRes && cRes.totalFuel > 0) {
                         periodSpent = cRes.totalFuel;
                     }

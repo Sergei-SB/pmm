@@ -691,8 +691,8 @@ function updateCarVehicleType(carId, newType) {
         if (newType === 'hmmwv') {
             car.category = 'hmmwv';
             car.isMiles = true;
-        } else if (newType === 'новатор') car.category = 'novator';
-        else if (newType === 'gyurza') car.category = 'gyurza';
+        } else if (newType === 'новатор') {car.category = 'novator';car.isMiles = false;}
+        else if (newType === 'gyurza') {car.category = 'gyurza';car.isMiles = false;}
         else if (newType === 'мотоцикл') car.category = 'motorcycle';
         else if (newType === 'квадроцикл') car.category = 'quad';
         else if (newType === 'вантажний') car.category = 'truck';
@@ -1152,11 +1152,12 @@ function addRouteRow(routeName = 'Виконання БЗ Харків', dateVal
     }
 }
 
-function calculateHmmwvFuel(miles, rate) {
+function calculateHmmwvFuel(miles, rate, isMiles = true) {
+    const multiplier = isMiles ? 1.6 : 1;
     const bzMiles = Math.round(miles * 0.21);
     const highwayMiles = miles - bzMiles;
-    const highwayFuel = highwayMiles * 1.6 * rate / 100 * 0.95;
-    const bzFuel = bzMiles * 1.6 * rate / 100 * 1.2;
+    const highwayFuel = highwayMiles * multiplier * rate / 100 * 0.95;
+    const bzFuel = bzMiles * multiplier * rate / 100 * 1.2;
     return {highwayMiles, bzMiles, highwayFuel, bzFuel, totalFuel: highwayFuel + bzFuel, calculatedResults: []};
 }
 
@@ -1338,7 +1339,7 @@ function updateRouteTotals(renderRestoredDays = false) {
 
     let baseRate = baseConsumption * (1 + markupPercent / 100);
 
-    const hmmwvResult = group === 'hmmwv' ? calculateHmmwvFuel(totalKm, baseConsumption) : null;
+    const hmmwvResult = ['hmmwv','новатор','gyurza'].includes(group) ? calculateHmmwvFuel(totalKm, baseConsumption, !armoredKm) : null;
     let dailyResult = null;
     if (!hmmwvResult && window.isDailyRouteCalculation?.()) {
         const dailyFormulas = carFormulas.filter(id => id !== 7);
@@ -1464,7 +1465,7 @@ function updateRouteTotals(renderRestoredDays = false) {
         if (hmmwvResult) {
             const {highwayMiles, bzMiles, highwayFuel, bzFuel} = hmmwvResult;
             const distance = (miles, modifier, fuel) =>
-                `${number(miles)} × 1,6 × ${number(baseConsumption)} / 100 ${modifier} = ${number(fuel)} л`;
+                `${number(miles)}${armoredKm ? '' : ' × 1,6'} × ${number(baseConsumption)} / 100 ${modifier} = ${number(fuel)} л`;
             formulasContainer.innerHTML =
                 summaryRow('Траса', distance(highwayMiles, '− 5%', highwayFuel)) +
                 summaryRow('БЗ', distance(bzMiles, '+ 20%', bzFuel));
