@@ -23,7 +23,7 @@ const VEHICLE_CATEGORIES = {
 const TOWED_VEHICLE_TYPES = {trailer: 'причіп', laffette: 'лафета'};
 
 function isHmmwvCar(car) {
-    return [car?.vehicleType, car?.category].some(value => String(value ?? '').trim().toLowerCase() === 'hmmwv');
+    return [car?.vehicleType, car?.category].some(value => String(value ?? '').trim().toLowerCase() === 'hmmwv') || (/^\s*HMMWV(?:\s|$)/i.test(String(car?.model||'')) && [car?.category,car?.vehicleType].every(value => !value || ['truck','passenger','вантажний','легковий','miles'].includes(String(value).trim().toLowerCase())));
 }
 
 function getTowedVehicleCategory(car) {

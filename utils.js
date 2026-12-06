@@ -105,6 +105,7 @@ function openAddCarModal() {
         SUV: "Позашляховики",
         MINIBUS: "Мікроавтобуси",
         MILES: "Автомобілі з милями",
+        HMMWV: "HMMWV", NOVATOR: "НОВАТОР", GYURZA: "GYURZA",
         HQ: "Штабні автомобілі",
         SPECIAL: "Спецтехніка",
         MOTORCYCLE: "Мотоцикли",
@@ -288,6 +289,8 @@ function executeAddCarWithCategory(categoryKey, vehicleTypeStr, categoryDisplayN
     const upperKey = (categoryKey || 'PASSENGER').toUpperCase();
 
     if (upperKey === 'HMMWV') vehicleTypeStr = 'hmmwv';
+    if (upperKey === 'NOVATOR') vehicleTypeStr = 'новатор';
+    if (upperKey === 'GYURZA') vehicleTypeStr = 'gyurza';
 
     let assignedFormulas = [1, 2, 3, 4];
     if (upperKey === 'TRUCK' || upperKey === 'SPECIAL' || upperKey === 'ADBLUE' || upperKey === 'MINIBUS' ||
@@ -436,7 +439,7 @@ function applyCategoryChangesToCar(car, newCategoryKey) {
     }
 
     car.formulas = assignedFormulas;
-    car.vehicleType = upperKey === 'HMMWV' ? 'hmmwv' : vehicleTypeUA;
+    car.vehicleType = ({HMMWV:'hmmwv',NOVATOR:'новатор',GYURZA:'gyurza'})[upperKey] || vehicleTypeUA;
     car.hasAdBlue = (upperKey === 'ADBLUE');
     car.isMiles = upperKey === 'MILES' || upperKey === 'HMMWV';
 

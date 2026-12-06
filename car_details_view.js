@@ -7,21 +7,26 @@ window.activeReportCarId = null;
 // Допоміжна функція для визначення ключа категорії автомобіля
 function resolveCarCategoryKey(car) {
     if (!car) return 'passenger';
+    const explicitType = String(car.vehicleType || '').trim().toLowerCase();
+    const namedTypes = {'новатор':'novator','novator':'novator','gyurza':'gyurza','гюрза':'gyurza'};
+    if(namedTypes[explicitType])return namedTypes[explicitType];
+    const explicitCategory=String(car.category||'').trim().toLowerCase();
+    if(['novator','gyurza'].includes(explicitCategory))return explicitCategory;
     if (isHmmwvCar(car)) return 'hmmwv';
     const towedCategory = getTowedVehicleCategory(car);
     if (towedCategory) return towedCategory;
     const cat = String(car.category || '').toLowerCase().trim();
     if (cat === 'adblue' || cat === 'truck_adblue') return 'adblue';
 
+    const validKeys = ['passenger', 'adblue', 'suv', 'minibus', 'miles', 'hq', 'special', 'motorcycle', 'quad', 'novator', 'gyurza', 'hmmwv'];
+    if (validKeys.includes(cat)) {
+        return cat;
+    }
+
     // Для вантажних автомобілів: якщо є AdBlue -> adblue, якщо немає -> truck
     const isTruckLike = (cat === 'truck' || String(car.vehicleType || '').toLowerCase().includes('вантаж'));
     if (isTruckLike) {
         return car.hasAdBlue ? 'adblue' : 'truck';
-    }
-
-    const validKeys = ['passenger', 'truck', 'adblue', 'suv', 'minibus', 'miles', 'hq', 'special', 'motorcycle', 'quad'];
-    if (validKeys.includes(cat)) {
-        return cat;
     }
 
     // Якщо car.category порожнє або українською — визначаємо за властивостями авто
@@ -44,6 +49,7 @@ function ensureCategoryDropdownsPopulated() {
         SUV: "Позашляховики",
         MINIBUS: "Мікроавтобуси",
         MILES: "Автомобілі з милями",
+        HMMWV: "HMMWV", NOVATOR: "НОВАТОР", GYURZA: "GYURZA",
         HQ: "Штабні автомобілі",
         SPECIAL: "Спецтехніка",
         MOTORCYCLE: "Мотоцикли",
