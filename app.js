@@ -1494,7 +1494,7 @@ function updateRouteTotals(renderRestoredDays = false) {
                 `${number(miles)}${armoredKm ? '' : ' × 1,6'} × ${number(baseConsumption)} / 100 ${modifier} = ${number(fuel)} л`;
             formulasContainer.innerHTML = group === 'gyurza'
                 ? summaryRow('Траса', number(highwayMiles)+' × 19 / 100 = '+number(highwayFuel)+' л') +
-                  summaryRow('БЗ', '<input type="number" id="gyurza-bz-km" min="0" max="'+totalKm+'" step="0.1" value="'+bzMiles+'" aria-label="Пробіг БЗ, км" oninput="updateGyurzaBzDistance(this)" style="width:65px;box-sizing:border-box;text-align:center" '+(document.getElementById('fuel-start')?.disabled?'disabled':'')+'> × 24,6 / 100 = '+number(bzFuel)+' л')
+                  summaryRow('БЗ', '<input type="number" id="gyurza-bz-km" min="0" max="'+totalKm+'" step="0.1" value="'+bzMiles+'" aria-label="Пробіг БЗ, км" oninput="updateGyurzaBzDistance(this)" style="width:'+Math.max(1,String(bzMiles).length)+'ch;min-width:1ch;box-sizing:content-box;text-align:left;padding:0;margin:0;border:0!important;border-radius:0;outline:none!important;box-shadow:none!important;background:transparent;color:inherit;font:inherit;line-height:inherit;appearance:textfield;-moz-appearance:textfield" '+(document.getElementById('fuel-start')?.disabled?'disabled':'')+'> × 24,6 / 100 = '+number(bzFuel)+' л')
                 : summaryRow('Траса', distance(highwayMiles, '− 5%', highwayFuel)) +
                   summaryRow('БЗ', distance(bzMiles, '+ 20%', bzFuel));
             fuelTotal = `${number(highwayFuel)} + ${number(bzFuel)}`;
