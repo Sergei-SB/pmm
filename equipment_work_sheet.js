@@ -523,7 +523,7 @@ function aggregateSheetApplyReceipts(row,receipts,opening,month) {
                 };
                 if(!canEdit)child.saveAggCalcState=()=>{};
                 child.renderAggregatesCalcView();
-                const openingInfo=child.document.createElement('p');openingInfo.style.cssText='margin:0 0 8px;font-size:12px;color:#2c3e50';openingInfo.textContent='Залишок з попереднього місяця: '+fmt(opening)+' л'+(child._openingBalancePeriod?' · розподіляється з 1 числа до першої заправки.':'');child.document.querySelector('h3')?.parentElement.after(openingInfo);
+                const openingInfo=child.document.createElement('p');openingInfo.style.cssText='margin:0 0 8px;font-size:12px;color:#2c3e50';openingInfo.textContent='Залишок з попереднього місяця: '+fmt(opening)+' л'+(child._openingBalancePeriod?' · враховано з 1 числа; невитрачене пальне переходить до заправки.':'');child.document.querySelector('h3')?.parentElement.after(openingInfo);
                 const rowLocks={...row._rowLocks};
                 child._lockedPeriodHours={};
                 if(!canEdit){

@@ -908,7 +908,7 @@ function aggregateScheduleStart(nextDate, receiptDate) {
     return Math.max(nextDate, receiptDate);
 }
 
-function aggregateOpeningHours(fuel,rate,days,limit,weights = Array(days).fill(1),integerHours = false) {
+function aggregateOpeningHours(fuel,rate,days,limit,weights = Array(days).fill(1),integerHours = false,allowPartial = false) {
     const weightSum=weights.reduce((sum,value)=>sum+value,0);
     const step=integerHours?100:1;
     const target=Math.round(fuel*100),max=Math.floor(limit*100/step)*step;
@@ -927,7 +927,7 @@ function aggregateOpeningHours(fuel,rate,days,limit,weights = Array(days).fill(1
         }
         states=next;
     }
-    const achievable=integerHours&&states.size?Math.max(...states.keys()):target;
+    const achievable=(integerHours||allowPartial)&&states.size?Math.max(...states.keys()):target;
     return states.get(achievable)?.hours||null;
 }
 
@@ -978,13 +978,24 @@ function triggerRecalc() {
         let targetFuelToSpend = periodSpent;
         if (targetFuelToSpend < 0) targetFuelToSpend = 0;
 
+        if(i===1&&window._openingBalancePeriod&&!window._openingPeriodLocked&&!isVerification&&!window._lockedPeriodHours?.[2]){
+            const receiptDays=Number(document.getElementById('b-days-2')?.value)||0;
+            const received=Number(document.getElementById('b-rec-2')?.value)||0;
+            const closing=document.getElementById('b-end-2')?.value;
+            const opening=Number(document.getElementById('b-start-1')?.value)||0;
+            if(receiptDays>0&&closing!==''&&closing!=null){
+                const totalFuel=Math.max(0,opening+received-Number(closing));
+                targetFuelToSpend=Math.min(opening,totalFuel*periodDays/(periodDays+receiptDays),hourlyRate*maxDailyHours*periodDays);
+                targetFuelToSpend=Math.floor(targetFuelToSpend*100+1e-8)/100;
+            }
+        }
         let periodDailyFuels = [];
         const periodHours = [];
 
         if(i===1&&window._openingBalancePeriod&&!window._openingPeriodLocked&&window._periodRandomSeeds[1]?.length!==periodDays){
-            window._periodRandomSeeds[1]=Array.from({length:periodDays},()=>0.5+Math.random());
+            window._periodRandomSeeds[1]=Array.from({length:periodDays},()=>0.95+Math.random()*0.1);
         }
-        const openingHours=i===1&&window._openingBalancePeriod&&!window._openingPeriodLocked?aggregateOpeningHours(targetFuelToSpend,hourlyRate,periodDays,maxDailyHours,window._periodRandomSeeds[1],isIntegerHours):null;
+        const openingHours=i===1&&window._openingBalancePeriod&&!window._openingPeriodLocked?aggregateOpeningHours(targetFuelToSpend,hourlyRate,periodDays,maxDailyHours,window._periodRandomSeeds[1].map(weight=>1+(weight-1)*0.1),isIntegerHours,true):null;
         if(openingHours){
             window._lockedPeriodHours ||= {};window._lockedPeriodHours[1]=Object.fromEntries(openingHours.map((hours,day)=>['1_'+day,hours]));
             periodHours.push(...openingHours);periodDailyFuels=openingHours.map(hours=>aggregateFuelForMode(hours,hourlyRate));
@@ -994,6 +1005,11 @@ function triggerRecalc() {
                 openingEnd.value=String(Math.round(((Number(openingStart.value)||0)-targetFuelToSpend)*100)/100);
                 openingEnd.dataset.manualEnd='true';
                 spentInput.value=String(Math.round(targetFuelToSpend*100)/100);
+                if(!isVerification&&!window._lockedPeriodHours?.[2]){
+                    const nextStart=document.getElementById('b-start-2'),nextEnd=document.getElementById('b-end-2'),nextSpent=document.getElementById('b-spent-2');
+                    if(nextStart)nextStart.value=openingEnd.value;
+                    if(nextSpent&&nextEnd?.value!==''&&nextEnd?.value!=null)nextSpent.value=String(Math.round((Number(openingEnd.value)+(Number(document.getElementById('b-rec-2')?.value)||0)-Number(nextEnd.value))*100)/100);
+                }
             }
         } else if (isVerification || window._lockedPeriodHours?.[i]) {
             let periodSpentSum = 0;
@@ -1022,7 +1038,7 @@ function triggerRecalc() {
                 window._periodRandomSeeds[i] = seedWeights.map(w => w / sumW * periodDays);
             }
 
-            const weights = window._periodRandomSeeds[i];
+            const weights = window._periodRandomSeeds[i].map(weight=>1+(weight-1)*0.1);
             let remainingWeight = weights.reduce((sum, weight) => sum + weight, 0);
             const hoursStep = isIntegerHours ? 1 : 0.1;
             const fuelStep = hourlyRate * hoursStep;
