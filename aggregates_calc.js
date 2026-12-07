@@ -908,15 +908,18 @@ function aggregateScheduleStart(nextDate, receiptDate) {
     return Math.max(nextDate, receiptDate);
 }
 
-function aggregateOpeningHours(fuel,rate,days,limit,weights = Array(days).fill(1)) {
+function aggregateOpeningHours(fuel,rate,days,limit,weights = Array(days).fill(1),integerHours = false) {
     const weightSum=weights.reduce((sum,value)=>sum+value,0);
-    const target=Math.round(fuel*100),max=Math.floor(limit*100);
+    const step=integerHours?100:1;
+    const target=Math.round(fuel*100),max=Math.floor(limit*100/step)*step;
     let states=new Map([[0,{hours:[],score:0}]]);
     for(let day=0;day<days;day++){
         const next=new Map();
         for(const [spent,state]of states){
             const remaining=target-spent,ideal=Math.min(max,Math.round(remaining*weights[day]/weights.slice(day).reduce((sum,value)=>sum+value,0)/rate));
-            const candidates=new Set([0,max]);for(let delta=-5;delta<=5;delta++)candidates.add(Math.max(0,Math.min(max,ideal+delta)));
+            const candidates=new Set([0,max]);
+            if(integerHours){for(let units=0;units<=max;units+=100)candidates.add(units);}
+            else for(let delta=-5;delta<=5;delta++)candidates.add(Math.max(0,Math.min(max,ideal+delta)));
             for(const units of candidates){
                 const cents=Math.round(units*rate+1e-8),total=spent+cents,score=state.score+(cents-target*weights[day]/weightSum)**2;
                 if(total<=target&&(!next.has(total)||score<next.get(total).score))next.set(total,{hours:[...state.hours,units/100],score});
@@ -924,7 +927,8 @@ function aggregateOpeningHours(fuel,rate,days,limit,weights = Array(days).fill(1
         }
         states=next;
     }
-    return states.get(target)?.hours||null;
+    const achievable=integerHours&&states.size?Math.max(...states.keys()):target;
+    return states.get(achievable)?.hours||null;
 }
 
 function triggerRecalc() {
@@ -980,11 +984,17 @@ function triggerRecalc() {
         if(i===1&&window._openingBalancePeriod&&!window._openingPeriodLocked&&window._periodRandomSeeds[1]?.length!==periodDays){
             window._periodRandomSeeds[1]=Array.from({length:periodDays},()=>0.5+Math.random());
         }
-        const openingHours=i===1&&window._openingBalancePeriod&&!window._openingPeriodLocked?aggregateOpeningHours(targetFuelToSpend,hourlyRate,periodDays,maxDailyHours,window._periodRandomSeeds[1]):null;
+        const openingHours=i===1&&window._openingBalancePeriod&&!window._openingPeriodLocked?aggregateOpeningHours(targetFuelToSpend,hourlyRate,periodDays,maxDailyHours,window._periodRandomSeeds[1],isIntegerHours):null;
         if(openingHours){
             window._lockedPeriodHours ||= {};window._lockedPeriodHours[1]=Object.fromEntries(openingHours.map((hours,day)=>['1_'+day,hours]));
             periodHours.push(...openingHours);periodDailyFuels=openingHours.map(hours=>aggregateFuelForMode(hours,hourlyRate));
             targetFuelToSpend=periodDailyFuels.reduce((sum,value)=>sum+value,0);
+            const openingStart=document.getElementById('b-start-1'),openingEnd=document.getElementById('b-end-1');
+            if(openingEnd&&openingStart){
+                openingEnd.value=String(Math.round(((Number(openingStart.value)||0)-targetFuelToSpend)*100)/100);
+                openingEnd.dataset.manualEnd='true';
+                spentInput.value=String(Math.round(targetFuelToSpend*100)/100);
+            }
         } else if (isVerification || window._lockedPeriodHours?.[i]) {
             let periodSpentSum = 0;
             for (let d = 0; d < periodDays; d++) {
