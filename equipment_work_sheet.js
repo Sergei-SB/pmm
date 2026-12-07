@@ -162,6 +162,33 @@ function aggregateSheetCanEdit(role,month,today) {
     return !['user','moderator'].includes(role)||month>=today;
 }
 
+function aggregateRepairMonthlySchedule(calc,month,opening,protectedSheet=false) {
+    if(protectedSheet||!Array.isArray(calc?.rows))return calc;
+    const next=JSON.parse(JSON.stringify(calc));
+    const active=next.rows.filter(row=>Number(row.days)>0||Number(row.rec)>0);
+    const foreign=active.filter(row=>/^\d{2}\.\d{2}$/.test(row.receiptDate||'')&&row.receiptDate.slice(3)!==month.slice(5));
+    let moved=false;
+    if(foreign.length&&foreign.length===active.filter(row=>row.receiptDate).length){
+        for(const row of next.rows){
+            const match=/^(\d{2})\.(\d{2})$/.exec(row.receiptDate||'');
+            if(!match)continue;
+            const date=new Date(Date.UTC(Number(month.slice(0,4)),Number(month.slice(5))-1,Number(match[1])));
+            if(date.toISOString().slice(0,7)!==month)return calc;
+            row.receiptDate=match[1]+'.'+month.slice(5);moved=true;
+        }
+    }
+    const values=Object.values(next.manualMotoHours||{}).map(Number).filter(Number.isFinite);
+    const uniform=values.length>1&&values.some(value=>value>0)&&values.every(value=>Math.abs(value-values[0])<0.000001);
+    if(moved||(next.scheduleRepairVersion!==1&&next.isVerification&&(!values.length||uniform))){
+        next.isVerification=false;next.manualMotoHours={};next.periodRandomSeeds={};delete next.calculatedDays;
+    }
+    next.scheduleRepairVersion=1;
+    if(Number(opening)>0&&next.rows[0]?.receiptDate==='01.'+month.slice(5)&&!Number(next.rows[0].rec)&&Number(next.rows[0].days)>0&&next.rows[1]?.receiptDate){
+        next.rows[0].openingBalancePeriod=true;next.rows[0].end='0';next.rows[0].spent=String(opening);next.rows[0].manualEnd=true;
+    }
+    return next;
+}
+
 function aggregateRepairOpeningBlock(calc,month,opening) {
     if(!calc?.rows?.[0]?.openingBalancePeriod)return calc;
     const match=/^(\d{2})\.(\d{2})$/.exec(calc.rows[1]?.receiptDate||'');
@@ -455,7 +482,14 @@ function aggregateSheetApplyReceipts(row,receipts,opening,month) {
                 draft=aggregateSharedRecord(key,draft,window.pmmSharedStateSnapshot,syncPending);
                 initial=aggregateSheetRestoreCalculator(draft,row._workSheet?.calculator,seed,!!window.pmmSharedStateSnapshot?.[key]||localStorage.getItem(key+':source')===base,opening);
                 if(preparedOpeningState?.id===id&&preparedOpeningState.month===month){initial=preparedOpeningState.state;preparedOpeningState=null;}
-                const openingPeriod=!canEdit||row._rowLocks?.[1]?null:aggregateOpeningPeriod(initial,month);
+                const protectedSchedule=!canEdit||Object.keys(row._rowLocks||{}).length>0;
+                const repaired=aggregateRepairMonthlySchedule(initial,month,opening,protectedSchedule);
+                if(JSON.stringify(repaired)!==JSON.stringify(initial)){
+                    const backupKey='aggregate_sheet_repair_backup_v1:'+month+':'+id;
+                    if(!localStorage.getItem(backupKey))localStorage.setItem(backupKey,JSON.stringify(initial));
+                    initial=repaired;
+                }
+                const openingPeriod=protectedSchedule?null:aggregateOpeningPeriod(initial,month);
                 if(openingPeriod)initial=openingPeriod;
                 if(canEdit&&!row._rowLocks?.[1])initial=aggregateRepairOpeningBlock(initial,month,opening);
                 child._aggregateReceiptRowCount=initial.rows[0]?.openingBalancePeriod?7:6;

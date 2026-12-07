@@ -35,6 +35,7 @@ function saveAggCalcState() {
         }
 
         const state = {
+            scheduleRepairVersion: loadAggCalcState()?.scheduleRepairVersion,
             waybillNumber: document.getElementById('agg-waybill-number')?.value || '',
             selectedAggIndex: window._selectedAggIndex !== undefined ? window._selectedAggIndex : 'custom',
             customAggText: window._customAggText || '',

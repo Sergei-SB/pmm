@@ -228,3 +228,5 @@ test('Opening 14 litres use varied daily hours with exact rounded fuel and repea
  assert.equal(Math.round(hours.reduce((sum,h)=>sum+c.aggregateFuelForMode(h,1.8),0)*100),1400);
  assert.deepEqual(Array.from(c.aggregateOpeningHours(14,1.8,4,12,weights)),Array.from(hours));
 });
+
+test('38 litre opening balance before fifth December is split across all four days under 12 hours',()=>{const {c}=fixture();const hours=c.aggregateOpeningHours(38,1,4,12,[0.6,1.4,0.8,1.2]);assert.ok(hours);assert.equal(hours.length,4);assert.ok(hours.every(h=>h>0&&h<=12));assert.ok(new Set(hours).size>1);assert.equal(Math.round(hours.reduce((sum,h)=>sum+c.aggregateFuelForMode(h,1),0)*100),3800);});
