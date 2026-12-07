@@ -460,6 +460,8 @@ function loadCarDataForActivePeriod() {
     }
 
     periodData = resolveCardPeriodCarry(previousSnapshot, periodData, prevKey);
+    window._armoredBzManual = periodData?.topFields?.armoredBzManual === true;
+    window._armoredBzDistance = window._armoredBzManual ? (periodData?.topFields?.armoredBzDistance ?? null) : null;
     window._gyurzaBzManual = periodData?.topFields?.gyurzaBzManual === true;
     window._gyurzaBzKm = window._gyurzaBzManual ? (periodData?.topFields?.gyurzaBzKm ?? null) : null;
     for (const [field, id] of [['fuelStart','fuel-start'],['adblueStart','adblue-start'],['odo1','odo-1']]) {
@@ -615,6 +617,8 @@ function saveCarRoutesForPeriod(periodToSave, carIdToSave, isManualSave = false)
     const savedAdblueLeftVal = hasAdBlue ? (document.getElementById('adblue-left')?.textContent?.trim() || '') : '';
 
     const topFields = {
+        armoredBzDistance: window._armoredBzManual ? (window._armoredBzDistance ?? null) : null,
+        armoredBzManual: window._armoredBzManual === true,
         gyurzaBzKm: window._gyurzaBzManual ? (window._gyurzaBzKm ?? null) : null,
         gyurzaBzManual: window._gyurzaBzManual === true,
         fuelStart: document.getElementById('fuel-start')?.value || '',

@@ -1159,9 +1159,10 @@ function addRouteRow(routeName = 'Виконання БЗ Харків', dateVal
     }
 }
 
-function calculateHmmwvFuel(miles, rate, isMiles = true) {
+function calculateHmmwvFuel(miles, rate, isMiles = true, bzDistance = null) {
     const multiplier = isMiles ? 1.6 : 1;
-    const bzMiles = Math.round(miles * 0.21);
+    const requestedBz=bzDistance==null||String(bzDistance).trim()===''?Math.round(miles*0.21):Number(String(bzDistance).replace(',','.'));
+    const bzMiles = Math.max(0,Math.min(miles,Number.isFinite(requestedBz)?requestedBz:0));
     const highwayMiles = miles - bzMiles;
     const highwayFuel = highwayMiles * multiplier * rate / 100 * 0.95;
     const bzFuel = bzMiles * multiplier * rate / 100 * 1.2;
@@ -1183,8 +1184,12 @@ function updateGyurzaBzDistance(input, commit = false) {
     if(!commit)return;
     if(raw!==''&&(!Number.isFinite(Number(normalized))||Number(normalized)<0||Number(normalized)>Number(input.max))){input.setCustomValidity('БЗ має бути від 0 до загального пробігу.');input.reportValidity();return;}
     input.setCustomValidity('');
-    window._gyurzaBzKm=raw===''?null:normalized;
-    window._gyurzaBzManual=raw!=='';
+    const car=(typeof carsData!=='undefined'?carsData:[]).find(row=>Number(row.id)===Number(currentCarId));
+    if(getCarGroup(car)==='gyurza'){
+        window._gyurzaBzKm=raw===''?null:normalized;window._gyurzaBzManual=raw!=='';
+    }else{
+        window._armoredBzDistance=raw===''?null:normalized;window._armoredBzManual=raw!=='';
+    }
     updateRouteTotals();
     if(typeof saveCarRoutesForPeriod==='function'&&typeof getStrictActivePeriod==='function')saveCarRoutesForPeriod(getStrictActivePeriod());
 }
@@ -1368,7 +1373,7 @@ function updateRouteTotals(renderRestoredDays = false) {
 
     let baseRate = baseConsumption * (1 + markupPercent / 100);
 
-    const hmmwvResult = group === 'gyurza' ? calculateGyurzaFuel(totalKm, window._gyurzaBzKm) : ['hmmwv','новатор'].includes(group) ? calculateHmmwvFuel(totalKm, baseConsumption, !armoredKm) : null;
+    const hmmwvResult = group === 'gyurza' ? calculateGyurzaFuel(totalKm, window._gyurzaBzKm) : ['hmmwv','новатор'].includes(group) ? calculateHmmwvFuel(totalKm, baseConsumption, !armoredKm, window._armoredBzDistance) : null;
     let dailyResult = null;
     if (!hmmwvResult && window.isDailyRouteCalculation?.()) {
         const dailyFormulas = carFormulas.filter(id => id !== 7);
@@ -1495,11 +1500,12 @@ function updateRouteTotals(renderRestoredDays = false) {
             const {highwayMiles, bzMiles, highwayFuel, bzFuel} = hmmwvResult;
             const distance = (miles, modifier, fuel) =>
                 `${number(miles)}${armoredKm ? '' : ' × 1,6'} × ${number(baseConsumption)} / 100 ${modifier} = ${number(fuel)} л`;
+            const bzInput='<input type="text" inputmode="decimal" id="gyurza-bz-km" min="0" max="'+totalKm+'" step="0.1" value="'+bzMiles+'" aria-label="Пробіг БЗ, '+(isMilesCar?'mil':'км')+'" oninput="updateGyurzaBzDistance(this)" onchange="updateGyurzaBzDistance(this,true)" onkeydown="if(event.keyCode===13){event.preventDefault();this.blur();}" style="width:'+Math.max(3,String(bzMiles).length+1)+'ch;min-width:3ch;box-sizing:content-box;text-align:left;padding:0;margin:0;border:0!important;border-radius:0;outline:none!important;box-shadow:none!important;background:#CFD0CA;color:inherit;font:inherit;line-height:inherit" '+(document.getElementById('fuel-start')?.disabled?'disabled':'')+'>';
             formulasContainer.innerHTML = group === 'gyurza'
                 ? summaryRow('Траса', number(highwayMiles)+' × 19 / 100 = '+number(highwayFuel)+' л') +
-                  summaryRow('БЗ', '<input type="text" inputmode="decimal" id="gyurza-bz-km" min="0" max="'+totalKm+'" step="0.1" value="'+bzMiles+'" aria-label="Пробіг БЗ, км" oninput="updateGyurzaBzDistance(this)" onchange="updateGyurzaBzDistance(this,true)" onkeydown="if(event.keyCode===13){event.preventDefault();this.blur();}" style="width:'+Math.max(3,String(bzMiles).length+1)+'ch;min-width:3ch;box-sizing:content-box;text-align:left;padding:0;margin:0;border:0!important;border-radius:0;outline:none!important;box-shadow:none!important;background:#CFD0CA;color:inherit;font:inherit;line-height:inherit;appearance:textfield;-moz-appearance:textfield" '+(document.getElementById('fuel-start')?.disabled?'disabled':'')+'> × 24,6 / 100 = '+number(bzFuel)+' л')
+                  summaryRow('БЗ', bzInput+' × 24,6 / 100 = '+number(bzFuel)+' л')
                 : summaryRow('Траса', distance(highwayMiles, '− 5%', highwayFuel)) +
-                  summaryRow('БЗ', distance(bzMiles, '+ 20%', bzFuel));
+                  summaryRow('БЗ', bzInput+(isMilesCar?' × 1,6':'')+' × '+number(baseConsumption)+' / 100 + 20% = '+number(bzFuel)+' л');
             fuelTotal = `${number(highwayFuel)} + ${number(bzFuel)}`;
         }
         const fuelType = /^АБ|^бензин/i.test(String(car?.fuelType ?? '').trim()) ? 'АБ' : 'ДП';

@@ -46,5 +46,5 @@ test('NOVATOR retains HMMWV percentages with kilometres and no 1.6 conversion',(
  assert.ok(Math.abs(r.totalFuel-18.045)<1e-9);assert.equal(Math.round(r.totalFuel),18);
  assert.ok(Math.abs(c.calculateHmmwvFuel(100,18).totalFuel-r.totalFuel*1.6)<1e-9);
  assert.equal(c.calculateHmmwvFuel(0,18,false).totalFuel,0);
- assert.ok(source.includes("['hmmwv','новатор'].includes(group) ? calculateHmmwvFuel(totalKm, baseConsumption, !armoredKm)"));
+ assert.ok(source.includes("['hmmwv','новатор'].includes(group) ? calculateHmmwvFuel(totalKm, baseConsumption, !armoredKm, window._armoredBzDistance)"));
 });
