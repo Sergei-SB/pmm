@@ -1174,7 +1174,7 @@ function calculateGyurzaFuel(km, bzKm) {
     const entered=bzKm==null||String(bzKm).trim()===''?Math.round(distance*0.21):Number(String(bzKm).replace(',','.'));
     const bzMiles=Math.max(0,Math.min(distance,Number.isFinite(entered)?entered:0));
     const highwayMiles=distance-bzMiles;
-    const highwayFuel=highwayMiles*19/100*0.95,bzFuel=bzMiles*24.6/100*1.2;
+    const highwayFuel=highwayMiles*19/100,bzFuel=bzMiles*24.6/100;
     return {highwayMiles,bzMiles,highwayFuel,bzFuel,totalFuel:highwayFuel+bzFuel,calculatedResults:[]};
 }
 function updateGyurzaBzDistance(input, commit = false) {
@@ -1502,8 +1502,8 @@ function updateRouteTotals(renderRestoredDays = false) {
                 `${number(miles)}${armoredKm ? '' : ' × 1,6'} × ${number(baseConsumption)} / 100 ${modifier} = ${number(fuel)} л`;
             const bzInput='<input type="text" inputmode="decimal" id="gyurza-bz-km" min="0" max="'+totalKm+'" step="0.1" value="'+bzMiles+'" aria-label="Пробіг БЗ, '+(isMilesCar?'mil':'км')+'" oninput="updateGyurzaBzDistance(this)" onchange="updateGyurzaBzDistance(this,true)" onkeydown="if(event.keyCode===13){event.preventDefault();this.blur();}" style="width:'+Math.max(3,String(bzMiles).length+1)+'ch;min-width:3ch;box-sizing:content-box;text-align:left;padding:0;margin:0;border:0!important;border-radius:0;outline:none!important;box-shadow:none!important;background:#CFD0CA;color:inherit;font:inherit;line-height:inherit" '+(document.getElementById('fuel-start')?.disabled?'disabled':'')+'>';
             formulasContainer.innerHTML = group === 'gyurza'
-                ? summaryRow('Траса', number(highwayMiles)+' × 19 / 100 − 5% = '+number(highwayFuel)+' л') +
-                  summaryRow('БЗ', bzInput+' × 24,6 / 100 + 20% = '+number(bzFuel)+' л')
+                ? summaryRow('Траса', number(highwayMiles)+' × 19 / 100 = '+number(highwayFuel)+' л') +
+                  summaryRow('БЗ', bzInput+' × 24,6 / 100 = '+number(bzFuel)+' л')
                 : summaryRow('Траса', distance(highwayMiles, '− 5%', highwayFuel)) +
                   summaryRow('БЗ', bzInput+(isMilesCar?' × 1,6':'')+' × '+number(baseConsumption)+' / 100 + 20% = '+number(bzFuel)+' л');
             fuelTotal = `${number(highwayFuel)} + ${number(bzFuel)}`;
