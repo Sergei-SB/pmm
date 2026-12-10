@@ -1038,7 +1038,7 @@ function triggerRecalc() {
                 window._periodRandomSeeds[i] = seedWeights.map(w => w / sumW * periodDays);
             }
 
-            const weights = window._periodRandomSeeds[i].map(weight=>1+(weight-1)*0.1);
+            const weights = window._periodRandomSeeds[i];
             let remainingWeight = weights.reduce((sum, weight) => sum + weight, 0);
             const hoursStep = isIntegerHours ? 1 : 0.1;
             const fuelStep = hourlyRate * hoursStep;
