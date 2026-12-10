@@ -956,6 +956,7 @@ function flushAllActiveSiteChangesToStorage() {
         if (typeof getHeatersList === 'function') getHeatersList();
         if (typeof getChainsawsList === 'function') getChainsawsList();
         if (typeof getPumpsList === 'function') getPumpsList();
+        if (typeof getHammersList === 'function') getHammersList();
 
         // 6. Якщо відкритий конструктор документа А4 — синхронізуємо поточні блоки
         const docModal = document.getElementById('doc-editor-modal');
@@ -1082,6 +1083,7 @@ window.exportFullDatabaseBackup = async function() {
                     heaters: allStorage['heaters_custom_data'] || [],
                     chainsaws: allStorage['chainsaws_custom_data'] || [],
                     pumps: allStorage['pumps_custom_data'] || [],
+                    hammers: allStorage['hammers_custom_data'] || [],
                     equipmentPeriods: allStorage['eq_saved_periods_list'] || []
                 },
                 aggregatesCalculatorState: allStorage['aggregates_calc_saved_state'] || null,
@@ -1275,6 +1277,7 @@ async function applyParsedJsonToStorage(parsed) {
             if (Array.isArray(eq.heaters)) localStorage.setItem('heaters_custom_data', JSON.stringify(eq.heaters));
             if (Array.isArray(eq.chainsaws)) localStorage.setItem('chainsaws_custom_data', JSON.stringify(eq.chainsaws));
             if (Array.isArray(eq.pumps)) localStorage.setItem('pumps_custom_data', JSON.stringify(eq.pumps));
+            if (Array.isArray(eq.hammers)) localStorage.setItem('hammers_custom_data', JSON.stringify(eq.hammers));
             if (Array.isArray(eq.equipmentPeriods)) localStorage.setItem('eq_saved_periods_list', JSON.stringify(eq.equipmentPeriods));
         }
         if (snap.aggregatesCalculatorState) {
@@ -1414,6 +1417,7 @@ function refreshAllModulesAfterImport() {
         if (typeof renderHeatersView === 'function' && typeof currentEquipmentTabName !== 'undefined' && currentEquipmentTabName === 'heaters') renderHeatersView();
         if (typeof renderChainsawsView === 'function' && typeof currentEquipmentTabName !== 'undefined' && currentEquipmentTabName === 'chainsaws') renderChainsawsView();
         if (typeof renderPumpsView === 'function' && typeof currentEquipmentTabName !== 'undefined' && currentEquipmentTabName === 'pumps') renderPumpsView();
+        if (typeof renderHammersView === 'function' && typeof currentEquipmentTabName !== 'undefined' && currentEquipmentTabName === 'hammers') renderHammersView();
         if (typeof renderAggregatesCalcView === 'function') renderAggregatesCalcView();
         if (typeof renderDestroyedEquipmentView === 'function') renderDestroyedEquipmentView();
         if (typeof renderCarDetailsData === 'function' && window.activeReportCarId) renderCarDetailsData();

@@ -122,6 +122,13 @@ function getAllEquipmentList() {
         if (Array.isArray(pumps)) pumps.filter(item => !/знищ/ui.test(String(item.note || item.comment || '')))
             .forEach(item => allEquipment.push({...item, category: 'Помпа'}));
     } catch(e) {}
+    // 5. Бензомолота — та сама схема норм і розрахунку, окремі збережені записи.
+    try {
+        const hammers = typeof getHammersList === 'function' ? getHammersList()
+            : JSON.parse(localStorage.getItem('hammers_custom_data') || '[]');
+        if (Array.isArray(hammers)) hammers.filter(item => !/знищ/ui.test(String(item.note || item.comment || '')))
+            .forEach(item => allEquipment.push({...item, category: 'Бензомолот'}));
+    } catch(e) {}
     return allEquipment;
 }
 

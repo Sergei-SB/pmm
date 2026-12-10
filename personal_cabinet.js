@@ -27,7 +27,7 @@
         return true;
     };
 
-    const equipmentSuffix = {generators: 'Generators', webasto: 'Webasto', heaters: 'Heaters', chainsaws: 'Chainsaws', pumps: 'Pumps'};
+    const equipmentSuffix = {generators: 'Generators', webasto: 'Webasto', heaters: 'Heaters', chainsaws: 'Chainsaws', pumps: 'Pumps', hammers: 'Hammers'};
     const isDeveloper = () => window.getCurrentAppRole?.() === 'developer';
     const canReviewKes = () => isDeveloper() && (!window.isPersonalCabinetActive() || developerPreview);
     const canPublishKes = () => isDeveloper() && developerPreview && window.isKesCabinetActive();

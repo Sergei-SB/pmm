@@ -81,7 +81,7 @@ function aggregateSharedRecord(key,localValue,snapshot,pending) {
 
 function aggregateSharedWaybills(snapshot) {
     const decode=record=>{if(record?.deleted)return null;try{return JSON.parse(typeof record==='string'?record:record?.value||'null');}catch(_){return null;}};
-    const categories={gen:['Генератор','generators_custom_data'],web:['Webasto','webasto_custom_data'],heat:['Теплова пушка','heaters_custom_data'],saw:['Бензопила','chainsaws_custom_data'],pump:['Помпа','pumps_custom_data']};
+    const categories={gen:['Генератор','generators_custom_data'],web:['Webasto','webasto_custom_data'],heat:['Теплова пушка','heaters_custom_data'],saw:['Бензопила','chainsaws_custom_data'],pump:['Помпа','pumps_custom_data'],hammer:['Бензомолот','hammers_custom_data']};
     const records=[];
     for(const [key,value]of Object.entries(snapshot||{})){
         if(!key.startsWith('equipment_report_data_'))continue;

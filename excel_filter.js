@@ -7,7 +7,8 @@ window.excelFiltersState = {
     webasto: {},
     heaters: {},
     chainsaws: {},
-    pumps: {}
+    pumps: {},
+    hammers: {}
 };
 
 window.excelSortState = {
@@ -15,7 +16,8 @@ window.excelSortState = {
     webasto: null,
     heaters: null,
     chainsaws: null,
-    pumps: null
+    pumps: null,
+    hammers: null
 };
 
 // Отримання даних за категорією
@@ -25,6 +27,7 @@ function getCategoryItemsList(cat) {
     if (cat === 'heaters' && typeof getHeatersList === 'function') return getHeatersList();
     if (cat === 'chainsaws' && typeof getChainsawsList === 'function') return getChainsawsList();
     if (cat === 'pumps' && typeof getPumpsList === 'function') return getPumpsList();
+    if (cat === 'hammers' && typeof getHammersList === 'function') return getHammersList();
     return [];
 }
 
@@ -97,6 +100,7 @@ function triggerCategoryRerender(cat) {
     else if (cat === 'heaters' && typeof renderHeatersView === 'function') renderHeatersView();
     else if (cat === 'chainsaws' && typeof renderChainsawsView === 'function') renderChainsawsView();
     else if (cat === 'pumps' && typeof renderPumpsView === 'function') renderPumpsView();
+    else if (cat === 'hammers' && typeof renderHammersView === 'function') renderHammersView();
 }
 
 // Відкриття спливаючого вікна Excel-фільтра

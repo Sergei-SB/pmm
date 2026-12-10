@@ -76,7 +76,8 @@ function getDestroyedEquipmentList() {
             { key: 'webasto_custom_data', cat: 'Webasto' },
             { key: 'heaters_custom_data', cat: 'Теплова пушка' },
             { key: 'chainsaws_custom_data', cat: 'Бензопила' },
-            { key: 'pumps_custom_data', cat: 'Помпа' }
+            { key: 'pumps_custom_data', cat: 'Помпа' },
+            { key: 'hammers_custom_data', cat: 'Бензомолот' }
         ];
 
         eqCategories.forEach(source => {
@@ -308,7 +309,8 @@ function restoreDestroyedItemFromTable(type, id, storageKey) {
             'webasto_custom_data',
             'heaters_custom_data',
             'chainsaws_custom_data',
-            'pumps_custom_data'
+            'pumps_custom_data',
+            'hammers_custom_data'
         ];
 
         const keysToCheck = storageKey ? [storageKey, ...eqCategories.filter(k => k !== storageKey)] : eqCategories;

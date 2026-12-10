@@ -137,6 +137,7 @@ function switchEquipmentTab(tabName) {
     else if (tabName === 'heaters' && typeof renderHeatersView === 'function') renderHeatersView();
     else if (tabName === 'chainsaws' && typeof renderChainsawsView === 'function') renderChainsawsView();
     else if (tabName === 'pumps' && typeof renderPumpsView === 'function') renderPumpsView();
+    else if (tabName === 'hammers' && typeof renderHammersView === 'function') renderHammersView();
 }
 
 function addCurrentEquipmentRow() {
@@ -145,6 +146,7 @@ function addCurrentEquipmentRow() {
     else if (currentEquipmentTabName === 'heaters' && typeof addHeatersRow === 'function') addHeatersRow();
     else if (currentEquipmentTabName === 'chainsaws' && typeof addChainsawsRow === 'function') addChainsawsRow();
     else if (currentEquipmentTabName === 'pumps' && typeof addPumpsRow === 'function') addPumpsRow();
+    else if (currentEquipmentTabName === 'hammers' && typeof addHammersRow === 'function') addHammersRow();
 }
 
 function printCurrentEquipmentTable() {
@@ -156,6 +158,8 @@ function printCurrentEquipmentTable() {
         printHeatersTable();
     } else if (currentEquipmentTabName === 'chainsaws' && typeof printChainsawsTable === 'function') {
         printChainsawsTable();
+    } else if (currentEquipmentTabName === 'hammers' && typeof printHammersTable === 'function') {
+        printHammersTable();
     } else if (currentEquipmentTabName === 'pumps' && typeof printPumpsTable === 'function') {
         printPumpsTable();
     }
@@ -377,7 +381,7 @@ function inventoryPeriodToolbar() {
 
 function inventoryReportMatch(items,category,gen) {
     const matching=items.filter(item=>item.category===category&&String(item.waybillNumber??'').trim());
-    const prefixes={'Генератор':['Генератор','gen'],'Webasto':['Webasto','web'],'Теплова пушка':['Теплова пушка','heat'],'Бензопила':['Бензопила','saw'],'Помпа':['Помпа','pump']};
+    const prefixes={'Генератор':['Генератор','gen'],'Webasto':['Webasto','web'],'Теплова пушка':['Теплова пушка','heat'],'Бензопила':['Бензопила','saw'],'Помпа':['Помпа','pump'],'Бензомолот':['Бензомолот','hammer']};
     const identities=(prefixes[category]||[category]).map(prefix=>prefix+'_'+gen.id);
     const exact=matching.find(item=>identities.includes(String(item.uniqueId)))
         || matching.find(item=>item.rawItem?.id!=null&&String(item.rawItem.id)===String(gen.id));

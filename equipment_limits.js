@@ -81,7 +81,7 @@ function equipmentPlanningHeader(field, title, category) {
 function applyEquipmentPlanningToAll(category, field, value) {
     const n=equipmentLimitNumber(value);
     if(n===null || !['planningDays','motoHoursDay'].includes(field) || (field==='planningDays'?!Number.isInteger(n):n>24)) return false;
-    const config={generators:[getGeneratorsList,updateGeneratorProp,renderGeneratorsView],webasto:[getWebastoList,updateWebastoProp,renderWebastoView],heaters:[getHeatersList,updateHeatersProp,renderHeatersView],chainsaws:[getChainsawsList,updateChainsawsProp,renderChainsawsView],pumps:[getPumpsList,updatePumpsProp,renderPumpsView]}[category];
+    const config={generators:[getGeneratorsList,updateGeneratorProp,renderGeneratorsView],webasto:[getWebastoList,updateWebastoProp,renderWebastoView],heaters:[getHeatersList,updateHeatersProp,renderHeatersView],chainsaws:[getChainsawsList,updateChainsawsProp,renderChainsawsView],pumps:[getPumpsList,updatePumpsProp,renderPumpsView],hammers:[getHammersList,updateHammersProp,renderHammersView]}[category];
     if(!config)return false;
     config[0]().filter(item=>window.isEquipmentVisibleInCurrentInventory?.(item)!==false).forEach(item=>config[1](item.id,field,String(n)));
     config[2]();return true;

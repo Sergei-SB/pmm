@@ -560,6 +560,7 @@
                     <button class="eq-tab-btn" id="tab-heaters" onclick="switchEquipmentTab('heaters')">Теплові пушки</button>
                     <button class="eq-tab-btn" id="tab-chainsaws" onclick="switchEquipmentTab('chainsaws')">Бензо пили</button>
                     <button class="eq-tab-btn" id="tab-pumps" onclick="switchEquipmentTab('pumps')">Помпи</button>
+                    <button class="eq-tab-btn" id="tab-hammers" onclick="switchEquipmentTab('hammers')">Бензомолота</button>
                     <button class="eq-tab-btn" type="button" onclick="openEquipmentWriteOffGuide()">Норми списання</button>
                 </div>
                 <div style="display: flex; gap: 8px; align-items: center;">
@@ -614,7 +615,7 @@
         <section id="equipment-report-view" class="view-section">
             <div class="card-header-panel" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 15px; margin-bottom: 15px;">
                 <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap;">
-                    <h2 style="margin: 0; color: #2c3e50;">Місячний звіт по обладнанню (Генератори, Webasto, Пушки, Пили, Помпи)</h2>
+                    <h2 style="margin: 0; color: #2c3e50;">Місячний звіт по обладнанню (Генератори, Webasto, Пушки, Пили, Помпи, Бензомолота)</h2>
                     <button class="action-btn" onclick="switchView('generators')" style="background-color: #34495e; color: white; border: none; padding: 5px 12px; border-radius: 4px; cursor: pointer; font-size: 12px; font-weight: bold; display: inline-flex; align-items: center; gap: 5px;">← До обліку обладнання</button>
                 </div>
                 <div class="report-controls" style="display: flex; gap: 12px; align-items: center; flex-wrap: wrap;">
@@ -663,7 +664,7 @@
                     <thead>
                         <tr style="background-color: #2e7d32; color: white;">
                             <th rowspan="2" style="padding: 6px 4px; width: 35px;">№</th>
-                            <th rowspan="2" style="padding: 6px 4px; width: 95px;">Категорія<select class="eq-report-search" id="eq-report-category-search" aria-label="Пошук за категорією" onchange="changeEquipmentReportFilter('category',this.value)" style="display:block;width:100%;margin-top:5px;padding:4px;box-sizing:border-box"><option value="all">Усі</option><option>Генератор</option><option>Webasto</option><option>Теплова пушка</option><option>Бензопила</option><option>Помпа</option></select></th>
+                            <th rowspan="2" style="padding: 6px 4px; width: 95px;">Категорія<select class="eq-report-search" id="eq-report-category-search" aria-label="Пошук за категорією" onchange="changeEquipmentReportFilter('category',this.value)" style="display:block;width:100%;margin-top:5px;padding:4px;box-sizing:border-box"><option value="all">Усі</option><option>Генератор</option><option>Webasto</option><option>Теплова пушка</option><option>Бензопила</option><option>Помпа</option><option>Бензомолот</option></select></th>
                             <th rowspan="2" style="padding: 6px 4px; width: 100px;">Підрозділ<select class="eq-report-search" id="eq-report-subdivision-search" aria-label="Пошук за підрозділом" onchange="changeEquipmentReportFilter('subdivision',this.value)" style="display:block;width:100%;margin-top:5px;padding:4px;box-sizing:border-box"><option value="all">Усі</option></select></th>
                             <th rowspan="2" style="padding: 6px 4px; min-width: 180px;">Модель обладнання<input class="eq-report-search" id="eq-report-model-search" type="search" list="eq-report-model-options" aria-label="Пошук за моделлю обладнання" placeholder="Назва або вибір зі списку…" autocomplete="off" oninput="changeEquipmentReportFilter('model',this.value)" style="display:block;width:100%;margin-top:5px;padding:4px;box-sizing:border-box"><datalist id="eq-report-model-options"></datalist></th>
                             <th rowspan="2" style="padding: 6px 4px; min-width: 140px;">Серійний номер<input class="eq-report-search" id="eq-report-serial-search" type="search" aria-label="Пошук за серійним номером" placeholder="Введіть цифри або букви…" autocomplete="off" oninput="changeEquipmentReportFilter('serial',this.value)" style="display:block;width:100%;margin-top:5px;padding:4px;box-sizing:border-box"></th>
@@ -867,14 +868,15 @@
     <script src="formulas.js?v=20261128-miles-16"></script>
     <script src="report.js?v=20261206-aggregate-number-filter"></script>
     <script src="deputy_tech_report.js?v=20261206-aggregate-number-filter"></script>
-    <script src="excel_filter.js?v=20261024-pumps"></script>
+    <script src="excel_filter.js?v=20261211-hammers"></script>
     <script src="table_tooltips.js?v=20261116"></script>
-    <script src="equipment_limits.js?v=20261211-bulk-planning"></script>
-    <script src="generators.js?v=20261211-bulk-planning"></script>
+    <script src="equipment_limits.js?v=20261211-hammers"></script>
+    <script src="generators.js?v=20261211-hammers"></script>
     <script src="webasto.js?v=20261211-bulk-planning"></script>
     <script src="heaters.js?v=20261211-bulk-planning"></script>
     <script src="chainsaws.js?v=20261211-bulk-planning"></script>
-    <script src="pumps.js?v=20261211-bulk-planning"></script>
+    <script src="pumps.js?v=20261211-hammers"></script>
+    <script src="hammers.js?v=20261211-hammers"></script>
     <script src="utils.js?v=20261206-category-persistence"></script>
     <script src="car_details_view.js?v=20261207-armored-bz-input"></script>
     <script src="role_login.js?v=20261125-card-sharing"></script>
@@ -882,26 +884,26 @@
     <script src="moderator.js?v=20261112-server-passwords"></script>
     <script src="developer_mail.js"></script>
     <script src="developer_notes.js?v=20261125-calendar"></script>
-    <script src="developer_panel.js?v=20261125-card-sharing"></script>
+    <script src="developer_panel.js?v=20261211-hammers"></script>
     <script src="admin_layout.js?v=20261026-dual-admin"></script>
     <script src="permissions_registry.js"></script>
     <script src="broadcast_mail.js?v=20261114-developer-recipient"></script>
-    <script src="equipment_report.js?v=20261206-aggregate-number-filter"></script>
+    <script src="equipment_report.js?v=20261211-hammers"></script>
     <script src="equipment_range_report.js?v=20261117"></script>
     <script src="driver_routes.js?v=20261128-miles-16"></script>
     <script src="route_trailer.js?v=20261110-daily-routes"></script>
     <script src="daily_routes.js?v=20261128-miles-16"></script>
-    <script src="app.js?v=20261210-gyurza-base-rates"></script>
+    <script src="app.js?v=20261211-hammers"></script>
     <script src="card_sharing.js?v=20261129-period-carry"></script>
     <script src="app2.js?v=20261207-armored-bz-input"></script>
-    <script src="aggregates_calc.js?v=20261210-varied-daily-hours"></script>
-    <script src="equipment_work_sheet.js?v=20261207-calculator-version"></script>
-    <script src="destroyed_equipment.js?v=20261024-pumps"></script>
+    <script src="aggregates_calc.js?v=20261211-hammers"></script>
+    <script src="equipment_work_sheet.js?v=20261211-hammers"></script>
+    <script src="destroyed_equipment.js?v=20261211-hammers"></script>
     <script src="pdf_links.js?v=20261113-share-sync"></script>
     <script src="documents.js?v=20261113-page"></script>
     <script src="doc_margins.js"></script>
     <script src="presence.js?v=20261206-developer-counter"></script>
-    <script src="personal_cabinet.js?v=20261125-kes-publish-role"></script>
+    <script src="personal_cabinet.js?v=20261211-hammers"></script>
     <script src="automatic_backup.js"></script>
     <script src="document_sync.js"></script>
     <script src="sync_conflicts.js?v=20261108-registry-additions"></script>

@@ -578,6 +578,15 @@ function getAllEquipmentItemsUnified() {
             subdivision: item.locationSubdivision || item.subdivision || '',
             fuelType: item.fuelType || 'АБ', note: item.note || '', rawItem: item, arrayType: 'pumps'
         }));
+    let hammerArr = [];
+    try { if (typeof getHammersList === 'function') hammerArr = getHammersList(); } catch(e) {}
+    if (Array.isArray(hammerArr)) hammerArr.filter(item => !/знищ/ui.test(String(item.note || item.comment || '')))
+        .forEach((item, index) => items.push({
+            uniqueId: 'hammer_' + (item.id !== undefined ? item.id : index),
+            category: 'Бензомолот', model: item.model || 'Бензомолот #' + (index + 1),
+            subdivision: item.locationSubdivision || item.subdivision || '',
+            fuelType: item.fuelType || 'АБ', note: item.note || '', rawItem: item, arrayType: 'hammers'
+        }));
     return items.filter(item => !isKesReportEquipment(item.rawItem ?? item));
 }
 

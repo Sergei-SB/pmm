@@ -194,12 +194,12 @@ function getEquipmentReportItems(period, includeExcluded = false) {
         serialNumber: data[item.uniqueId]?._equipment?.serialNumber ?? item.serialNumber ?? item.rawItem?.serialNumber ?? '',
         waybillNumber: data[item.uniqueId]?.waybillNumber ?? ''}));
     for (const [id, row] of Object.entries(data)) {
-        if (['Генератор','Webasto','Теплова пушка','Бензопила','Помпа'].includes(row?._equipment?.category) && !items.some(item => item.uniqueId === id)) {
+        if (['Генератор','Webasto','Теплова пушка','Бензопила','Помпа','Бензомолот'].includes(row?._equipment?.category) && !items.some(item => item.uniqueId === id)) {
             items.push({...row._equipment, uniqueId: id, subdivision: row.subdivision ?? row._equipment.subdivision ?? '',
                 serialNumber: row.serialNumber ?? row._equipment.serialNumber ?? '', waybillNumber: row.waybillNumber ?? ''});
         }
     }
-    const categoryOrder = ['Генератор','Webasto','Теплова пушка','Бензопила','Помпа'];
+    const categoryOrder = ['Генератор','Webasto','Теплова пушка','Бензопила','Помпа','Бензомолот'];
     const rank = item => {
         const index = categoryOrder.indexOf(item.category);
         return index < 0 ? categoryOrder.length : index;
@@ -253,7 +253,7 @@ function addEquipmentReportGenerator(details, existingId = '', period = equipmen
         const model = String(details.model || '').trim();
         if (!model) throw new Error('Вкажіть модель обладнання');
         const category = details.category || 'Генератор';
-        if (!['Генератор','Webasto','Теплова пушка','Бензопила','Помпа'].includes(category)) throw new Error('Виберіть категорію обладнання');
+        if (!['Генератор','Webasto','Теплова пушка','Бензопила','Помпа','Бензомолот'].includes(category)) throw new Error('Виберіть категорію обладнання');
         id = 'report_gen_' + (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
             ? crypto.randomUUID() : Date.now() + '_' + Math.random().toString(36).slice(2));
         data[id] = {_excluded: false, serialNumber: String(details.serialNumber || '').trim(),
@@ -290,7 +290,7 @@ function openEquipmentReportGeneratorDialog() {
     dialog.style.cssText = 'width:min(620px,94vw);max-height:90vh;overflow:auto;border:1px solid #94a3b8;border-radius:10px;padding:24px;color:#263747;font:14px Arial,sans-serif;';
     dialog.innerHTML = `<h2 style="margin-top:0">Додати обладнання у звіт</h2><p>Період: ${equipmentReportEscape(period)}. Кожна нова одиниця додається окремим рядком, навіть з однаковою назвою та серійним номером.</p>
         <form id="equipment-report-generator-form" style="display:grid;gap:12px">
-        <label for="eq-generator-category">Категорія</label><select name="category" id="eq-generator-category" style="width:100%;padding:8px"><option>Генератор</option><option>Webasto</option><option>Теплова пушка</option><option>Бензопила</option><option>Помпа</option></select>
+        <label for="eq-generator-category">Категорія</label><select name="category" id="eq-generator-category" style="width:100%;padding:8px"><option>Генератор</option><option>Webasto</option><option>Теплова пушка</option><option>Бензопила</option><option>Помпа</option><option>Бензомолот</option></select>
         <label for="eq-generator-source">Спосіб додавання</label><select name="existingId" id="eq-generator-source" style="width:100%;padding:8px"><option value="">Новий рядок звіту</option>${candidates.map(item => `<option value="${equipmentReportEscape(item.uniqueId)}">${item.status==='restore'?'Повернути':'Редагувати'}: ${equipmentReportEscape(item.model)} · ${equipmentReportEscape(item.serialNumber || 'без серійного номера')} · ${equipmentReportEscape(item.subdivision || 'без підрозділу')}</option>`).join('')}</select>
         <div id="eq-generator-new-fields" style="display:grid;gap:12px"><div id="eq-generator-model-box" style="position:relative"><label for="eq-generator-model">Модель генератора</label><div style="display:flex;gap:6px"><input id="eq-generator-model" name="model" role="combobox" aria-autocomplete="list" aria-controls="eq-generator-suggestions" aria-expanded="false" autocomplete="off" placeholder="Почніть вводити модель або виберіть зі списку…" required style="width:100%;padding:8px;box-sizing:border-box"><button type="button" id="eq-generator-list-btn" aria-label="Показати список генераторів" title="Вибрати генератор з обліку обладнання" style="padding:5px 12px;cursor:pointer">▼</button></div><div id="eq-generator-suggestions" role="listbox" aria-label="Підказки генераторів" hidden style="position:absolute;left:0;right:0;z-index:20;max-height:210px;overflow:auto;background:#fff;border:1px solid #94a3b8;border-radius:5px;box-shadow:0 5px 18px #0002"></div></div>
         <label>Серійний номер<input name="serialNumber" style="width:100%;padding:8px;box-sizing:border-box"></label>
@@ -753,12 +753,15 @@ function getAllEquipmentItemsUnified() {
     let pumps = [];
     try { if (typeof getPumpsList === 'function') pumps = getPumpsList(); } catch(e) {}
 
+    let hammers = [];
+    try { if (typeof getHammersList === 'function') hammers = getHammersList(); } catch(e) {}
     const sources = [
         { type: 'Генератор', data: gens },
         { type: 'Webasto', data: webs },
         { type: 'Теплова пушка', data: heats },
         { type: 'Бензопила', data: chains },
-        { type: 'Помпа', data: pumps }
+        { type: 'Помпа', data: pumps },
+        { type: 'Бензомолот', data: hammers }
     ];
 
     sources.forEach(src => {
