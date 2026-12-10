@@ -21,11 +21,11 @@ function getWebastoList() {
         const stored = localStorage.getItem('webasto_custom_data');
         if (stored) {
             const parsed = JSON.parse(stored);
-            if (Array.isArray(parsed) && parsed.length > 0) return parsed.map(item => typeof applyEquipmentFuelLimits === 'function' ? applyEquipmentFuelLimits(item) : item);
+            if (Array.isArray(parsed) && parsed.length > 0) return parsed.map(item => applyEquipmentPlanning(typeof applyEquipmentFuelLimits === 'function' ? applyEquipmentFuelLimits(item) : item));
         }
     } catch(e) {}
     localStorage.setItem('webasto_custom_data', JSON.stringify(defaultWebastoData));
-    return defaultWebastoData;
+    return defaultWebastoData.map(applyEquipmentPlanning);
 }
 
 function saveWebastoList(list) { localStorage.setItem('webasto_custom_data', JSON.stringify(list)); }
@@ -54,7 +54,7 @@ function printWebastoTable() {
                 <thead>
                     <tr>
                         <th>№</th><th>Модель</th><th>кВт</th><th>Тип пал.</th><th>літ/год</th>
-                        <th>Макс з. на 5 діб</th><th>Макс з. на 10 діб</th><th>Макс з. на 30 діб</th><th>м/год</th><th>№ А/Л</th><th>Служба</th>
+                        <th>Кількість днів</th><th>Мотогодин на день</th><th>Потрібно пального, л</th><th>№ А/Л</th><th>Служба</th>
                         <th>Підрозділ</th><th>Мат. Відп. Особа</th><th>Де знаходиться</th><th>Серійний номер</th><th>Мотогодини</th><th>Примітка</th>
                     </tr>
                 </thead>
@@ -63,8 +63,7 @@ function printWebastoTable() {
     list.forEach((item, index) => {
         html += `<tr>
             <td>${index + 1}</td><td>${item.model || ''}</td><td>${item.kw || ''}</td><td>${item.fuelType || ''}</td>
-            <td>${item.consumption || ''}</td><td>${item.max5Days || ''}</td>
-            <td>${item.max10Days || ''}</td><td>${item.max30Days || ''}</td><td>${item.motoHoursDay || ''}</td>
+            <td>${item.consumption || ''}</td><td>${escapeHtml(equipmentPlanningValues(item).planningDays)}</td><td>${item.motoHoursDay ?? ""}</td><td>${equipmentPlanningValues(item).planningFuel}</td>
             <td>${escapeHtml(generatorReportWaybills('Webasto',getWebastoList()).get(`Webasto_${item.id}`)||'')}</td><td>${escapeHtml(item.service||'')}</td><td>${item.subdivision || ''}</td><td>${item.responsiblePerson || ''}</td><td>${item.locationSubdivision || ''}</td>
             <td>${item.serialNumber || ''}</td><td>${escapeHtml(equipmentHoursDisplay(equipmentHoursMonth(inventoryReportPeriod())?.month,'Webasto_'+item.id))}</td><td>${item.note || ''}</td>
         </tr>`;
@@ -166,30 +165,7 @@ function renderWebastoView() {
                         </div>
                     </th>
                     
-                    <th style="padding: 6px 4px; width: 75px;">
-                        <div style="display: flex; align-items: center; justify-content: center; gap: 2px;">
-                            <span>5 днів</span>
-                            ${efBtn('max5Days', 'Макс на 5 діб')}
-                        </div>
-                    </th>
-                    <th style="padding: 6px 4px; width: 75px;">
-                        <div style="display: flex; align-items: center; justify-content: center; gap: 2px;">
-                            <span>10 днів</span>
-                            ${efBtn('max10Days', 'Макс на 10 діб')}
-                        </div>
-                    </th>
-                    <th style="padding: 6px 4px; width: 75px;">
-                        <div style="display: flex; align-items: center; justify-content: center; gap: 2px;">
-                            <span>30 днів</span>
-                            ${efBtn('max30Days', 'Макс на 30 діб')}
-                        </div>
-                    </th>
-                    <th style="padding: 6px 4px; width: 65px;">
-                        <div style="display: flex; align-items: center; justify-content: center; gap: 2px;">
-                            <span>м/год</span>
-                            ${efBtn('motoHoursDay', 'Норма мотог.')}
-                        </div>
-                    </th>
+                    ${equipmentPlanningHeader('planningDays','Кількість днів','webasto')}${equipmentPlanningHeader('motoHoursDay','Мотогодин на день','webasto')}<th>Потрібно пального, л ${efBtn('planningFuel','Потрібно пального, л')}</th>
                     <th style="min-width:78px;white-space:normal;overflow:visible">№ А/Л${inventoryNumberedToggle('webasto')}<input type="search" id="filter-web-waybill" placeholder="Фільтр..." value="${escapeHtml(webastoFilters.waybillNumber||'')}" oninput="updateWebFilter('waybillNumber',this.value)" style="display:block;width:100%;min-width:0;box-sizing:border-box;font-size:11px;margin-top:3px;height:21px"></th>
                     <th style="padding:6px 4px;min-width:100px;width:100px;white-space:normal!important;overflow:visible!important"><div style="display:flex;justify-content:center;align-items:center;gap:4px">Служба ${efBtn('service','Служба')}</div><input type="search" id="filter-web-service" list="webasto-service-options" placeholder="Фільтр..." value="${escapeHtml(webastoFilters.service||'')}" oninput="updateWebFilter('service',this.value)" style="display:block!important;width:100%;min-width:0;box-sizing:border-box;font-size:11px;padding:2px;margin-top:3px;height:21px;border:1px solid #1b5e20;border-radius:2px"></th>
                     <th style="padding: 6px 4px; min-width: 90px;">
@@ -242,12 +218,13 @@ function renderWebastoView() {
     tbody.innerHTML = '';
 
     let list = getWebastoList().filter(item => window.isEquipmentVisibleInCurrentInventory?.(item) !== false).map(item => window.kesEquipmentView?.(item) ?? item);
+    if(['max5Days','max10Days','max30Days'].includes(window.excelSortState?.webasto?.colKey))delete window.excelSortState.webasto;
     if (typeof applyCategoryExcelSort === 'function') {
         list = applyCategoryExcelSort(list, 'webasto');
     }
 
     const waybillNumbers=generatorReportWaybills('Webasto',getWebastoList());
-    if(window.excelFiltersState?.webasto){delete window.excelFiltersState.webasto.serialNumber;delete window.excelFiltersState.webasto.note;}
+    if(window.excelFiltersState?.webasto){for(const key of ['max5Days','max10Days','max30Days'])delete window.excelFiltersState.webasto[key];delete window.excelFiltersState.webasto.serialNumber;delete window.excelFiltersState.webasto.note;}
     const filtered = list.filter(item => {
         if(inventoryNumberedOnly('webasto')&&!String(waybillNumbers.get(`Webasto_${item.id}`)||'').trim())return false;
         if(webastoFilters.waybillNumber&&!String(waybillNumbers.get(`Webasto_${item.id}`)||'').toLowerCase().includes(webastoFilters.waybillNumber.trim().toLowerCase()))return false;
@@ -275,10 +252,9 @@ function renderWebastoView() {
             <td style="padding: 3px 4px;"><input type="text" class="table-cell-input" style="text-align:center; width: 100%; box-sizing: border-box; padding: 3px;" value="${item.kw || ''}" oninput="updateWebastoProp(${item.id}, 'kw', this.value)"></td>
             <td style="padding: 3px 4px;"><input type="text" class="table-cell-input" style="text-align:center; width: 100%; box-sizing: border-box; padding: 3px;" value="${item.fuelType || ''}" oninput="updateWebastoProp(${item.id}, 'fuelType', this.value)"></td>
             <td style="padding: 3px 4px;"><input type="text" class="table-cell-input" style="text-align:center; background-color: #fff9c4; width: 100%; box-sizing: border-box; padding: 3px;" value="${item.consumption || ''}" oninput="updateWebastoProp(${item.id}, 'consumption', this.value)"></td>
-            <td style="padding: 3px 4px;"><input type="text" class="table-cell-input" style="text-align:center; width: 100%; box-sizing: border-box; padding: 3px;" value="${item.max5Days || ''}" oninput="updateWebastoProp(${item.id}, 'max5Days', this.value)"></td>
-            <td style="padding: 3px 4px;"><input type="text" class="table-cell-input" style="text-align:center; width: 100%; box-sizing: border-box; padding: 3px;" value="${item.max10Days || ''}" oninput="updateWebastoProp(${item.id}, 'max10Days', this.value)"></td>
-            <td style="padding: 3px 4px;"><input type="text" class="table-cell-input" style="text-align:center; width: 100%; box-sizing: border-box; padding: 3px;" value="${item.max30Days || ''}" oninput="updateWebastoProp(${item.id}, 'max30Days', this.value)"></td>
-            <td style="padding: 3px 4px;"><input type="text" class="table-cell-input" style="text-align:center; width: 100%; box-sizing: border-box; padding: 3px;" value="${item.motoHoursDay || ''}" oninput="updateWebastoProp(${item.id}, 'motoHoursDay', this.value)"></td>
+            <td style="padding:3px 4px"><input type="number" class="table-cell-input" min="0" step="1" aria-label="Кількість днів" style="text-align:center;width:100%;box-sizing:border-box;padding:3px" value="${escapeHtml(equipmentPlanningValues(item).planningDays)}" oninput="updateWebastoProp(${item.id}, 'planningDays', this.value)"></td>
+            <td style="padding:3px 4px"><input type="number" class="table-cell-input" min="0" max="24" step="0.1" aria-label="Мотогодин на день" style="text-align:center;width:100%;box-sizing:border-box;padding:3px" value="${escapeHtml(item.motoHoursDay ?? '')}" oninput="updateWebastoProp(${item.id}, 'motoHoursDay', this.value)"></td>
+            <td style="padding:3px 4px"><input type="text" class="table-cell-input" readonly aria-label="Потрібно пального, л" title="літ/год × мотогодин на день × кількість днів" data-planning-handler="updateWebastoProp" data-planning-id="${item.id}" style="text-align:center;width:100%;box-sizing:border-box;padding:3px" value="${equipmentPlanningValues(item).planningFuel}"></td>
             <td style="text-align:center">${escapeHtml(waybillNumbers.get(`Webasto_${item.id}`)||'')}</td>
             <td style="padding:3px 4px"><input class="table-cell-input" list="webasto-service-options" value="${escapeHtml(item.service||'')}" oninput="updateWebastoProp(${item.id},'service',this.value)" style="width:100%;min-width:0;box-sizing:border-box"></td>
             <td style="padding: 3px 4px;"><input type="text" class="table-cell-input" style="text-align:center; width: 100%; box-sizing: border-box; padding: 3px;" value="${item.subdivision || ''}" oninput="updateWebastoProp(${item.id}, 'subdivision', this.value)"></td>
@@ -341,6 +317,7 @@ function updateWebastoProp(id, prop, val) {
             updateEquipmentFuelLimitCells(item, 'updateWebastoProp');
         }
         if (typeof syncEquipmentModelFields === 'function') syncEquipmentModelFields(list, item, prop, val, 'updateWebastoProp', 'webasto-tbody');
+        updateEquipmentPlanningCells(item, 'updateWebastoProp');
         saveWebastoList(list);
         if (prop === 'model') renderWebastoView();
     }

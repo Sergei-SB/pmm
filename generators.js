@@ -500,8 +500,8 @@ function renderGeneratorsView() {
                             ${efBtn('oilNorm10Days', 'Норма мастил')}
                         </div>
                     </th>
-                    <th style="padding:6px 4px;min-width:76px;white-space:normal"><span>Кількість днів</span> ${efBtn('planningDays','Кількість днів')}</th>
-                    <th style="padding:6px 4px;min-width:88px;white-space:normal"><span>Мотогодин на день</span> ${efBtn('motoHoursDay','Мотогодин на день')}</th>
+                    ${equipmentPlanningHeader('planningDays','Кількість днів','generators')}
+                    ${equipmentPlanningHeader('motoHoursDay','Мотогодин на день','generators')}
                     <th style="padding:6px 4px;min-width:96px;white-space:normal"><span>Потрібно пального, л</span> ${efBtn('planningFuel','Потрібно пального, л')}</th>
                     <th style="padding:6px 2px;width:78px;min-width:78px;white-space:normal;overflow:visible;">№ А/Л${inventoryNumberedToggle('generators')}<input type="search" id="filter-gen-waybill" aria-label="Пошук за номером агрегатного листа" placeholder="Фільтр..." value="${escapeHtml(generatorsFilters.waybillNumber || '')}" oninput="updateGenFilter('waybillNumber',this.value)" style="display:block!important;width:100%;min-width:0;box-sizing:border-box;font-size:11px;margin-top:4px;height:21px"></th>
                     <th style="padding:6px 4px;min-width:100px;width:100px;white-space:normal!important;overflow:visible!important"><div style="display:flex;justify-content:center;align-items:center;gap:4px">Служба ${efBtn('service','Служба')}</div><input type="search" id="filter-gen-service" aria-label="Фільтр за службою" list="generator-service-options" placeholder="Фільтр..." value="${escapeHtml(generatorsFilters.service || '')}" oninput="updateGenFilter('service',this.value)" style="display:block!important;width:100%;min-width:0;box-sizing:border-box;font-size:11px;padding:2px;margin-top:3px;height:21px;border:1px solid #1b5e20;border-radius:2px"></th>

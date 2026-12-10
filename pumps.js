@@ -13,7 +13,7 @@ function getPumpsList() {
     if (stored === null) return [];
     const parsed = JSON.parse(stored);
     if (!Array.isArray(parsed)) throw new Error('Неправильний формат збережених помп');
-    return parsed.map(item => typeof applyEquipmentFuelLimits === 'function' ? applyEquipmentFuelLimits(item) : item);
+    return parsed.map(item => applyEquipmentPlanning(typeof applyEquipmentFuelLimits === 'function' ? applyEquipmentFuelLimits(item) : item));
 }
 
 function canManagePumps(feature = 'eq_edit_hours') {
@@ -53,7 +53,7 @@ function printPumpsTable() {
                 <thead>
                     <tr>
                         <th>№</th><th>Модель</th><th>кВт</th><th>Тип пал.</th><th>літ/год</th><th>Oil</th>
-                        <th>Макс з. на 5 діб</th><th>Макс з. на 10 діб</th><th>Макс з. на 30 діб</th><th>м/год</th><th>№ А/Л</th><th>Служба</th>
+                        <th>Кількість днів</th><th>Мотогодин на день</th><th>Потрібно пального, л</th><th>№ А/Л</th><th>Служба</th>
                         <th>Підрозділ</th><th>Мат. Відп. Особа</th><th>Де знаходиться</th><th>Серійний номер</th><th>Мотогодини</th><th>Примітка</th>
                     </tr>
                 </thead>
@@ -170,30 +170,7 @@ function renderPumpsView() {
                             ${efBtn('oilNorm10Days', 'Норма мастил')}
                         </div>
                     </th>
-                    <th style="padding: 6px 4px; width: 75px;">
-                        <div style="display: flex; align-items: center; justify-content: center; gap: 2px;">
-                            <span>5 днів</span>
-                            ${efBtn('max5Days', 'Макс на 5 діб')}
-                        </div>
-                    </th>
-                    <th style="padding: 6px 4px; width: 75px;">
-                        <div style="display: flex; align-items: center; justify-content: center; gap: 2px;">
-                            <span>10 днів</span>
-                            ${efBtn('max10Days', 'Макс на 10 діб')}
-                        </div>
-                    </th>
-                    <th style="padding: 6px 4px; width: 75px;">
-                        <div style="display: flex; align-items: center; justify-content: center; gap: 2px;">
-                            <span>30 днів</span>
-                            ${efBtn('max30Days', 'Макс на 30 діб')}
-                        </div>
-                    </th>
-                    <th style="padding: 6px 4px; width: 65px;">
-                        <div style="display: flex; align-items: center; justify-content: center; gap: 2px;">
-                            <span>м/год</span>
-                            ${efBtn('motoHoursDay', 'Норма мотог.')}
-                        </div>
-                    </th>
+                    ${equipmentPlanningHeader('planningDays','Кількість днів','pumps')}${equipmentPlanningHeader('motoHoursDay','Мотогодин на день','pumps')}<th>Потрібно пального, л ${efBtn('planningFuel','Потрібно пального, л')}</th>
                     <th style="min-width:78px;white-space:normal;overflow:visible">№ А/Л${inventoryNumberedToggle('pumps')}<input type="search" id="filter-pump-waybill" placeholder="Фільтр..." value="${escapeHtml(pumpsFilters.waybillNumber||'')}" oninput="updatePumpFilter('waybillNumber',this.value)" style="display:block;width:100%;min-width:0;box-sizing:border-box;font-size:11px;margin-top:3px;height:21px"></th>
                     <th style="padding:6px 4px;min-width:100px;width:100px;white-space:normal!important;overflow:visible!important"><div style="display:flex;justify-content:center;align-items:center;gap:4px">Служба ${efBtn('service','Служба')}</div><input type="search" id="filter-pump-service" list="pumps-service-options" placeholder="Фільтр..." value="${escapeHtml(pumpsFilters.service||'')}" oninput="updatePumpFilter('service',this.value)" style="display:block!important;width:100%;min-width:0;box-sizing:border-box;font-size:11px;padding:2px;margin-top:3px;height:21px;border:1px solid #1b5e20;border-radius:2px"></th>
                     <th style="padding: 6px 4px; min-width: 90px;">
@@ -246,12 +223,13 @@ function renderPumpsView() {
     tbody.innerHTML = '';
 
     let list = getPumpsList().filter(item => window.isEquipmentVisibleInCurrentInventory?.(item) !== false).map(item => window.kesEquipmentView?.(item) ?? item);
+    if(['max5Days','max10Days','max30Days'].includes(window.excelSortState?.pumps?.colKey))delete window.excelSortState.pumps;
     if (typeof applyCategoryExcelSort === 'function') {
         list = applyCategoryExcelSort(list, 'pumps');
     }
 
     const waybillNumbers=generatorReportWaybills('Помпа',getPumpsList());
-    if(window.excelFiltersState?.pumps){delete window.excelFiltersState.pumps.serialNumber;delete window.excelFiltersState.pumps.note;}
+    if(window.excelFiltersState?.pumps){for(const key of ['max5Days','max10Days','max30Days'])delete window.excelFiltersState.pumps[key];delete window.excelFiltersState.pumps.serialNumber;delete window.excelFiltersState.pumps.note;}
     const filtered = list.filter(item => {
         if(inventoryNumberedOnly('pumps')&&!String(waybillNumbers.get(`Помпа_${item.id}`)||'').trim())return false;
         if(pumpsFilters.waybillNumber&&!String(waybillNumbers.get(`Помпа_${item.id}`)||'').toLowerCase().includes(pumpsFilters.waybillNumber.trim().toLowerCase()))return false;
@@ -353,6 +331,7 @@ function updatePumpsProp(id, prop, val, rerender = true) {
             updateEquipmentFuelLimitCells(item, 'updatePumpsProp');
         }
         if (typeof syncEquipmentModelFields === 'function') syncEquipmentModelFields(list, item, prop, val, 'updatePumpsProp', 'pumps-tbody');
+        updateEquipmentPlanningCells(item, 'updatePumpsProp');
         savePumpsList(list);
         if (prop === 'model' && rerender) renderPumpsView();
     }
