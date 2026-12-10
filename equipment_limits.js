@@ -56,3 +56,21 @@ function equipmentOrderActCell(item, updater) {
     return `<div style="display:flex;align-items:center;gap:4px"><input type="text" class="table-cell-input" aria-label="Наказ/ Акт" value="${escape(item.orderAct)}" oninput="${updater}(${Number(item.id)}, 'orderAct', this.value); updateGeneratorOrderActLink(this)" style="flex:1;min-width:0;width:100%;box-sizing:border-box;padding:3px"><a href="${escape(url)}" target="_blank" rel="noopener noreferrer" title="Відкрити посилання" aria-label="Відкрити посилання"${url?'':' hidden'}>↗</a></div>`;
 }
 
+
+// Generator planning uses a per-item day count and the existing operating hours/day.
+function equipmentPlanningValues(item) {
+    const daysText=item.planningDays===undefined||item.planningDays===null?'5':String(item.planningDays);
+    const days=equipmentLimitNumber(daysText),hours=equipmentLimitNumber(item.motoHoursDay),rate=equipmentLimitNumber(item.consumption);
+    const fuel=days!==null&&Number.isInteger(days)&&hours!==null&&hours<=24&&rate!==null?(days*hours*rate).toFixed(2):'';
+    return {planningDays:daysText,planningFuel:fuel};
+}
+function applyEquipmentPlanning(item) {
+    return Object.assign(item,equipmentPlanningValues(item));
+}
+function updateEquipmentPlanningCells(item,handler) {
+    Object.assign(item,equipmentPlanningValues(item));
+    if(typeof document==='undefined'||typeof document.querySelectorAll!=='function')return;
+    document.querySelectorAll('input[data-planning-handler]').forEach(input=>{
+        if(input.getAttribute('data-planning-handler')===handler&&input.getAttribute('data-planning-id')===String(item.id))input.value=item.planningFuel;
+    });
+}

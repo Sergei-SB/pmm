@@ -55,11 +55,11 @@ function getGeneratorsList() {
         const stored = localStorage.getItem('generators_custom_data');
         if (stored) {
             const parsed = JSON.parse(stored);
-            if (Array.isArray(parsed) && parsed.length > 0) return parsed.map(item => typeof applyEquipmentFuelLimits === 'function' ? applyEquipmentFuelLimits(item) : item);
+            if (Array.isArray(parsed) && parsed.length > 0) return parsed.map(item => {if(typeof applyEquipmentFuelLimits==='function')applyEquipmentFuelLimits(item);return typeof applyEquipmentPlanning==='function'?applyEquipmentPlanning(item):item;});
         }
     } catch(e) {}
     localStorage.setItem('generators_custom_data', JSON.stringify(defaultGeneratorsData));
-    return defaultGeneratorsData;
+    return defaultGeneratorsData.map(item=>typeof applyEquipmentPlanning==='function'?applyEquipmentPlanning(item):item);
 }
 
 function saveGeneratorsList(list) {
@@ -288,7 +288,7 @@ function printGeneratorsTable() {
                 <thead>
                     <tr>
                         <th>№</th><th>Модель</th><th>кВт</th><th>Тип пал.</th><th>літ/год</th><th>Oil</th>
-                        <th>Макс з. на 5 діб</th><th>Макс з. на 10 діб</th><th>Макс з. на 30 діб</th><th>м/год</th><th>№ А/Л</th>
+                        <th>Кількість днів</th><th>Мотогодин на день</th><th>Потрібно пального, л</th><th>№ А/Л</th>
                         <th>Служба</th><th>Підрозділ</th><th>Мат. Відп. Особа</th><th>Де знаходиться</th><th>Серійний номер</th><th>Мотогодини</th><th>Примітка</th>
                     </tr>
                 </thead>
@@ -297,8 +297,8 @@ function printGeneratorsTable() {
     list.forEach((item, index) => {
         html += `<tr>
             <td>${index + 1}</td><td>${item.model || ''}</td><td>${item.kw || ''}</td><td>${item.fuelType || ''}</td>
-            <td>${item.consumption || ''}</td><td>${item.oilNorm10Days || ''}</td><td>${item.max5Days || ''}</td>
-            <td>${item.max10Days || ''}</td><td>${item.max30Days || ''}</td><td>${item.motoHoursDay || ''}</td>
+            <td>${item.consumption || ''}</td><td>${item.oilNorm10Days || ''}</td><td>${escapeHtml(equipmentPlanningValues(item).planningDays)}</td>
+            <td>${item.motoHoursDay ?? ''}</td><td>${equipmentPlanningValues(item).planningFuel}</td>
             <td>${escapeHtml(generatorReportWaybills().get(`Генератор_${item.id}`) || '')}</td><td>${escapeHtml(item.service || '')}</td><td>${item.subdivision || ''}</td><td>${item.responsiblePerson || ''}</td><td>${item.locationSubdivision || ''}</td>
             <td>${item.serialNumber || ''}</td><td>${escapeHtml(generatorHoursText(item, hoursTotals))}</td><td>${item.note || ''}</td>
         </tr>`;
@@ -500,30 +500,9 @@ function renderGeneratorsView() {
                             ${efBtn('oilNorm10Days', 'Норма мастил')}
                         </div>
                     </th>
-                    <th style="padding: 6px 4px; width: 54px;">
-                        <div style="display: flex; align-items: center; justify-content: center; gap: 2px;">
-                            <span>5 днів</span>
-                            ${efBtn('max5Days', 'Макс на 5 діб')}
-                        </div>
-                    </th>
-                    <th style="padding: 6px 4px; width: 54px;">
-                        <div style="display: flex; align-items: center; justify-content: center; gap: 2px;">
-                            <span>10 днів</span>
-                            ${efBtn('max10Days', 'Макс на 10 діб')}
-                        </div>
-                    </th>
-                    <th style="padding: 6px 4px; width: 54px;">
-                        <div style="display: flex; align-items: center; justify-content: center; gap: 2px;">
-                            <span>30 днів</span>
-                            ${efBtn('max30Days', 'Макс на 30 діб')}
-                        </div>
-                    </th>
-                    <th style="padding: 6px 4px; width: 42px;">
-                        <div style="display: flex; align-items: center; justify-content: center; gap: 2px;">
-                            <span>м/год</span>
-                            ${efBtn('motoHoursDay', 'Норма мотог.')}
-                        </div>
-                    </th>
+                    <th style="padding:6px 4px;min-width:76px;white-space:normal"><span>Кількість днів</span> ${efBtn('planningDays','Кількість днів')}</th>
+                    <th style="padding:6px 4px;min-width:88px;white-space:normal"><span>Мотогодин на день</span> ${efBtn('motoHoursDay','Мотогодин на день')}</th>
+                    <th style="padding:6px 4px;min-width:96px;white-space:normal"><span>Потрібно пального, л</span> ${efBtn('planningFuel','Потрібно пального, л')}</th>
                     <th style="padding:6px 2px;width:78px;min-width:78px;white-space:normal;overflow:visible;">№ А/Л${inventoryNumberedToggle('generators')}<input type="search" id="filter-gen-waybill" aria-label="Пошук за номером агрегатного листа" placeholder="Фільтр..." value="${escapeHtml(generatorsFilters.waybillNumber || '')}" oninput="updateGenFilter('waybillNumber',this.value)" style="display:block!important;width:100%;min-width:0;box-sizing:border-box;font-size:11px;margin-top:4px;height:21px"></th>
                     <th style="padding:6px 4px;min-width:100px;width:100px;white-space:normal!important;overflow:visible!important"><div style="display:flex;justify-content:center;align-items:center;gap:4px">Служба ${efBtn('service','Служба')}</div><input type="search" id="filter-gen-service" aria-label="Фільтр за службою" list="generator-service-options" placeholder="Фільтр..." value="${escapeHtml(generatorsFilters.service || '')}" oninput="updateGenFilter('service',this.value)" style="display:block!important;width:100%;min-width:0;box-sizing:border-box;font-size:11px;padding:2px;margin-top:3px;height:21px;border:1px solid #1b5e20;border-radius:2px"></th>
                     <th style="padding: 6px 4px; width: 90px; min-width: 90px;">
@@ -585,12 +564,13 @@ function renderGeneratorsView() {
         if (!orderActsByModel.has(model)) orderActsByModel.set(model, new Set());
         orderActsByModel.get(model).add(orderAct);
     }
+    if(['max5Days','max10Days','max30Days'].includes(window.excelSortState?.generators?.colKey))window.excelSortState.generators=null;
     if (typeof applyCategoryExcelSort === 'function') {
         list = applyCategoryExcelSort(list, 'generators');
     }
 
     const waybillNumbers=generatorReportWaybills();
-    if(window.excelFiltersState?.generators){for(const key of ['serialNumber','motoHours','note'])delete window.excelFiltersState.generators[key];}
+    if(window.excelFiltersState?.generators){for(const key of ['serialNumber','motoHours','note','max5Days','max10Days','max30Days'])delete window.excelFiltersState.generators[key];}
     const filtered = list.filter(item => {
         if(inventoryNumberedOnly('generators')&&!String(waybillNumbers.get(`Генератор_${item.id}`)||'').trim())return false;
         if(generatorsFilters.service&&!String(item.service||'').toLocaleLowerCase().includes(generatorsFilters.service.trim().toLocaleLowerCase()))return false;
@@ -620,10 +600,9 @@ function renderGeneratorsView() {
             <td style="padding: 3px 4px;"><input type="text" class="table-cell-input" style="text-align:center; width: 100%; box-sizing: border-box; padding: 3px;" value="${item.fuelType || ''}" oninput="updateGeneratorProp(${item.id}, 'fuelType', this.value)"></td>
             <td style="padding: 3px 4px;"><input type="text" class="table-cell-input" style="text-align:center; background-color: #fff9c4; width: 100%; box-sizing: border-box; padding: 3px;" value="${item.consumption || ''}" oninput="updateGeneratorProp(${item.id}, 'consumption', this.value)"></td>
             <td style="padding: 3px 4px;"><input type="text" class="table-cell-input" style="text-align:center; width: 100%; box-sizing: border-box; padding: 3px;" value="${item.oilNorm10Days || ''}" oninput="updateGeneratorProp(${item.id}, 'oilNorm10Days', this.value)"></td>
-            <td style="padding: 3px 4px;"><input type="text" class="table-cell-input" style="text-align:center; width: 100%; box-sizing: border-box; padding: 3px;" value="${item.max5Days || ''}" oninput="updateGeneratorProp(${item.id}, 'max5Days', this.value)"></td>
-            <td style="padding: 3px 4px;"><input type="text" class="table-cell-input" style="text-align:center; width: 100%; box-sizing: border-box; padding: 3px;" value="${item.max10Days || ''}" oninput="updateGeneratorProp(${item.id}, 'max10Days', this.value)"></td>
-            <td style="padding: 3px 4px;"><input type="text" class="table-cell-input" style="text-align:center; width: 100%; box-sizing: border-box; padding: 3px;" value="${item.max30Days || ''}" oninput="updateGeneratorProp(${item.id}, 'max30Days', this.value)"></td>
-            <td style="padding: 3px 4px;"><input type="text" class="table-cell-input" style="text-align:center; width: 100%; box-sizing: border-box; padding: 3px;" value="${item.motoHoursDay || ''}" oninput="updateGeneratorProp(${item.id}, 'motoHoursDay', this.value)"></td>
+            <td style="padding:3px 4px"><input type="number" class="table-cell-input" min="0" step="1" aria-label="Кількість днів" style="text-align:center;width:100%;box-sizing:border-box;padding:3px" value="${escapeHtml(equipmentPlanningValues(item).planningDays)}" oninput="updateGeneratorProp(${item.id}, 'planningDays', this.value)"></td>
+            <td style="padding:3px 4px"><input type="number" class="table-cell-input" min="0" max="24" step="0.1" aria-label="Мотогодин на день" style="text-align:center;width:100%;box-sizing:border-box;padding:3px" value="${escapeHtml(item.motoHoursDay ?? '')}" oninput="updateGeneratorProp(${item.id}, 'motoHoursDay', this.value)"></td>
+            <td style="padding:3px 4px"><input type="text" class="table-cell-input" readonly aria-label="Потрібно пального, л" title="літ/год × мотогодин на день × кількість днів" data-planning-handler="updateGeneratorProp" data-planning-id="${item.id}" style="text-align:center;width:100%;box-sizing:border-box;padding:3px" value="${equipmentPlanningValues(item).planningFuel}"></td>
             <td style="text-align:center;padding:3px 2px;" title="Номер зі звіту по обладнанню">${escapeHtml(waybillNumbers.get(`Генератор_${item.id}`) || '')}</td>
             <td style="padding:3px 4px;"><input type="text" class="table-cell-input" aria-label="Служба" list="generator-service-options" value="${escapeHtml(item.service || '')}" oninput="updateGeneratorProp(${item.id}, 'service', this.value)" style="width:100%;min-width:0;box-sizing:border-box;text-align:center;padding:3px;"></td>
             <td style="padding: 3px 4px;"><input type="text" class="table-cell-input" style="text-align:center; width: 100%; box-sizing: border-box; padding: 3px;" value="${item.subdivision || ''}" oninput="updateGeneratorProp(${item.id}, 'subdivision', this.value)"></td>
@@ -685,6 +664,7 @@ function updateGeneratorProp(id, prop, val) {
                 if (prop === 'consumption' && typeof applyEquipmentFuelLimits === 'function') {
                     applyEquipmentFuelLimits(duplicate, 12, true);
                     updateEquipmentFuelLimitCells(duplicate, 'updateGeneratorProp');
+                    if(typeof updateEquipmentPlanningCells==='function')updateEquipmentPlanningCells(duplicate,'updateGeneratorProp');
                 }
                 const cell = prop === 'orderAct'
                     ? document.querySelector?.(`#generators-tbody input[data-order-act-id="${Number(duplicate.id)}"]`)
@@ -695,6 +675,7 @@ function updateGeneratorProp(id, prop, val) {
                 }
             }
         }
+        if(typeof updateEquipmentPlanningCells==='function')updateEquipmentPlanningCells(item,'updateGeneratorProp');
         saveGeneratorsList(list);
         if (prop === 'model') renderGeneratorsView();
     }
