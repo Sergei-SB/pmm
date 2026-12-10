@@ -47,7 +47,7 @@ function printChainsawsTable() {
             <table>
                 <thead>
                     <tr>
-                        <th>№</th><th>Модель</th><th>кВт</th><th>Тип пал.</th><th>літ/год</th><th>Oil</th>
+                        <th>№</th><th>Модель</th><th>кВт</th><th>Тип пал.</th><th>літ/год</th><th>Oil</th><th>Oil 2t</th>
                         <th>Кількість днів</th><th>Мотогодин на день</th><th>Потрібно пального, л</th><th>№ А/Л</th><th>Служба</th>
                         <th>Підрозділ</th><th>Мат. Відп. Особа</th><th>Де знаходиться</th><th>Серійний номер</th><th>Мотогодини</th><th>Примітка</th>
                     </tr>
@@ -57,7 +57,7 @@ function printChainsawsTable() {
     list.forEach((item, index) => {
         html += `<tr>
             <td>${index + 1}</td><td>${item.model || ''}</td><td>${item.kw || ''}</td><td>${item.fuelType || ''}</td>
-            <td>${item.consumption || ''}</td><td>${item.oilNorm10Days || ''}</td><td>${escapeHtml(equipmentPlanningValues(item).planningDays)}</td><td>${item.motoHoursDay ?? ""}</td><td>${equipmentPlanningValues(item).planningFuel}</td>
+            <td>${item.consumption || ''}</td><td>${item.oilNorm10Days || ''}</td><td>${escapeHtml(item.oil2t ?? '')}</td><td>${escapeHtml(equipmentPlanningValues(item).planningDays)}</td><td>${item.motoHoursDay ?? ""}</td><td>${equipmentPlanningValues(item).planningFuel}</td>
             <td>${escapeHtml(generatorReportWaybills('Бензопила',getChainsawsList()).get(`Бензопила_${item.id}`)||'')}</td><td>${escapeHtml(item.service||'')}</td><td>${item.subdivision || ''}</td><td>${item.responsiblePerson || ''}</td><td>${item.locationSubdivision || ''}</td>
             <td>${item.serialNumber || ''}</td><td>${escapeHtml(equipmentHoursDisplay(equipmentHoursMonth(inventoryReportPeriod())?.month,'Бензопила_'+item.id))}</td><td>${item.note || ''}</td>
         </tr>`;
@@ -128,7 +128,7 @@ function renderChainsawsView() {
     wrapper.innerHTML = `
         ${inventoryPeriodToolbar()}
         <datalist id="chainsaws-service-options"><option value="КЕС"></option><option value="ІС 3122"></option><option value="ІС 3102"></option></datalist>
-        <style>#chainsaws-table th:nth-child(5),#chainsaws-table td:nth-child(5){width:78px!important;min-width:78px!important}#chainsaws-table th:nth-child(6),#chainsaws-table td:nth-child(6){width:46px!important;min-width:46px!important}#chainsaws-table th:nth-child(10),#chainsaws-table td:nth-child(10){width:68px!important;min-width:68px!important}#chainsaws-table th input{display:block!important}#chainsaws-table th{white-space:normal!important;overflow:visible!important}</style>
+        <style>#chainsaws-table th:nth-child(5),#chainsaws-table td:nth-child(5){width:78px!important;min-width:78px!important}#chainsaws-table th:nth-child(6),#chainsaws-table td:nth-child(6){width:46px!important;min-width:46px!important}#chainsaws-table th:nth-child(11),#chainsaws-table td:nth-child(11){width:68px!important;min-width:68px!important}#chainsaws-table th input{display:block!important}#chainsaws-table th{white-space:normal!important;overflow:visible!important}</style>
         <table id="chainsaws-table" class="compact-base-table" style="width: 100%; border-collapse: collapse; background: white; font-size: 12px;">
             <thead>
                 <tr style="background-color: #2e7d32; color: white;">
@@ -164,6 +164,7 @@ function renderChainsawsView() {
                             ${efBtn('oilNorm10Days', 'Норма мастил')}
                         </div>
                     </th>
+                    <th style="padding:6px 4px;min-width:65px"><span>Oil 2t</span> ${efBtn('oil2t','Oil 2t')}</th>
                     ${equipmentPlanningHeader('planningDays','Кількість днів','chainsaws')}${equipmentPlanningHeader('motoHoursDay','Мотогодин на день','chainsaws')}<th>Потрібно пального, л ${efBtn('planningFuel','Потрібно пального, л')}</th>
                     <th style="min-width:78px;white-space:normal;overflow:visible">№ А/Л${inventoryNumberedToggle('chainsaws')}<input type="search" id="filter-chain-waybill" placeholder="Фільтр..." value="${escapeHtml(chainsawsFilters.waybillNumber||'')}" oninput="updateChainFilter('waybillNumber',this.value)" style="display:block;width:100%;min-width:0;box-sizing:border-box;font-size:11px;margin-top:3px;height:21px"></th>
                     <th style="padding:6px 4px;min-width:100px;width:100px;white-space:normal!important;overflow:visible!important"><div style="display:flex;justify-content:center;align-items:center;gap:4px">Служба ${efBtn('service','Служба')}</div><input type="search" id="filter-chain-service" list="chainsaws-service-options" placeholder="Фільтр..." value="${escapeHtml(chainsawsFilters.service||'')}" oninput="updateChainFilter('service',this.value)" style="display:block!important;width:100%;min-width:0;box-sizing:border-box;font-size:11px;padding:2px;margin-top:3px;height:21px;border:1px solid #1b5e20;border-radius:2px"></th>
@@ -252,6 +253,7 @@ function renderChainsawsView() {
             <td style="padding: 3px 4px;"><input type="text" class="table-cell-input" style="text-align:center; width: 100%; box-sizing: border-box; padding: 3px;" value="${item.fuelType || ''}" oninput="updateChainsawsProp(${item.id}, 'fuelType', this.value)"></td>
             <td style="padding: 3px 4px;"><input type="text" class="table-cell-input" style="text-align:center; background-color: #fff9c4; width: 100%; box-sizing: border-box; padding: 3px;" value="${item.consumption || ''}" oninput="updateChainsawsProp(${item.id}, 'consumption', this.value)"></td>
             <td style="padding: 3px 4px;"><input type="text" class="table-cell-input" style="text-align:center; width: 100%; box-sizing: border-box; padding: 3px;" value="${item.oilNorm10Days || ''}" oninput="updateChainsawsProp(${item.id}, 'oilNorm10Days', this.value)"></td>
+            <td style="padding:3px 4px"><input type="text" class="table-cell-input" aria-label="Oil 2t" style="text-align:center;width:100%;box-sizing:border-box;padding:3px" value="${escapeHtml(item.oil2t ?? '')}" oninput="updateChainsawsProp(${item.id}, 'oil2t', this.value)"></td>
             <td style="padding:3px 4px"><input type="number" class="table-cell-input" min="0" step="1" aria-label="Кількість днів" style="text-align:center;width:100%;box-sizing:border-box;padding:3px" value="${escapeHtml(equipmentPlanningValues(item).planningDays)}" oninput="updateChainsawsProp(${item.id}, 'planningDays', this.value)"></td>
             <td style="padding:3px 4px"><input type="number" class="table-cell-input" min="0" max="24" step="0.1" aria-label="Мотогодин на день" style="text-align:center;width:100%;box-sizing:border-box;padding:3px" value="${escapeHtml(item.motoHoursDay ?? '')}" oninput="updateChainsawsProp(${item.id}, 'motoHoursDay', this.value)"></td>
             <td style="padding:3px 4px"><input type="text" class="table-cell-input" readonly aria-label="Потрібно пального, л" title="літ/год × мотогодин на день × кількість днів" data-planning-handler="updateChainsawsProp" data-planning-id="${item.id}" style="text-align:center;width:100%;box-sizing:border-box;padding:3px" value="${equipmentPlanningValues(item).planningFuel}"></td>
