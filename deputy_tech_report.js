@@ -1,3 +1,36 @@
+let deputyTechNormTargets = [];
+function deputyTechNormKey(period, mode, service) {
+    return 'deputy_tech_norms_' + [parsePeriodDateVal(period), mode, service || 'all'].map(encodeURIComponent).join('_');
+}
+function readDeputyTechNorms(key) {
+    const raw=localStorage.getItem(key);
+    if(!raw)return {};
+    const value=JSON.parse(raw);
+    if(!value || typeof value!=='object' || Array.isArray(value))throw new Error('Неправильний формат норм пального');
+    return value;
+}
+function deputyTechNormValue(value) {
+    const text=String(value??'').trim().replace(',','.');
+    return /^(?:\d+(?:\.\d*)?|\.\d+)$/.test(text) && Number.isFinite(Number(text)) ? Number(text) : null;
+}
+function updateDeputyTechNorm(index, input) {
+    const target=deputyTechNormTargets[index];if(!target)return;
+    const raw=input.value.trim(),amount=deputyTechNormValue(raw);
+    if(raw && amount===null){input.setCustomValidity('Введіть невід’ємну кількість літрів');return;}
+    input.setCustomValidity('');
+    const data=readDeputyTechNorms(target.key);
+    if(!Object.hasOwn(data,target.label))Object.defineProperty(data,target.label,{value:{},enumerable:true,writable:true,configurable:true});
+    if(raw)data[target.label][target.fuel]=String(amount);else delete data[target.label][target.fuel];
+    localStorage.setItem(target.key,JSON.stringify(data));
+    const balance=input.closest('tr').querySelector('[data-deputy-norm-balance]');
+    if(balance)balance.textContent=amount===null?'':deputyTechLitres.format(amount-target.received);
+    const sums={dpFuel:{norm:0,balance:0,count:0},abFuel:{norm:0,balance:0,count:0}};
+    for(const row of deputyTechNormTargets){const n=deputyTechNormValue(data[row.label]?.[row.fuel]);if(n!==null){sums[row.fuel].norm+=n;sums[row.fuel].balance+=n-row.received;sums[row.fuel].count++;}}
+    for(const [fuel,sum]of Object.entries(sums))for(const field of ['norm','balance']){
+        const cell=document.querySelector('[data-deputy-norm-total="'+fuel+'-'+field+'"]');
+        if(cell)cell.textContent=sum.count?deputyTechLitres.format(sum[field]):'';
+    }
+}
 function deputyTechService(item) {
     return String(item.service??item.rawItem?.service??'').normalize('NFKC').trim().toUpperCase().replace(/\s+/g,' ').replace(/^IC(?= |\d)/,'ІС').replace(/^ИС(?= |\d)/,'ІС');
 }
@@ -130,6 +163,20 @@ function renderDeputyTechReport(keepSelection = false) {
     const reportSubdivisions = [...subdivisions].filter(name => name.toUpperCase() !== 'ББССП');
     const format = value => deputyTechLitres.format(value);
     deputyTechReceiptTargets=[];
+    deputyTechNormTargets=[];
+    const normKey=deputyTechNormKey(period,mode,service);
+    const norms=readDeputyTechNorms(normKey);
+    const normTotals={dpFuel:{norm:0,balance:0,count:0},abFuel:{norm:0,balance:0,count:0}};
+    const showNorms=deputyTechSelection.showNorms!==false;
+    const normCells=(label,fuel,received)=>{
+        if(!showNorms)return fuel==='dpFuel'?'<td rowspan="2" class="deputy-scope-collapsed"></td>':'';
+        const summary=label==='ББССП — усього';
+        if(summary){const sum=normTotals[fuel];return ['norm','balance'].map(field=>'<td data-deputy-norm-total="'+fuel+'-'+field+'">'+(sum.count?format(sum[field]):'')+'</td>').join('');}
+        const value=norms[label]?.[fuel]??'',amount=deputyTechNormValue(value);
+        if(amount!==null){normTotals[fuel].norm+=amount;normTotals[fuel].balance+=amount-received;normTotals[fuel].count++;}
+        const index=deputyTechNormTargets.push({key:normKey,label,fuel,received})-1;
+        return '<td><input type="text" inputmode="decimal" aria-label="Норма на 10 днів: '+escape(label)+' '+(fuel==='dpFuel'?'ДП':'АБ')+'" value="'+escape(value)+'" oninput="updateDeputyTechNorm('+index+',this)" style="width:100%;min-width:70px;box-sizing:border-box;font:inherit;text-align:center;border:1px solid #bdc3c7;border-radius:2px;padding:3px"></td><td data-deputy-norm-balance>'+(amount===null?'':format(amount-received))+'</td>';
+    };
     const cells = (stats, fuel,label,scope) => sources.map(source=>{
         const index=deputyTechReceiptTargets.push({label,source,fuel,service,subdivisions:label==='ББССП — усього'?reportSubdivisions:[label],carPeriods:scope==='month'?monthlyPeriods:[period],equipmentPeriod:scope==='month'?equipmentMonth:period,range:scope==='month'?monthRange(month):period})-1;
         return '<td><button type="button" onclick="openDeputyTechReceipts('+index+')" title="Показати заправки" style="width:100%;border:0;padding:0;background:none;color:inherit;font:inherit;cursor:pointer">'+format(stats[source][fuel])+'</button></td>';
@@ -143,7 +190,7 @@ function renderDeputyTechReport(keepSelection = false) {
         '<tr>' + (index === 0 ? '<th rowspan="2" scope="rowgroup">' + escape(label) + '</th>' : '') +
         '<th scope="row" class="deputy-tech-fuel">' + (index === 0 ? 'ДП' : 'АБ') + '</th>' +
         (visibleScopes.period?cells(periodStats, fuel,label,'period')+(index===0?fluidCells(periodStats):''):(index===0?'<td rowspan="2" class="deputy-scope-collapsed"></td>':'')) +
-        (visibleScopes.month?cells(monthStats, fuel,label,'month')+(index===0?fluidCells(monthStats):''):(index===0?'<td rowspan="2" class="deputy-scope-collapsed"></td>':'')) + '</tr>'
+        (visibleScopes.month?cells(monthStats, fuel,label,'month')+(index===0?fluidCells(monthStats):''):(index===0?'<td rowspan="2" class="deputy-scope-collapsed"></td>':'')) + normCells(label,fuel,periodStats.total[fuel]) + '</tr>'
     ).join('');
     const summary = { period: {cars: {dpFuel: 0, abFuel: 0}, eq: {dpFuel: 0, abFuel: 0}, total: {dpFuel: 0, abFuel: 0}}, month: {cars: {dpFuel: 0, abFuel: 0}, eq: {dpFuel: 0, abFuel: 0}, total: {dpFuel: 0, abFuel: 0}} };
     for (const stats of Object.values(summary)) {
@@ -191,6 +238,8 @@ function renderDeputyTechReport(keepSelection = false) {
         const circle='<button type="button" class="deputy-scope-toggle" data-deputy-scope="'+scope+'" title="'+hint+'" aria-label="'+hint+'" aria-pressed="'+shown+'" style="width:13px;height:13px;min-width:13px;padding:0;border:1px solid white;border-radius:50%;background:'+(shown?'#f1c40f':'transparent')+';cursor:pointer;'+(shown?'position:absolute;right:8px;top:50%;transform:translateY(-50%);':'vertical-align:middle;')+'"></button>';
         return '<th scope="colgroup" style="position:relative;'+(shown?'padding-right:28px;':'width:29px;padding:3px;')+'" '+(shown?'colspan="'+columnsPerScope+'"':'rowspan="2" class="deputy-scope-collapsed"')+'>'+(shown?escape(title):'')+circle+'</th>';
     };
+    const normCircle='<button type="button" data-deputy-norm-toggle aria-label="'+(showNorms?'Приховати':'Показати')+' норму та залишок" title="'+(showNorms?'Приховати':'Показати')+' норму та залишок" aria-pressed="'+showNorms+'" style="width:13px;height:13px;min-width:13px;padding:0;margin-left:5px;border:1px solid white;border-radius:50%;background:'+(showNorms?'#f1c40f':'transparent')+';cursor:pointer"></button>';
+    const normHeaders=showNorms?'<th rowspan="2" scope="col">Норма на 10 днів, л'+normCircle+'</th><th rowspan="2" scope="col" title="Норма мінус отримане за вибраний період">Залишок, л</th>':'<th rowspan="2" scope="col" class="deputy-scope-collapsed" style="width:29px;padding:3px">'+normCircle+'</th>';
     const scopeColumns=scope=>visibleScopes[scope]?'<col>'.repeat(columnsPerScope):'<col class="deputy-scope-collapsed" style="width:29px">';
     container.innerHTML = `
         <header class="deputy-tech-toolbar">
@@ -239,11 +288,11 @@ function renderDeputyTechReport(keepSelection = false) {
         </style>
         <div class="deputy-tech-table">
             <table>
-                <colgroup><col style="width:14%"><col style="width:4%">${scopeColumns('period')+scopeColumns('month')}</colgroup>
+                <colgroup><col style="width:14%"><col style="width:4%">${scopeColumns('period')+scopeColumns('month')}${showNorms?'<col><col>':'<col class="deputy-scope-collapsed" style="width:29px">'}</colgroup>
                 <thead>
                     <tr><th rowspan="2" scope="col">Підрозділ</th><th rowspan="2" scope="col">Пальне</th>
                         ${scopeHeader('period','Період '+period)}
-                        ${scopeHeader('month','За місяць '+monthRange(month))}</tr>
+                        ${scopeHeader('month','За місяць '+monthRange(month))}${normHeaders}</tr>
                     <tr>${(sources.map(source=>'<th scope="col">'+sourceHeaders[source]+'</th>').join('')+'<th scope="col">Мастила, л</th><th scope="col">Омивач, л</th><th scope="col">AdBlue, л</th>').repeat(Number(visibleScopes.period)+Number(visibleScopes.month))}</tr>
                 </thead>
                 ${reportSubdivisions.map(name => '<tbody>' + group(name, dates => calculateSubStatsDetailed(name, dates)) + '</tbody>').join('')}
@@ -251,6 +300,7 @@ function renderDeputyTechReport(keepSelection = false) {
             </table>
         </div>`;
 
+    container.querySelectorAll('[data-deputy-norm-toggle]').forEach(button=>button.addEventListener('click',()=>{deputyTechSelection.showNorms=!showNorms;renderDeputyTechReport(true);}));
     container.querySelectorAll('[data-deputy-scope]').forEach(button=>button.addEventListener('click',()=>{
         const scope=button.dataset.deputyScope,key=scope==='period'?'showPeriod':'showMonth';
         deputyTechSelection[key]=!visibleScopes[scope];
@@ -309,6 +359,8 @@ function printDeputyTechReport() {
     printWindow.document.close();
     const sheet = printWindow.document.querySelector('main');
     sheet.append(content.querySelector('h2').cloneNode(true), content.querySelector('table').cloneNode(true));
+    sheet.querySelectorAll('[data-deputy-norm-toggle]').forEach(button=>button.remove());
+    sheet.querySelectorAll('input').forEach(input=>input.replaceWith(printWindow.document.createTextNode(input.value)));
     sheet.querySelectorAll('.deputy-scope-collapsed,.deputy-scope-toggle').forEach(element=>element.remove());
     const availableHeight = printWindow.document.querySelector('.ruler').getBoundingClientRect().height;
     const scale = Math.min(1, availableHeight / sheet.getBoundingClientRect().height);
