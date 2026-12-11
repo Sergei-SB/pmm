@@ -1620,3 +1620,10 @@ input[type=number] {
 }
 
 #cars-table.compact-base-table td:nth-child(3) > span { white-space: nowrap; }
+
+/* Keep the registry scroll area flush with its compact table. */
+.table-container:has(> #cars-table) {
+    width: fit-content;
+    max-width: 100%;
+    box-sizing: border-box;
+}
