@@ -724,7 +724,14 @@ function fitRegistryPlateColumn() {
     if (!table) return;
     const spans = [...table.querySelectorAll('tbody td:nth-child(3) > span')];
     const longest = spans.reduce((width, span) => Math.max(width, span.getBoundingClientRect().width), 0);
-    if (longest > 0) table.style.setProperty('--registry-plate-width', Math.ceil(Math.max(45, longest)) + 2 + 'px');
+    const plateWidth = longest > 0 ? Math.ceil(Math.max(45, longest)) + 2 : 105;
+    table.style.setProperty('--registry-plate-width', plateWidth + 'px');
+    // Keep readable column widths on small screens; the model absorbs spare room.
+    const widths = [35,75,plateWidth,175,65,60,50,95,120,45,75,55,60,60,65,50,65,40,70,100,90,55];
+    const headers = [...table.querySelectorAll('thead tr:first-child > th')];
+    const minimum = headers.reduce((total, header, index) =>
+        total + (getComputedStyle(header).display === 'none' ? 0 : (widths[index] ?? 60) + 5), 1);
+    if (headers.length) table.style.minWidth = minimum + 'px';
 }
 
 function renderCarsTable(filterQuery = '') {
