@@ -719,6 +719,14 @@ function updateCarVehicleType(carId, newType) {
     }
 }
 
+function fitRegistryPlateColumn() {
+    const table = document.getElementById('cars-table');
+    if (!table) return;
+    const spans = [...table.querySelectorAll('tbody td:nth-child(3) > span')];
+    const longest = spans.reduce((width, span) => Math.max(width, span.getBoundingClientRect().width), 0);
+    if (longest > 0) table.style.setProperty('--registry-plate-width', Math.ceil(Math.max(45, longest)) + 2 + 'px');
+}
+
 function renderCarsTable(filterQuery = '') {
     syncRegistryDeveloperVisibility();
     const tbody = document.getElementById('cars-tbody');
@@ -872,6 +880,7 @@ function renderCarsTable(filterQuery = '') {
     if (typeof updateRoleUI === 'function') {
         updateRoleUI();
     }
+    fitRegistryPlateColumn();
 }
 
 function updateCarProp(carId, propName, val) {

@@ -208,19 +208,19 @@ th {
    БАЗА АВТОМОБІЛІВ (РЕЄСТР)
    ========================================== */
 #cars-table.compact-base-table {
-    width: 100%;
-    min-width: 1250px;
+    width: 1px !important;
+    min-width: 0;
     table-layout: fixed;
     font-size: 11px;
 }
 
 #cars-table.compact-base-table th:nth-child(1),  #cars-table.compact-base-table td:nth-child(1)  { width: 35px; }
 #cars-table.compact-base-table th:nth-child(2),  #cars-table.compact-base-table td:nth-child(2)  { width: 75px; }
-#cars-table.compact-base-table th:nth-child(3),  #cars-table.compact-base-table td:nth-child(3)  { width: 105px; }
+#cars-table.compact-base-table th:nth-child(3),  #cars-table.compact-base-table td:nth-child(3)  { width: var(--registry-plate-width, 105px); }
 #cars-table.compact-base-table td:nth-child(3) {
     font-size: 11px;
-    white-space: normal;
-    overflow-wrap: anywhere;
+    white-space: nowrap;
+    overflow-wrap: normal;
     overflow: visible;
     text-overflow: clip;
     line-height: 1.25;
@@ -1618,3 +1618,5 @@ input[type=number] {
     .deputy-tech-report > .no-print { position: static !important; justify-content: flex-end; margin-bottom: 12px; }
     .deputy-tech-report h2 { margin: 0 0 16px; }
 }
+
+#cars-table.compact-base-table td:nth-child(3) > span { white-space: nowrap; }
