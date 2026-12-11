@@ -216,7 +216,15 @@ th {
 
 #cars-table.compact-base-table th:nth-child(1),  #cars-table.compact-base-table td:nth-child(1)  { width: 35px; }
 #cars-table.compact-base-table th:nth-child(2),  #cars-table.compact-base-table td:nth-child(2)  { width: 75px; }
-#cars-table.compact-base-table th:nth-child(3),  #cars-table.compact-base-table td:nth-child(3)  { width: 75px; }
+#cars-table.compact-base-table th:nth-child(3),  #cars-table.compact-base-table td:nth-child(3)  { width: 150px; }
+#cars-table.compact-base-table td:nth-child(3) {
+    font-size: 11px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    overflow: visible;
+    text-overflow: clip;
+    line-height: 1.25;
+}
 #cars-table.compact-base-table th:nth-child(4),  #cars-table.compact-base-table td:nth-child(4)  { 
     width: 175px; 
     text-align: left; 
