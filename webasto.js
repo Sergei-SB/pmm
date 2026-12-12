@@ -55,7 +55,7 @@ function printWebastoTable() {
                     <tr>
                         <th>№</th><th>Модель</th><th>кВт</th><th>Тип пал.</th><th>літ/год</th>
                         <th>Кількість днів</th><th>Мотогодин на день</th><th>Потрібно пального, л</th><th>№ А/Л</th><th>Служба</th>
-                        <th>Підрозділ</th><th>Мат. Відп. Особа</th><th>Де знаходиться</th><th>Серійний номер</th><th>Мотогодини</th><th>Примітка</th>
+                        <th>Підрозділ</th><th>Мат. Відп. Особа</th><th>Командир підрозділу</th><th>Моторист</th><th>Де знаходиться</th><th>Серійний номер</th><th>Мотогодини</th><th>Примітка</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -64,7 +64,7 @@ function printWebastoTable() {
         html += `<tr>
             <td>${index + 1}</td><td>${item.model || ''}</td><td>${item.kw || ''}</td><td>${item.fuelType || ''}</td>
             <td>${item.consumption || ''}</td><td>${escapeHtml(equipmentPlanningValues(item).planningDays)}</td><td>${item.motoHoursDay ?? ""}</td><td>${equipmentPlanningValues(item).planningFuel}</td>
-            <td>${escapeHtml(generatorReportWaybills('Webasto',getWebastoList()).get(`Webasto_${item.id}`)||'')}</td><td>${escapeHtml(item.service||'')}</td><td>${item.subdivision || ''}</td><td>${item.responsiblePerson || ''}</td><td>${item.locationSubdivision || ''}</td>
+            <td>${escapeHtml(generatorReportWaybills('Webasto',getWebastoList()).get(`Webasto_${item.id}`)||'')}</td><td>${escapeHtml(item.service||'')}</td><td>${item.subdivision || ''}</td><td>${item.responsiblePerson || ''}</td><td>${escapeHtml(item.unitCommander || '')}</td><td>${escapeHtml(item.motorist || '')}</td><td>${item.locationSubdivision || ''}</td>
             <td>${item.serialNumber || ''}</td><td>${escapeHtml(equipmentHoursDisplay(equipmentHoursMonth(inventoryReportPeriod())?.month,'Webasto_'+item.id))}</td><td>${item.note || ''}</td>
         </tr>`;
     });
@@ -182,6 +182,8 @@ function renderWebastoView() {
                         </div>
                         <input type="text" id="filter-web-resp" placeholder="Фільтр..." value="${webastoFilters.responsiblePerson}" oninput="updateWebFilter('responsiblePerson', this.value)" style="width: 100%; font-size: 11px; padding: 2px; border-radius: 2px; border: 1px solid #1b5e20; box-sizing: border-box; margin-top: 2px;">
                     </th>
+                    <th style="padding: 6px 4px; min-width: 130px;">Командир підрозділу</th>
+                    <th style="padding: 6px 4px; min-width: 130px;">Моторист</th>
                     <th style="padding: 6px 4px; min-width: 100px;">
                         <div style="display: flex; align-items: center; justify-content: center; gap: 4px;">
                             <span>Де знаходиться</span>
@@ -259,6 +261,8 @@ function renderWebastoView() {
             <td style="padding:3px 4px"><input class="table-cell-input" list="webasto-service-options" value="${escapeHtml(item.service||'')}" oninput="updateWebastoProp(${item.id},'service',this.value)" style="width:100%;min-width:0;box-sizing:border-box"></td>
             <td style="padding: 3px 4px;"><input type="text" class="table-cell-input" style="text-align:center; width: 100%; box-sizing: border-box; padding: 3px;" value="${item.subdivision || ''}" oninput="updateWebastoProp(${item.id}, 'subdivision', this.value)"></td>
             <td style="padding: 3px 4px;"><input type="text" class="table-cell-input" value="${item.responsiblePerson || ''}" oninput="updateWebastoProp(${item.id}, 'responsiblePerson', this.value)" style="width: 100%; box-sizing: border-box; padding: 3px;"></td>
+            <td style="padding: 3px 4px;"><input type="text" class="table-cell-input" aria-label="Командир підрозділу" value="${escapeHtml(item.unitCommander || '')}" oninput="updateWebastoProp(${item.id}, 'unitCommander', this.value)" style="width: 100%; box-sizing: border-box; padding: 3px;"></td>
+            <td style="padding: 3px 4px;"><input type="text" class="table-cell-input" aria-label="Моторист" value="${escapeHtml(item.motorist || '')}" oninput="updateWebastoProp(${item.id}, 'motorist', this.value)" style="width: 100%; box-sizing: border-box; padding: 3px;"></td>
             <td style="padding: 3px 4px;"><input type="text" class="table-cell-input" style="text-align:center; width: 100%; box-sizing: border-box; padding: 3px;" value="${item.locationSubdivision || ''}" oninput="updateWebastoProp(${item.id}, 'locationSubdivision', this.value)"></td>
             <td style="padding: 3px 4px;"><input type="text" class="table-cell-input" value="${item.serialNumber || ''}" oninput="updateWebastoProp(${item.id}, 'serialNumber', this.value)" style="width: 100%; box-sizing: border-box; padding: 3px;"></td>
             <td style="text-align:center">${escapeHtml(equipmentHoursDisplay(equipmentHoursMonth(equipmentReportPeriod())?.month,'Webasto_'+item.id))}</td>
