@@ -54,7 +54,7 @@ function printPumpsTable() {
                     <tr>
                         <th>№</th><th>Модель</th><th>кВт</th><th>Тип пал.</th><th>літ/год</th><th>Oil</th>
                         <th>Кількість днів</th><th>Мотогодин на день</th><th>Потрібно пального, л</th><th>№ А/Л</th><th>Служба</th>
-                        <th>Підрозділ</th><th>Мат. Відп. Особа</th><th>Командир підрозділу</th><th>Моторист</th><th>Де знаходиться</th><th>Серійний номер</th><th>Мотогодини</th><th>Примітка</th>
+                        <th>Підрозділ</th><th>Командир підрозділу</th><th>Мат. Відп. Особа</th><th>Моторист</th><th>Де знаходиться</th><th>Серійний номер</th><th>Мотогодини</th><th>Примітка</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -63,7 +63,7 @@ function printPumpsTable() {
         html += `<tr>
             <td>${index + 1}</td><td>${escapePumpValue(item.model)}</td><td>${escapePumpValue(item.kw)}</td><td>${escapePumpValue(item.fuelType)}</td>
             <td>${escapePumpValue(item.consumption)}</td><td>${escapePumpValue(item.oilNorm10Days)}</td><td>${escapeHtml(equipmentPlanningValues(item).planningDays)}</td><td>${item.motoHoursDay ?? ""}</td><td>${equipmentPlanningValues(item).planningFuel}</td>
-            <td>${escapeHtml(generatorReportWaybills('Помпа',getPumpsList()).get(`Помпа_${item.id}`)||'')}</td><td>${escapeHtml(item.service||'')}</td><td>${escapePumpValue(item.subdivision)}</td><td>${escapePumpValue(item.responsiblePerson)}</td><td>${escapeHtml(item.unitCommander || '')}</td><td>${escapeHtml(item.motorist || '')}</td><td>${escapePumpValue(item.locationSubdivision)}</td>
+            <td>${escapeHtml(generatorReportWaybills('Помпа',getPumpsList()).get(`Помпа_${item.id}`)||'')}</td><td>${escapeHtml(item.service||'')}</td><td>${escapePumpValue(item.subdivision)}</td><td>${escapeHtml(item.unitCommander || '')}</td><td>${escapePumpValue(item.responsiblePerson)}</td><td>${escapeHtml(item.motorist || '')}</td><td>${escapePumpValue(item.locationSubdivision)}</td>
             <td>${escapePumpValue(item.serialNumber)}</td><td>${escapeHtml(equipmentHoursDisplay(equipmentHoursMonth(inventoryReportPeriod())?.month,'Помпа_'+item.id))}</td><td>${escapePumpValue(item.note)}</td>
         </tr>`;
     });
@@ -179,6 +179,7 @@ function renderPumpsView() {
                         </div>
                         <input type="text" id="filter-pump-sub" placeholder="Фільтр..." value="${escapePumpValue(pumpsFilters.subdivision)}" oninput="updatePumpFilter('subdivision', this.value)" style="width: 100%; font-size: 11px; padding: 2px; border-radius: 2px; border: 1px solid #1b5e20; box-sizing: border-box; margin-top: 2px;">
                     </th>
+                    <th style="padding: 6px 4px; min-width: 130px;">Командир підрозділу ${efBtn('unitCommander', 'Командир підрозділу')}</th>
                     <th style="padding: 6px 4px; min-width: 130px;">
                         <div style="display: flex; align-items: center; justify-content: center; gap: 4px;">
                             <span>Мат. Відп. Особа</span>
@@ -186,8 +187,7 @@ function renderPumpsView() {
                         </div>
                         <input type="text" id="filter-pump-resp" placeholder="Фільтр..." value="${escapePumpValue(pumpsFilters.responsiblePerson)}" oninput="updatePumpFilter('responsiblePerson', this.value)" style="width: 100%; font-size: 11px; padding: 2px; border-radius: 2px; border: 1px solid #1b5e20; box-sizing: border-box; margin-top: 2px;">
                     </th>
-                    <th style="padding: 6px 4px; min-width: 130px;">Командир підрозділу</th>
-                    <th style="padding: 6px 4px; min-width: 130px;">Моторист</th>
+                    <th style="padding: 6px 4px; min-width: 130px;">Моторист ${efBtn('motorist', 'Моторист')}</th>
                     <th style="padding: 6px 4px; min-width: 100px;">
                         <div style="display: flex; align-items: center; justify-content: center; gap: 4px;">
                             <span>Де знаходиться</span>
@@ -265,8 +265,8 @@ function renderPumpsView() {
             <td style="text-align:center">${escapeHtml(waybillNumbers.get(`Помпа_${item.id}`)||'')}</td>
             <td style="padding:3px 4px"><input class="table-cell-input" list="pumps-service-options" value="${escapeHtml(item.service||'')}" oninput="updatePumpsProp(${item.id},'service',this.value,false)" style="width:100%;min-width:0;box-sizing:border-box"></td>
             <td style="padding: 3px 4px;"><input type="text" class="table-cell-input" style="text-align:center; width: 100%; box-sizing: border-box; padding: 3px;" value="${escapePumpValue(item.subdivision)}" oninput="updatePumpsProp(${item.id}, 'subdivision', this.value)"></td>
-            <td style="padding: 3px 4px;"><input type="text" class="table-cell-input" value="${escapePumpValue(item.responsiblePerson)}" oninput="updatePumpsProp(${item.id}, 'responsiblePerson', this.value)" style="width: 100%; box-sizing: border-box; padding: 3px;"></td>
             <td style="padding: 3px 4px;"><input type="text" class="table-cell-input" aria-label="Командир підрозділу" value="${escapeHtml(item.unitCommander || '')}" oninput="updatePumpsProp(${item.id}, 'unitCommander', this.value)" style="width: 100%; box-sizing: border-box; padding: 3px;"></td>
+            <td style="padding: 3px 4px;"><input type="text" class="table-cell-input" value="${escapePumpValue(item.responsiblePerson)}" oninput="updatePumpsProp(${item.id}, 'responsiblePerson', this.value)" style="width: 100%; box-sizing: border-box; padding: 3px;"></td>
             <td style="padding: 3px 4px;"><input type="text" class="table-cell-input" aria-label="Моторист" value="${escapeHtml(item.motorist || '')}" oninput="updatePumpsProp(${item.id}, 'motorist', this.value)" style="width: 100%; box-sizing: border-box; padding: 3px;"></td>
             <td style="padding: 3px 4px;"><input type="text" class="table-cell-input" style="text-align:center; width: 100%; box-sizing: border-box; padding: 3px;" value="${escapePumpValue(item.locationSubdivision)}" oninput="updatePumpsProp(${item.id}, 'locationSubdivision', this.value)"></td>
             <td style="padding: 3px 4px;"><input type="text" class="table-cell-input" value="${escapePumpValue(item.serialNumber)}" oninput="updatePumpsProp(${item.id}, 'serialNumber', this.value)" style="width: 100%; box-sizing: border-box; padding: 3px;"></td>
