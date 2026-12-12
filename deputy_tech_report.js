@@ -13,6 +13,11 @@ function deputyTechNormValue(value) {
     const text=String(value??'').trim().replace(',','.');
     return /^(?:\d+(?:\.\d*)?|\.\d+)$/.test(text) && Number.isFinite(Number(text)) ? Number(text) : null;
 }
+function deputyTechNormBalanceColor(value) {
+    if(value===null || !Number.isFinite(value))return '';
+    if(Math.abs(value)<1e-7)return 'rgba(39, 174, 96, 0.16)';
+    return value>0?'rgba(241, 196, 15, 0.18)':'rgba(231, 76, 60, 0.16)';
+}
 function updateDeputyTechNorm(index, input) {
     const target=deputyTechNormTargets[index];if(!target)return;
     const raw=input.value.trim(),amount=deputyTechNormValue(raw);
@@ -23,12 +28,12 @@ function updateDeputyTechNorm(index, input) {
     if(raw)data[target.label][target.fuel]=String(amount);else delete data[target.label][target.fuel];
     localStorage.setItem(target.key,JSON.stringify(data));
     const balance=input.closest('tr').querySelector('[data-deputy-norm-balance]');
-    if(balance)balance.textContent=amount===null?'':deputyTechLitres.format(amount-target.received);
+    if(balance){balance.textContent=amount===null?'':deputyTechLitres.format(amount-target.received);if(balance.style)balance.style.backgroundColor=deputyTechNormBalanceColor(amount===null?null:amount-target.received);}
     const sums={dpFuel:{norm:0,balance:0,count:0},abFuel:{norm:0,balance:0,count:0}};
     for(const row of deputyTechNormTargets){const n=deputyTechNormValue(data[row.label]?.[row.fuel]);if(n!==null){sums[row.fuel].norm+=n;sums[row.fuel].balance+=n-row.received;sums[row.fuel].count++;}}
     for(const [fuel,sum]of Object.entries(sums))for(const field of ['norm','balance']){
         const cell=document.querySelector('[data-deputy-norm-total="'+fuel+'-'+field+'"]');
-        if(cell)cell.textContent=sum.count?deputyTechLitres.format(sum[field]):'';
+        if(cell){cell.textContent=sum.count?deputyTechLitres.format(sum[field]):'';if(field==='balance'&&cell.style)cell.style.backgroundColor=deputyTechNormBalanceColor(sum.count?sum.balance:null);}
     }
 }
 function deputyTechService(item) {
@@ -171,11 +176,11 @@ function renderDeputyTechReport(keepSelection = false) {
     const normCells=(label,fuel,received)=>{
         if(!showNorms)return fuel==='dpFuel'?'<td rowspan="2" class="deputy-scope-collapsed"></td>':'';
         const summary=label==='ББССП — усього';
-        if(summary){const sum=normTotals[fuel];return ['norm','balance'].map(field=>'<td data-deputy-norm-total="'+fuel+'-'+field+'">'+(sum.count?format(sum[field]):'')+'</td>').join('');}
+        if(summary){const sum=normTotals[fuel];return ['norm','balance'].map(field=>'<td data-deputy-norm-total="'+fuel+'-'+field+'" style="background-color:'+deputyTechNormBalanceColor(field==='balance'&&sum.count?sum.balance:null)+'">'+(sum.count?format(sum[field]):'')+'</td>').join('');}
         const value=norms[label]?.[fuel]??'',amount=deputyTechNormValue(value);
         if(amount!==null){normTotals[fuel].norm+=amount;normTotals[fuel].balance+=amount-received;normTotals[fuel].count++;}
         const index=deputyTechNormTargets.push({key:normKey,label,fuel,received})-1;
-        return '<td><input type="text" inputmode="decimal" aria-label="Норма на 10 днів: '+escape(label)+' '+(fuel==='dpFuel'?'ДП':'АБ')+'" value="'+escape(value)+'" oninput="updateDeputyTechNorm('+index+',this)" style="width:100%;min-width:70px;box-sizing:border-box;font:inherit;text-align:center;border:1px solid #bdc3c7;border-radius:2px;padding:3px"></td><td data-deputy-norm-balance>'+(amount===null?'':format(amount-received))+'</td>';
+        return '<td><input type="text" inputmode="decimal" aria-label="Норма на 10 днів: '+escape(label)+' '+(fuel==='dpFuel'?'ДП':'АБ')+'" value="'+escape(value)+'" oninput="updateDeputyTechNorm('+index+',this)" style="width:100%;min-width:70px;box-sizing:border-box;font:inherit;text-align:center;border:1px solid #bdc3c7;border-radius:2px;padding:3px"></td><td data-deputy-norm-balance style="background-color:'+deputyTechNormBalanceColor(amount===null?null:amount-received)+'">'+(amount===null?'':format(amount-received))+'</td>';
     };
     const cells = (stats, fuel,label,scope) => sources.map(source=>{
         const index=deputyTechReceiptTargets.push({label,source,fuel,service,subdivisions:label==='ББССП — усього'?reportSubdivisions:[label],carPeriods:scope==='month'?monthlyPeriods:[period],equipmentPeriod:scope==='month'?equipmentMonth:period,range:scope==='month'?monthRange(month):period})-1;
