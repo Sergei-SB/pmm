@@ -54,7 +54,7 @@ function printHammersTable() {
                     <tr>
                         <th>№</th><th>Модель</th><th>кВт</th><th>Тип пал.</th><th>літ/год</th><th>Oil</th>
                         <th>Кількість днів</th><th>Мотогодин на день</th><th>Потрібно пального, л</th><th>№ А/Л</th><th>Служба</th>
-                        <th>Підрозділ</th><th>Мат. Відп. Особа</th><th>Де знаходиться</th><th>Серійний номер</th><th>Мотогодини</th><th>Примітка</th>
+                        <th>Підрозділ</th><th>Мат. Відп. Особа</th><th>Командир підрозділу</th><th>Моторист</th><th>Де знаходиться</th><th>Серійний номер</th><th>Мотогодини</th><th>Примітка</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -63,7 +63,7 @@ function printHammersTable() {
         html += `<tr>
             <td>${index + 1}</td><td>${escapeHammerValue(item.model)}</td><td>${escapeHammerValue(item.kw)}</td><td>${escapeHammerValue(item.fuelType)}</td>
             <td>${escapeHammerValue(item.consumption)}</td><td>${escapeHammerValue(item.oilNorm10Days)}</td><td>${escapeHtml(equipmentPlanningValues(item).planningDays)}</td><td>${item.motoHoursDay ?? ""}</td><td>${equipmentPlanningValues(item).planningFuel}</td>
-            <td>${escapeHtml(generatorReportWaybills('Бензомолот',getHammersList()).get(`Бензомолот_${item.id}`)||'')}</td><td>${escapeHtml(item.service||'')}</td><td>${escapeHammerValue(item.subdivision)}</td><td>${escapeHammerValue(item.responsiblePerson)}</td><td>${escapeHammerValue(item.locationSubdivision)}</td>
+            <td>${escapeHtml(generatorReportWaybills('Бензомолот',getHammersList()).get(`Бензомолот_${item.id}`)||'')}</td><td>${escapeHtml(item.service||'')}</td><td>${escapeHammerValue(item.subdivision)}</td><td>${escapeHammerValue(item.responsiblePerson)}</td><td>${escapeHtml(item.unitCommander || '')}</td><td>${escapeHtml(item.motorist || '')}</td><td>${escapeHammerValue(item.locationSubdivision)}</td>
             <td>${escapeHammerValue(item.serialNumber)}</td><td>${escapeHtml(equipmentHoursDisplay(equipmentHoursMonth(inventoryReportPeriod())?.month,'Бензомолот_'+item.id))}</td><td>${escapeHammerValue(item.note)}</td>
         </tr>`;
     });
@@ -186,6 +186,8 @@ function renderHammersView() {
                         </div>
                         <input type="text" id="filter-hammer-resp" placeholder="Фільтр..." value="${escapeHammerValue(hammersFilters.responsiblePerson)}" oninput="updateHammerFilter('responsiblePerson', this.value)" style="width: 100%; font-size: 11px; padding: 2px; border-radius: 2px; border: 1px solid #1b5e20; box-sizing: border-box; margin-top: 2px;">
                     </th>
+                    <th style="padding: 6px 4px; min-width: 130px;">Командир підрозділу</th>
+                    <th style="padding: 6px 4px; min-width: 130px;">Моторист</th>
                     <th style="padding: 6px 4px; min-width: 100px;">
                         <div style="display: flex; align-items: center; justify-content: center; gap: 4px;">
                             <span>Де знаходиться</span>
@@ -264,6 +266,8 @@ function renderHammersView() {
             <td style="padding:3px 4px"><input class="table-cell-input" list="hammers-service-options" value="${escapeHtml(item.service||'')}" oninput="updateHammersProp(${item.id},'service',this.value,false)" style="width:100%;min-width:0;box-sizing:border-box"></td>
             <td style="padding: 3px 4px;"><input type="text" class="table-cell-input" style="text-align:center; width: 100%; box-sizing: border-box; padding: 3px;" value="${escapeHammerValue(item.subdivision)}" oninput="updateHammersProp(${item.id}, 'subdivision', this.value)"></td>
             <td style="padding: 3px 4px;"><input type="text" class="table-cell-input" value="${escapeHammerValue(item.responsiblePerson)}" oninput="updateHammersProp(${item.id}, 'responsiblePerson', this.value)" style="width: 100%; box-sizing: border-box; padding: 3px;"></td>
+            <td style="padding: 3px 4px;"><input type="text" class="table-cell-input" aria-label="Командир підрозділу" value="${escapeHtml(item.unitCommander || '')}" oninput="updateHammersProp(${item.id}, 'unitCommander', this.value)" style="width: 100%; box-sizing: border-box; padding: 3px;"></td>
+            <td style="padding: 3px 4px;"><input type="text" class="table-cell-input" aria-label="Моторист" value="${escapeHtml(item.motorist || '')}" oninput="updateHammersProp(${item.id}, 'motorist', this.value)" style="width: 100%; box-sizing: border-box; padding: 3px;"></td>
             <td style="padding: 3px 4px;"><input type="text" class="table-cell-input" style="text-align:center; width: 100%; box-sizing: border-box; padding: 3px;" value="${escapeHammerValue(item.locationSubdivision)}" oninput="updateHammersProp(${item.id}, 'locationSubdivision', this.value)"></td>
             <td style="padding: 3px 4px;"><input type="text" class="table-cell-input" value="${escapeHammerValue(item.serialNumber)}" oninput="updateHammersProp(${item.id}, 'serialNumber', this.value)" style="width: 100%; box-sizing: border-box; padding: 3px;"></td>
             <td style="text-align:center">${escapeHtml(equipmentHoursDisplay(equipmentHoursMonth(equipmentReportPeriod())?.month,'Бензомолот_'+item.id))}</td>
@@ -280,7 +284,7 @@ function renderHammersView() {
         tbody.appendChild(tr);
     });
     window.showKesEquipmentNotice?.(tbody, getHammersList());
-    if (!filtered.length) tbody.innerHTML = '<tr><td colspan="20" style="padding:24px;text-align:center;color:#64748b">Помп за цими умовами немає. Для нової позиції натисніть «+ Додати позицію».</td></tr>';
+    if (!filtered.length) tbody.innerHTML = '<tr><td colspan="22" style="padding:24px;text-align:center;color:#64748b">Помп за цими умовами немає. Для нової позиції натисніть «+ Додати позицію».</td></tr>';
 }
 
 function updateHammerFilter(field, val) {
