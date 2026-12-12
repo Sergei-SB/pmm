@@ -1,6 +1,6 @@
 let deputyTechNormTargets = [];
-function deputyTechNormKey(period, mode, service) {
-    return 'deputy_tech_norms_' + [parsePeriodDateVal(period), mode, service || 'all'].map(encodeURIComponent).join('_');
+function deputyTechNormKey(period, mode, service, scope = 'period') {
+    return 'deputy_tech_norms_' + (scope==='month'?'month_':'') + [parsePeriodDateVal(period), mode, service || 'all'].map(encodeURIComponent).join('_');
 }
 function readDeputyTechNorms(key) {
     const raw=localStorage.getItem(key);
@@ -169,7 +169,10 @@ function renderDeputyTechReport(keepSelection = false) {
     const format = value => deputyTechLitres.format(value);
     deputyTechReceiptTargets=[];
     deputyTechNormTargets=[];
-    const normKey=deputyTechNormKey(period,mode,service);
+    const normScope=visibleScopes.period?'period':'month';
+    const normTitle=normScope==='month'?'Норма за місяць':'Норма на 10 днів';
+    const normHint='Норма мінус отримане за вибраний '+(normScope==='month'?'місяць':'період');
+    const normKey=deputyTechNormKey(normScope==='month'?equipmentMonth:period,mode,service,normScope);
     const norms=readDeputyTechNorms(normKey);
     const normTotals={dpFuel:{norm:0,balance:0,count:0},abFuel:{norm:0,balance:0,count:0}};
     const showNorms=deputyTechSelection.showNorms!==false;
@@ -180,7 +183,7 @@ function renderDeputyTechReport(keepSelection = false) {
         const value=norms[label]?.[fuel]??'',amount=deputyTechNormValue(value);
         if(amount!==null){normTotals[fuel].norm+=amount;normTotals[fuel].balance+=amount-received;normTotals[fuel].count++;}
         const index=deputyTechNormTargets.push({key:normKey,label,fuel,received})-1;
-        return '<td><input type="text" inputmode="decimal" aria-label="Норма на 10 днів: '+escape(label)+' '+(fuel==='dpFuel'?'ДП':'АБ')+'" value="'+escape(value)+'" oninput="updateDeputyTechNorm('+index+',this)" style="width:100%;min-width:70px;box-sizing:border-box;font:inherit;text-align:center;border:1px solid #bdc3c7;border-radius:2px;padding:3px"></td><td data-deputy-norm-balance style="background-color:'+deputyTechNormBalanceColor(amount===null?null:amount-received)+'">'+(amount===null?'':format(amount-received))+'</td>';
+        return '<td><input type="text" inputmode="decimal" aria-label="'+normTitle+': '+escape(label)+' '+(fuel==='dpFuel'?'ДП':'АБ')+'" value="'+escape(value)+'" oninput="updateDeputyTechNorm('+index+',this)" style="width:100%;min-width:70px;box-sizing:border-box;font:inherit;text-align:center;border:1px solid #bdc3c7;border-radius:2px;padding:3px"></td><td data-deputy-norm-balance style="background-color:'+deputyTechNormBalanceColor(amount===null?null:amount-received)+'">'+(amount===null?'':format(amount-received))+'</td>';
     };
     const cells = (stats, fuel,label,scope) => sources.map(source=>{
         const index=deputyTechReceiptTargets.push({label,source,fuel,service,subdivisions:label==='ББССП — усього'?reportSubdivisions:[label],carPeriods:scope==='month'?monthlyPeriods:[period],equipmentPeriod:scope==='month'?equipmentMonth:period,range:scope==='month'?monthRange(month):period})-1;
@@ -195,7 +198,7 @@ function renderDeputyTechReport(keepSelection = false) {
         '<tr>' + (index === 0 ? '<th rowspan="2" scope="rowgroup">' + escape(label) + '</th>' : '') +
         '<th scope="row" class="deputy-tech-fuel">' + (index === 0 ? 'ДП' : 'АБ') + '</th>' +
         (visibleScopes.period?cells(periodStats, fuel,label,'period')+(index===0?fluidCells(periodStats):''):(index===0?'<td rowspan="2" class="deputy-scope-collapsed"></td>':'')) +
-        (visibleScopes.month?cells(monthStats, fuel,label,'month')+(index===0?fluidCells(monthStats):''):(index===0?'<td rowspan="2" class="deputy-scope-collapsed"></td>':'')) + normCells(label,fuel,periodStats.total[fuel]) + '</tr>'
+        (visibleScopes.month?cells(monthStats, fuel,label,'month')+(index===0?fluidCells(monthStats):''):(index===0?'<td rowspan="2" class="deputy-scope-collapsed"></td>':'')) + normCells(label,fuel,(normScope==='month'?monthStats:periodStats).total[fuel]) + '</tr>'
     ).join('');
     const summary = { period: {cars: {dpFuel: 0, abFuel: 0}, eq: {dpFuel: 0, abFuel: 0}, total: {dpFuel: 0, abFuel: 0}}, month: {cars: {dpFuel: 0, abFuel: 0}, eq: {dpFuel: 0, abFuel: 0}, total: {dpFuel: 0, abFuel: 0}} };
     for (const stats of Object.values(summary)) {
@@ -244,7 +247,7 @@ function renderDeputyTechReport(keepSelection = false) {
         return '<th scope="colgroup" style="position:relative;'+(shown?'padding-right:28px;':'width:29px;padding:3px;')+'" '+(shown?'colspan="'+columnsPerScope+'"':'rowspan="2" class="deputy-scope-collapsed"')+'>'+(shown?escape(title):'')+circle+'</th>';
     };
     const normCircle='<button type="button" data-deputy-norm-toggle aria-label="'+(showNorms?'Приховати':'Показати')+' норму та залишок" title="'+(showNorms?'Приховати':'Показати')+' норму та залишок" aria-pressed="'+showNorms+'" style="width:13px;height:13px;min-width:13px;padding:0;margin-left:5px;border:1px solid white;border-radius:50%;background:'+(showNorms?'#f1c40f':'transparent')+';cursor:pointer"></button>';
-    const normHeaders=showNorms?'<th rowspan="2" scope="col">Норма на 10 днів, л'+normCircle+'</th><th rowspan="2" scope="col" title="Норма мінус отримане за вибраний період">Залишок, л</th>':'<th rowspan="2" scope="col" class="deputy-scope-collapsed" style="width:29px;padding:3px">'+normCircle+'</th>';
+    const normHeaders=showNorms?'<th rowspan="2" scope="col">'+normTitle+', л'+normCircle+'</th><th rowspan="2" scope="col" title="'+normHint+'">Залишок, л</th>':'<th rowspan="2" scope="col" class="deputy-scope-collapsed" style="width:29px;padding:3px">'+normCircle+'</th>';
     const scopeColumns=scope=>visibleScopes[scope]?'<col>'.repeat(columnsPerScope):'<col class="deputy-scope-collapsed" style="width:29px">';
     container.innerHTML = `
         <header class="deputy-tech-toolbar">
