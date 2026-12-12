@@ -49,7 +49,7 @@ function printHeatersTable() {
                     <tr>
                         <th>№</th><th>Модель</th><th>кВт</th><th>Тип пал.</th><th>літ/год</th><th>Oil</th>
                         <th>Кількість днів</th><th>Мотогодин на день</th><th>Потрібно пального, л</th><th>№ А/Л</th><th>Служба</th>
-                        <th>Підрозділ</th><th>Мат. Відп. Особа</th><th>Де знаходиться</th><th>Серійний номер</th><th>Мотогодини</th><th>Примітка</th>
+                        <th>Підрозділ</th><th>Мат. Відп. Особа</th><th>Командир підрозділу</th><th>Моторист</th><th>Де знаходиться</th><th>Серійний номер</th><th>Мотогодини</th><th>Примітка</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -58,7 +58,7 @@ function printHeatersTable() {
         html += `<tr>
             <td>${index + 1}</td><td>${item.model || ''}</td><td>${item.kw || ''}</td><td>${item.fuelType || ''}</td>
             <td>${item.consumption || ''}</td><td>${item.oilNorm10Days || ''}</td><td>${escapeHtml(equipmentPlanningValues(item).planningDays)}</td><td>${item.motoHoursDay ?? ""}</td><td>${equipmentPlanningValues(item).planningFuel}</td>
-            <td>${escapeHtml(generatorReportWaybills('Теплова пушка',getHeatersList()).get(`Теплова пушка_${item.id}`)||'')}</td><td>${escapeHtml(item.service||'')}</td><td>${item.subdivision || ''}</td><td>${item.responsiblePerson || ''}</td><td>${item.locationSubdivision || ''}</td>
+            <td>${escapeHtml(generatorReportWaybills('Теплова пушка',getHeatersList()).get(`Теплова пушка_${item.id}`)||'')}</td><td>${escapeHtml(item.service||'')}</td><td>${item.subdivision || ''}</td><td>${item.responsiblePerson || ''}</td><td>${escapeHtml(item.unitCommander || '')}</td><td>${escapeHtml(item.motorist || '')}</td><td>${item.locationSubdivision || ''}</td>
             <td>${item.serialNumber || ''}</td><td>${escapeHtml(equipmentHoursDisplay(equipmentHoursMonth(inventoryReportPeriod())?.month,'Теплова пушка_'+item.id))}</td><td>${item.note || ''}</td>
         </tr>`;
     });
@@ -181,6 +181,8 @@ function renderHeatersView() {
                         </div>
                         <input type="text" id="filter-heat-resp" placeholder="Фільтр..." value="${heatersFilters.responsiblePerson}" oninput="updateHeatFilter('responsiblePerson', this.value)" style="width: 100%; font-size: 11px; padding: 2px; border-radius: 2px; border: 1px solid #1b5e20; box-sizing: border-box; margin-top: 2px;">
                     </th>
+                    <th style="padding: 6px 4px; min-width: 130px;">Командир підрозділу</th>
+                    <th style="padding: 6px 4px; min-width: 130px;">Моторист</th>
                     <th style="padding: 6px 4px; min-width: 100px;">
                         <div style="display: flex; align-items: center; justify-content: center; gap: 4px;">
                             <span>Де знаходиться</span>
@@ -259,6 +261,8 @@ function renderHeatersView() {
             <td style="padding:3px 4px"><input class="table-cell-input" list="heaters-service-options" value="${escapeHtml(item.service||'')}" oninput="updateHeatersProp(${item.id},'service',this.value)" style="width:100%;min-width:0;box-sizing:border-box"></td>
             <td style="padding: 3px 4px;"><input type="text" class="table-cell-input" style="text-align:center; width: 100%; box-sizing: border-box; padding: 3px;" value="${item.subdivision || ''}" oninput="updateHeatersProp(${item.id}, 'subdivision', this.value)"></td>
             <td style="padding: 3px 4px;"><input type="text" class="table-cell-input" value="${item.responsiblePerson || ''}" oninput="updateHeatersProp(${item.id}, 'responsiblePerson', this.value)" style="width: 100%; box-sizing: border-box; padding: 3px;"></td>
+            <td style="padding: 3px 4px;"><input type="text" class="table-cell-input" aria-label="Командир підрозділу" value="${escapeHtml(item.unitCommander || '')}" oninput="updateHeatersProp(${item.id}, 'unitCommander', this.value)" style="width: 100%; box-sizing: border-box; padding: 3px;"></td>
+            <td style="padding: 3px 4px;"><input type="text" class="table-cell-input" aria-label="Моторист" value="${escapeHtml(item.motorist || '')}" oninput="updateHeatersProp(${item.id}, 'motorist', this.value)" style="width: 100%; box-sizing: border-box; padding: 3px;"></td>
             <td style="padding: 3px 4px;"><input type="text" class="table-cell-input" style="text-align:center; width: 100%; box-sizing: border-box; padding: 3px;" value="${item.locationSubdivision || ''}" oninput="updateHeatersProp(${item.id}, 'locationSubdivision', this.value)"></td>
             <td style="padding: 3px 4px;"><input type="text" class="table-cell-input" value="${item.serialNumber || ''}" oninput="updateHeatersProp(${item.id}, 'serialNumber', this.value)" style="width: 100%; box-sizing: border-box; padding: 3px;"></td>
             <td style="text-align:center">${escapeHtml(equipmentHoursDisplay(equipmentHoursMonth(equipmentReportPeriod())?.month,'Теплова пушка_'+item.id))}</td>
