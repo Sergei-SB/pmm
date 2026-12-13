@@ -924,16 +924,16 @@ function aggregateDailyWeights(values) {
 
 function aggregateOpeningHours(fuel,rate,days,limit,weights = Array(days).fill(1),integerHours = false,allowPartial = false) {
     const weightSum=weights.reduce((sum,value)=>sum+value,0);
-    const step=integerHours?100:1;
-    const target=Math.round(fuel*100),max=Math.floor(limit*100/step)*step;
+    const step=integerHours?100:10;
+    const target=Math.round(fuel*100),max=Math.floor(limit*100/step+1e-9)*step;
     let states=new Map([[0,{hours:[],score:0}]]);
     for(let day=0;day<days;day++){
         const next=new Map();
         for(const [spent,state]of states){
-            const remaining=target-spent,ideal=Math.min(max,Math.round(remaining*weights[day]/weights.slice(day).reduce((sum,value)=>sum+value,0)/rate));
+            const remaining=target-spent,ideal=Math.min(max,Math.round(remaining*weights[day]/weights.slice(day).reduce((sum,value)=>sum+value,0)/rate/step)*step);
             const candidates=new Set([0,max]);
             if(integerHours){for(let units=0;units<=max;units+=100)candidates.add(units);}
-            else for(let delta=-5;delta<=5;delta++)candidates.add(Math.max(0,Math.min(max,ideal+delta)));
+            else for(let delta=-5;delta<=5;delta++)candidates.add(Math.max(0,Math.min(max,ideal+delta*step)));
             for(const units of candidates){
                 const cents=Math.round(units*rate+1e-8),total=spent+cents,score=state.score+(cents-target*weights[day]/weightSum)**2;
                 if(total<=target&&(!next.has(total)||score<next.get(total).score))next.set(total,{hours:[...state.hours,units/100],score});
