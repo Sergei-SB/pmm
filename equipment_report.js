@@ -877,13 +877,14 @@ function updateEquipmentReportNumberedToggle() {
     button.style.background = active ? '#f1c40f' : 'transparent';
 }
 
-function filterEquipmentReportItems(items, subdivision = 'all', model = '', serial = '', waybill = '', category = 'all', numberedOnly = false) {
+function filterEquipmentReportItems(items, subdivision = 'all', model = '', serial = '', waybill = '', category = 'all', numberedOnly = false, fuel = 'all') {
     const normalize = normalizeEquipmentGeneratorSearch;
     const waybillQuery = normalize(waybill);
     return items.filter(item => {
         const unit = String(item.subdivision || '').trim();
         return (!numberedOnly || String(item.waybillNumber ?? '').trim() !== '') &&
             (category === 'all' || item.category === category) &&
+            (fuel === 'all' || String(item.fuelType ?? '').trim() === fuel) &&
             (subdivision === 'all' || (subdivision === '__unassigned__' ? !unit : unit === subdivision)) &&
             normalize(item.model).includes(normalize(model)) && normalize(item.serialNumber).includes(normalize(serial)) &&
             normalize(item.waybillNumber).includes(waybillQuery);
@@ -944,8 +945,15 @@ function renderEquipmentReportView() {
     const modelQuery = document.getElementById('eq-report-model-search')?.value || '';
     const serialQuery = document.getElementById('eq-report-serial-search')?.value || '';
     const waybillQuery = document.getElementById('eq-report-waybill-search')?.value || '';
+    const fuelFilter = document.getElementById('eq-report-fuel-search');
+    const selectedFuel = fuelFilter?.value || 'all';
+    if (fuelFilter) {
+        const fuels = [...new Set(items.map(item => String(item.fuelType ?? '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'uk'));
+        fuelFilter.innerHTML = '<option value="all">Усі</option>' + fuels.map(fuel => `<option value="${equipmentReportEscape(fuel)}">${equipmentReportEscape(fuel)}</option>`).join('');
+        fuelFilter.value = fuels.includes(selectedFuel) ? selectedFuel : 'all';
+    }
     updateEquipmentReportNumberedToggle();
-    const filteredItems = filterEquipmentReportItems(items, selectedSub, modelQuery, serialQuery, waybillQuery, categoryQuery, equipmentReportNumberedOnly());
+    const filteredItems = filterEquipmentReportItems(items, selectedSub, modelQuery, serialQuery, waybillQuery, categoryQuery, equipmentReportNumberedOnly(), fuelFilter?.value || 'all');
     const resultStatus = document.getElementById('eq-report-search-status');
     if (resultStatus) resultStatus.textContent = `Знайдено: ${filteredItems.length} із ${items.length}` + (filteredItems.length ? '' : '. Змініть або очистьте фільтри.');
 
