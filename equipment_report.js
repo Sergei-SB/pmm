@@ -1002,6 +1002,13 @@ function renderEquipmentReportView() {
         const tr = document.createElement('tr');
         const hoursId = generatorHoursIdentity(item);
         const month = equipmentHoursMonth(periodStr)?.month;
+        const calculatorHref = month ? '#aggregate-work-sheet?' + new URLSearchParams({id: item.uniqueId, month}) : '';
+        const calculatorLink = value => {
+            const label = equipmentReportEscape(value ?? '');
+            return calculatorHref && label.trim()
+                ? `<a href="${equipmentReportEscape(calculatorHref)}" title="Відкрити калькулятор агрегата" onclick="saveCurrentEquipmentReportSilently()">${label}</a>`
+                : label;
+        };
         const hoursRecord = readEquipmentMonthlyHours(month, hoursId) ?? readEquipmentMonthlyHours(month, item.uniqueId);
         try {
             const calculated=equipmentCalculatedSnapshot(JSON.parse(localStorage.getItem('aggregate_waybill_calculator:'+month+':'+item.uniqueId)||'null'));
@@ -1013,8 +1020,8 @@ function renderEquipmentReportView() {
             <td style="text-align: center;">${idx + 1}</td>
             <td><span style="background: #e8f8f5; padding: 2px 6px; border-radius: 4px; font-size: 11px; color: #16a085; font-weight: bold;">${equipmentReportEscape(item.category)}</span></td>
             <td class="eq-report-identifier">${equipmentReportEscape(item.subdivision)}</td>
-            <td><strong>${equipmentReportEscape(item.model)}</strong></td>
-            <td class="eq-report-identifier">${equipmentReportEscape(item.serialNumber ?? '')}</td>
+            <td><strong>${calculatorLink(item.model)}</strong></td>
+            <td class="eq-report-identifier">${calculatorLink(item.serialNumber)}</td>
             <td style="text-align: center;" class="eq-row-fuel-type">${equipmentReportEscape(item.fuelType)}</td>
             <td><input type="text" class="eq-rep-input" data-id="${item.uniqueId}" data-field="prevFuel" value="${itemData.prevFuel || ''}" style="width: 100%; text-align: center; border: 1px solid #ccc; padding: 4px; ${itemData._autoCarried ? 'background-color: #f0fdf4;' : ''}" ${eqLock}></td>
             <td><input type="text" class="eq-rep-input" data-id="${item.uniqueId}" data-field="prevOil" value="${itemData.prevOil || ''}" style="width: 100%; text-align: center; border: 1px solid #ccc; padding: 4px;" ${eqLock}></td>
