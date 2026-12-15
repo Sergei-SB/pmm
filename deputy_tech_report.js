@@ -519,7 +519,7 @@ function fuelReceiptReport(subdivisions, period) {
             defaults = new Map();
             status.textContent = "Не вдалося підтягнути дані сайту. Можна заповнити звіт вручну.";
         }
-        body.innerHTML = getRows().map((row, i) => '<tr><th scope="row">' + escape(row[0]) + '</th><td>' + row[1] + '</td>' + row.slice(2).map((value, index) => {
+        body.innerHTML = getRows().map((row, i) => '<tr>' + (i % 2 === 0 ? '<th rowspan="2" scope="rowgroup" style="vertical-align:middle;text-align:left">' + escape(row[0]) + '</th>' : '') + '<td>' + row[1] + '</td>' + row.slice(2).map((value, index) => {
             const field = fields.indexOf(index + 2);
             if (field < 0) return '<td data-calc="' + (index + 2) + '">' + format(value) + '</td>';
             if (!editable) return '<td>' + format(value) + '</td>';
@@ -561,7 +561,10 @@ function fuelReceiptReport(subdivisions, period) {
         const sheet = xlsx.utils.aoa_to_sheet([[title], ['З дати', displayDate(from.value), 'По дату', displayDate(to.value)], [], headers, ...rows, ...totals]);
         sheet['!cols'] = [30, 10, 15, 17, 12, 13, 15, 13, 13, 13].map(wch => ({wch}));
         sheet['!merges'] = [xlsx.utils.decode_range('A1:J1')];
-        if (rows.length) sheet['!autofilter'] = {ref: 'A4:J' + last};
+        for (let n = first; n < last; n += 2) {
+            sheet['!merges'].push(xlsx.utils.decode_range('A' + n + ':A' + (n + 1)));
+            delete sheet['A' + (n + 1)];
+        }
         const formula = (address, expression, value) => { sheet[address] = {t: value == null ? 's' : 'n', v: value ?? '', f: expression, z: '0.##'}; };
         rows.forEach((row, i) => {
             const n = first + i;
