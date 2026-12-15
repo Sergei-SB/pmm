@@ -173,7 +173,7 @@ function printCarCardReport() {
                 .calc-row { display: flex; justify-content: space-between; margin-bottom: 1px; }
                 .summary-box { margin-top: 4px; font-weight: bold; font-size: 9px; border-top: 1px solid #333; padding-top: 3px; }
                 @media print {
-                    @page { size: landscape; margin: 5mm; }
+                    @page { size: landscape; margin: 5mm; margin-bottom: 4mm; @bottom-left { content: "ПММ: Стропа & Компанія"; font: 8pt Arial, sans-serif; } @bottom-right { content: counter(page) "/" counter(pages); font: 8pt Arial, sans-serif; } }
                     body { -webkit-print-color-adjust: exact; }
                 }
             </style>
@@ -211,7 +211,7 @@ function printCarCardReport() {
                     </div>
 
                     <div class="summary-box">
-                        Всього пройдено: ${printKm} ${car.isMiles ? 'mil' : 'км'} &nbsp;|&nbsp; Витрачено: ${sumFuel} л (&approx; ${sumFuelRound} л) &nbsp;|&nbsp; Залишок: ${fuelLeft} л (Поч: ${fuelStart} л, Отрим: ${fuelReceived} л)
+                        Всього пройдено: ${printKm} ${car.isMiles ? 'mil / ' + fmt(printKm * 1.61, 1).replace('.', ',') + ' км' : 'км'} &nbsp;|&nbsp; Витрачено: ${sumFuel} л (&approx; ${sumFuelRound} л) &nbsp;|&nbsp; Залишок: ${fuelLeft} л (Поч: ${fuelStart} л, Отрим: ${fuelReceived} л)
                     </div>
                 </div>
 
@@ -264,7 +264,8 @@ function loadCarsModifications() {
                 'vehicleType', 'category', 'subdivision', 'consumption',
                 'fuelType', 'year', 'transmission', 'tankCapacity', 'drive',
                 'emptyWeight', 'totalWeight', 'gears', 'engineVolume', 'kw',
-                'hasAdBlue', 'isMiles', 'formulas', 'destroyDate', 'destroyTime', 'destroyLocation'
+                'hasAdBlue', 'isMiles', 'formulas', 'destroyDate', 'destroyTime', 'destroyLocation',
+                'summerTyres', 'winterTyres'
             ];
             carsData.forEach(car => {
                 if (mods[car.id]) {
@@ -304,6 +305,8 @@ function saveCarsModificationsToStorage() {
             note: car.note,
             driver: car.driver,
             passportNo: car.passportNo,
+            summerTyres: car.summerTyres,
+            winterTyres: car.winterTyres,
             engineNo: car.engineNo,
             vin: car.vin,
             vehicleType: car.vehicleType,
@@ -628,12 +631,12 @@ function getCarGroup(car) {
     }
     const towedCategory = getTowedVehicleCategory(car);
     if (towedCategory) return TOWED_VEHICLE_TYPES[towedCategory];
-    const vType = String(car.vehicleType || "").toLowerCase().trim();
-    const cat = String(car.category || "").toLowerCase().trim();
-    
     if (vType === 'новатор' || cat === 'novator') return 'новатор';
     if (vType === 'gyurza' || cat === 'gyurza') return 'gyurza';
+    const vType = String(car.vehicleType || "").toLowerCase().trim();
+    const cat = String(car.category || "").toLowerCase().trim();
     if (vType === 'hmmwv' || cat === 'hmmwv') return 'hmmwv';
+    
     if (vType === 'мотоцикл' || cat === 'motorcycle') return 'мотоцикл';
     if (vType === 'квадроцикл' || cat === 'quad') return 'квадроцикл';
     if (vType === 'вантажний' || cat === 'truck' || cat === 'adblue' || cat === 'truck_adblue') return 'вантажний';
@@ -841,11 +844,11 @@ function renderCarsTable(filterQuery = '') {
             <td>${index + 1}</td>
             <td class="registry-developer-only">
                 <select class="table-cell-input" onchange="updateCarVehicleType(${car.id}, this.value)" style="font-size: 11px; padding: 2px; cursor: pointer;">
+                    <option value="новатор" ${group === 'новатор' ? 'selected' : ''}>НОВАТОР</option>
+                    <option value="gyurza" ${group === 'gyurza' ? 'selected' : ''}>GYURZA</option>
                     <option value="легковий" ${group === 'легковий' ? 'selected' : ''}>Легковий</option>
                     <option value="вантажний" ${group === 'вантажний' ? 'selected' : ''}>Вантажний</option>
                     <option value="мотоцикл" ${group === 'мотоцикл' ? 'selected' : ''}>Мотоцикл</option>
-                    <option value="новатор" ${group === 'новатор' ? 'selected' : ''}>НОВАТОР</option>
-                    <option value="gyurza" ${group === 'gyurza' ? 'selected' : ''}>GYURZA</option>
                     <option value="hmmwv" ${group === 'hmmwv' ? 'selected' : ''}>HMMWV</option>
                     <option value="квадроцикл" ${group === 'квадроцикл' ? 'selected' : ''}>Квадроцикл</option>
                     <option value="причіп" ${group === 'причіп' ? 'selected' : ''}>Причіп</option>
@@ -992,11 +995,11 @@ function getCarCategoryDisplayName(car) {
             if (k.toLowerCase() === String(car.category || '').toLowerCase()) {
                 return VEHICLE_CATEGORIES[k];
             }
+    if (vType === 'новатор') return 'НОВАТОР';
+    if (vType === 'gyurza') return 'GYURZA';
         }
     }
     const vType = String(car.vehicleType || '').toLowerCase();
-    if (vType === 'новатор') return 'НОВАТОР';
-    if (vType === 'gyurza') return 'GYURZA';
     if (vType === 'легковий') return 'Легкові автомобілі';
     if (vType === 'вантажний') return car.hasAdBlue ? 'Вантажні автомобілі з AdBlue' : 'Вантажні автомобілі';
     if (vType === 'мотоцикл') return 'Мотоцикли';
@@ -1185,7 +1188,7 @@ function addRouteRow(routeName = 'Виконання БЗ Харків', dateVal
 }
 
 function calculateHmmwvFuel(miles, rate, isMiles = true, bzDistance = null) {
-    const multiplier = isMiles ? 1.6 : 1;
+    const multiplier = isMiles ? 1.61 : 1;
     const requestedBz=bzDistance==null||String(bzDistance).trim()===''?Math.round(miles*0.21):Number(String(bzDistance).replace(',','.'));
     const bzMiles = Math.max(0,Math.min(miles,Number.isFinite(requestedBz)?requestedBz:0));
     const highwayMiles = miles - bzMiles;
@@ -1412,9 +1415,9 @@ function updateRouteTotals(renderRestoredDays = false) {
     if (fuelSummaryLine) {
         fuelSummaryLine.style.display = 'none';
         if (isMilesCar) {
-            let convertedKm = totalKm * 1.6;
+            let convertedKm = totalKm * 1.61;
             fuelSummaryLine.innerHTML = `
-                <span>Всього пройдено: <strong id="sum-km">${totalKm}</strong> mil × 1,6 = <strong>${fmt(convertedKm, 1)}</strong> км</span>
+                <span>Всього пройдено: <strong id="sum-km">${totalKm}</strong> mil / <strong>${fmt(convertedKm, 1).replace('.', ',')}</strong> км</span>
                 <span>Витрачено <strong id="sum-fuel-copy">${calcResult.totalFuel.toFixed(2)}</strong> л &approx; <strong id="sum-fuel-round-copy">${totalFuelRounded}</strong> л</span>
             `;
         } else {
@@ -1484,7 +1487,7 @@ function updateRouteTotals(renderRestoredDays = false) {
                     <div class="calc-row">
                         <span class="c-label">${item.label}</span>
                         <span class="c-km">${fmtKm(item.km, isMilesCar)}</span>
-                        <span class="c-rate">${isMilesCar ? '× 1,6 ' : ''}* <span class="current-base-rate">${fmt(baseRate, 1).replace('.', ',')}</span> / 100</span>
+                        <span class="c-rate">${isMilesCar ? '× 1,61 ' : ''}* <span class="current-base-rate">${fmt(baseRate, 1).replace('.', ',')}</span> / 100</span>
                         <span class="c-mod">${item.textOp}</span>
                         <span class="c-eq">=</span>
                         <span class="c-val">${fmt(item.resVal, 2)} л</span>
@@ -1524,23 +1527,22 @@ function updateRouteTotals(renderRestoredDays = false) {
         if (hmmwvResult) {
             const {highwayMiles, bzMiles, highwayFuel, bzFuel} = hmmwvResult;
             const distance = (miles, modifier, fuel) =>
-                `${number(miles)}${armoredKm ? '' : ' × 1,6'} × ${number(baseConsumption)} / 100 ${modifier} = ${number(fuel)} л`;
+                `${number(miles)}${armoredKm ? '' : ' × 1,61'} × ${number(baseConsumption)} / 100 ${modifier} = ${number(fuel)} л`;
             const bzInput='<input type="text" inputmode="decimal" id="gyurza-bz-km" min="0" max="'+totalKm+'" step="0.1" value="'+bzMiles+'" aria-label="Пробіг БЗ, '+(isMilesCar?'mil':'км')+'" oninput="updateGyurzaBzDistance(this)" onchange="updateGyurzaBzDistance(this,true)" onkeydown="if(event.keyCode===13){event.preventDefault();this.blur();}" style="width:'+Math.max(3,String(bzMiles).length+1)+'ch;min-width:3ch;box-sizing:content-box;text-align:left;padding:0;margin:0;border:0!important;border-radius:0;outline:none!important;box-shadow:none!important;background:#CFD0CA;color:inherit;font:inherit;line-height:inherit" '+(document.getElementById('fuel-start')?.disabled?'disabled':'')+'>';
             formulasContainer.innerHTML = group === 'gyurza'
                 ? summaryRow('Траса', number(highwayMiles)+' × 19 / 100 = '+number(highwayFuel)+' л') +
                   summaryRow('БЗ', bzInput+' × 24,6 / 100 = '+number(bzFuel)+' л')
                 : summaryRow('Траса', distance(highwayMiles, '− 5%', highwayFuel)) +
-                  summaryRow('БЗ', bzInput+(isMilesCar?' × 1,6':'')+' × '+number(baseConsumption)+' / 100 + 20% = '+number(bzFuel)+' л');
+                  summaryRow('БЗ', bzInput+(isMilesCar?' × 1,61':'')+' × '+number(baseConsumption)+' / 100 + 20% = '+number(bzFuel)+' л');
             fuelTotal = `${number(highwayFuel)} + ${number(bzFuel)}`;
         }
         const fuelType = /^АБ|^бензин/i.test(String(car?.fuelType ?? '').trim()) ? 'АБ' : 'ДП';
         formulasContainer.insertAdjacentHTML('afterbegin',
-            summaryRow('Всього пройдено', `${number(totalKm)} ${isMilesCar ? 'mil' : 'км'}`));
+            summaryRow('Всього пройдено', '', `${number(totalKm)} ${isMilesCar ? 'mil / ' + fmt(totalKm * 1.61, 1).replace('.', ',') + ' км' : 'км'}`));
         formulasContainer.insertAdjacentHTML('beforeend',
             summaryRow('Всього', `${fuelTotal ? fuelTotal + ' ≈ ' : ''}${number(calcResult.totalFuel)} л ≈`, `${totalFuelRounded} л`) +
             summaryRow(`Залишок ${fuelType}`, `${number(fuelStart)} + ${number(fuelReceived)} − ${fuelSpent} =`, `${fuelLeft} л`));
     }
-
 
     if (car && car.hasAdBlue) {
         let adblueStart = evaluateExpression(document.getElementById('adblue-start')?.value);

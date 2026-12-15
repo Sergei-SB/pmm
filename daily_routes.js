@@ -82,7 +82,7 @@
             .map(item => {
                 const rate = item.type === 'cargoTransport' ? '0,9' : formatNumber(baseRate, 6);
                 const modifier = item.textOp ? ' ' + item.textOp : '';
-                const conversion = group.isMiles && item.type !== 'cargoTransport' ? ' × 1,6' : '';
+                const conversion = group.isMiles && item.type !== 'cargoTransport' ? ' × 1,61' : '';
                 return `${formatNumber(item.km, 3)}${conversion} × ${rate} / 100${modifier} = ${formatNumber(item.resVal)}`;
             });
         const fuel = group.result.totalFuel;

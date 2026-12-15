@@ -29,7 +29,7 @@ function calculateRouteFuel(rows, baseRate, carFormulas = [1, 2, 3, 4], isMiles 
     let totalRawKm = 0;
     let kharkivKyivKm = 0;
     const isStandardCar = carFormulas.some(id => id >= 1 && id <= 4);
-    const multiplier = isMiles ? 1.6 : 1;
+    const multiplier = isMiles ? 1.61 : 1;
     const distanceDecimals = isMiles ? 3 : 1;
 
     if (!Array.isArray(rows) && !(rows && typeof rows.forEach === 'function')) {
