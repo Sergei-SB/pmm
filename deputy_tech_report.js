@@ -306,6 +306,7 @@ function renderDeputyTechReport(keepSelection = false) {
                 <button type="button" class="action-btn print-btn" onclick="printDeputyTechReport()">🖨️ Друк звіту</button>
                 <div role="group" aria-label="Тип техніки у звіті" style="display:flex;gap:3px;padding:3px;background:#ecf0f1;border:1px solid #bdc3c7;border-radius:4px">${Object.entries(modeLabels).map(([value,label])=>'<button type="button" class="action-btn" data-deputy-mode="'+value+'" aria-pressed="'+(mode===value)+'" style="padding:6px 12px;border:0;border-radius:3px;background:'+(mode===value?'#27ae60':'#34495e')+';color:white;font-weight:bold;cursor:pointer">'+label+'</button>').join('')}</div>
                 ${mode==='eq'?'<div role="group" aria-label="Служба агрегатів" style="display:flex;gap:3px;padding:3px;background:#ecf0f1;border:1px solid #bdc3c7;border-radius:4px">'+['КЕС','ІС 3102','ІС 3122'].map(value=>'<button type="button" class="action-btn" data-deputy-service="'+value+'" aria-pressed="'+(service===value)+'" style="padding:6px 12px;border:0;border-radius:3px;background:'+(service===value?'#27ae60':'#34495e')+';color:white;font-weight:bold;cursor:pointer">'+value+'</button>').join('')+'</div>':''}
+                <button type="button" class="action-btn" data-fuel-receipt-report style="margin-left:auto;min-width:110px;padding:8px 16px;background:#34495e;color:white;font-weight:bold">Звіт</button>
             </div>
         </header>
         <style>
@@ -357,6 +358,7 @@ function renderDeputyTechReport(keepSelection = false) {
             </table>
         </div>`;
 
+    container.querySelector('[data-fuel-receipt-report]')?.addEventListener('click', () => fuelReceiptReport(reportSubdivisions, period));
     container.querySelectorAll('[data-deputy-norm-toggle]').forEach(button=>button.addEventListener('click',()=>{deputyTechSelection.showNorms=!showNorms;renderDeputyTechReport(true);}));
     container.querySelectorAll('[data-deputy-scope]').forEach(button=>button.addEventListener('click',()=>{
         const scope=button.dataset.deputyScope,key=scope==='period'?'showPeriod':'showMonth';
@@ -426,4 +428,149 @@ function printDeputyTechReport() {
     sheet.style.zoom = scale;
     printWindow.focus();
     printWindow.print();
+}
+
+function fuelReceiptReport(subdivisions, period) {
+    if (!canViewDeputyTechReport()) return;
+    const editable = canEditDeputyTechMan();
+    const title = 'Звіт про отримання пального';
+    const headers = ['Підрозділ', 'Пальне', 'Агрегати, л', 'Автомобілі, л', 'MAN, л', 'Webasto, л', 'Отримано, л', 'Норма, л', 'Недобір, л', 'Перебір, л'];
+    const units = subdivisions.flatMap(unit => ['ДП', 'АБ'].map(fuel => [unit, fuel]));
+    const escape = equipmentReportEscape;
+    const format = value => value == null ? '—' : deputyTechLitres.format(value);
+    const round = value => Math.round(value * 100) / 100;
+    const makeRow = ([unit, fuel], raw) => {
+        const [equipment, cars, man, webasto, norm] = Array.from({length: 5}, (_, i) => deputyTechNormValue(raw[i]));
+        const received = round([equipment, cars, man, webasto].reduce((sum, n) => sum + (n ?? 0), 0));
+        return [unit, fuel, equipment, cars, man, webasto, received, norm,
+            norm == null ? null : Math.max(0, round(norm - received)),
+            norm == null ? null : Math.max(0, round(received - norm))];
+    };
+    const sums = rows => headers.slice(2).map((_, i) => round(rows.reduce((sum, row) => sum + (row[i + 2] ?? 0), 0)));
+    const summary = rows => [['Усього ДП', 'ДП'], ['Усього АБ', 'АБ'], ['Усього отримано', '']].map(([label, fuel]) =>
+        [label, fuel, ...sums(fuel ? rows.filter(row => row[1] === fuel) : rows)]);
+    const today = new Intl.DateTimeFormat('sv-SE', {timeZone: 'Europe/Kyiv', year: 'numeric', month: '2-digit', day: '2-digit'}).format(new Date());
+    const [first, last] = period.split('-');
+    const iso = (part, fallbackYear) => {
+        const match = /^(\d{1,2})\.(\d{1,2})(?:\.(\d{4}))?$/.exec(part || '');
+        return match ? (match[3] || fallbackYear) + '-' + match[2].padStart(2, '0') + '-' + match[1].padStart(2, '0') : today;
+    };
+    const start = iso(first, today.slice(0, 4));
+    const end = iso(last, start.slice(0, 4));
+    const dialog = document.createElement('dialog');
+    dialog.className = 'fuel-receipt-report';
+    dialog.setAttribute('aria-labelledby', 'fuel-receipt-title');
+    dialog.innerHTML = `
+        <style>
+            .fuel-receipt-report{width:min(1180px,94vw);max-height:90vh;padding:22px;border:1px solid #81909b;border-radius:5px;background:#fff;color:#243444;font:14px Arial,sans-serif;box-sizing:border-box}
+            .fuel-receipt-report::backdrop{background:#16253480}
+            .fuel-receipt-report header,.fuel-receipt-report .fuel-receipt-controls{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+            .fuel-receipt-report h2{margin:0 auto 0 0;font-size:22px}
+            .fuel-receipt-report .fuel-receipt-table{overflow:auto;max-height:60vh}
+            .fuel-receipt-report table{border-collapse:collapse;width:100%;min-width:850px}
+            .fuel-receipt-report th,.fuel-receipt-report td{padding:5px 7px;border:1px solid #c6cfd6;text-align:right}
+            .fuel-receipt-report th:first-child,.fuel-receipt-report td:first-child{text-align:left}
+            .fuel-receipt-report thead th{position:sticky;top:0;background:#2c3e50;color:#fff}
+            .fuel-receipt-report tfoot td,.fuel-receipt-report [data-calc]{background:#e8edf0;font-weight:bold}
+            .fuel-receipt-report input{border:1px solid #9caab6;border-radius:2px;padding:5px;font:inherit}
+            .fuel-receipt-report td input{width:100%;min-width:54px;box-sizing:border-box;text-align:right}
+            .fuel-receipt-report button{padding:7px 12px}
+            .fuel-receipt-report [role=status]{min-height:1.2em;margin:8px 0 0}
+        </style>
+        <header><h2 id="fuel-receipt-title">${title}</h2><button type="button" class="action-btn" data-close>Закрити</button></header>
+        <div class="fuel-receipt-controls">
+            <label>З дати <input type="date" name="from" value="${start}"></label>
+            <label>По дату <input type="date" name="to" value="${end}"></label>
+            <button type="button" class="action-btn" data-export>Завантажити Excel</button>
+        </div>
+        <div class="fuel-receipt-table"><table><thead><tr>${headers.map(header => '<th scope="col">' + header + '</th>').join('')}</tr></thead><tbody></tbody><tfoot></tfoot></table></div>
+        <p role="status"></p>`;
+    const from = dialog.querySelector('[name=from]'), to = dialog.querySelector('[name=to]');
+    const body = dialog.querySelector('tbody'), foot = dialog.querySelector('tfoot');
+    const status = dialog.querySelector('[role=status]'), exportButton = dialog.querySelector('[data-export]');
+    const fields = [2, 3, 4, 5, 7];
+    const key = () => 'deputy_fuel_receipt_v1:' + from.value + ':' + to.value;
+    const validRange = () => Boolean(from.value && to.value && from.value <= to.value);
+    let data = {};
+    const getRows = () => units.map(unit => makeRow(unit, data[JSON.stringify(unit)] || []));
+    const footer = () => {
+        foot.innerHTML = summary(getRows()).map(row => '<tr>' + row.map((value, index) => '<td>' + (index < 2 ? value : format(value)) + '</td>').join('') + '</tr>').join('');
+    };
+    const render = () => {
+        const ok = validRange();
+        exportButton.disabled = !ok;
+        status.textContent = ok ? '' : 'Вкажіть обидві дати. Кінцева дата має бути не раніше початкової.';
+        body.replaceChildren();
+        foot.replaceChildren();
+        if (!ok) return;
+        try { data = JSON.parse(localStorage.getItem(key()) || '{}') || {}; }
+        catch (_) { data = {}; status.textContent = 'Не вдалося прочитати збережений звіт.'; }
+        body.innerHTML = getRows().map((row, i) => '<tr><th scope="row">' + escape(row[0]) + '</th><td>' + row[1] + '</td>' + row.slice(2).map((value, index) => {
+            const field = fields.indexOf(index + 2);
+            if (field < 0) return '<td data-calc="' + (index + 2) + '">' + format(value) + '</td>';
+            if (!editable) return '<td>' + format(value) + '</td>';
+            return '<td><input type="text" inputmode="decimal" data-row="' + i + '" data-field="' + field + '" aria-label="' + escape(row[0] + ', ' + row[1] + ', ' + headers[index + 2]) + '" value="' + (value ?? '') + '"></td>';
+        }).join('') + '</tr>').join('');
+        footer();
+    };
+    body.addEventListener('input', event => {
+        const input = event.target;
+        if (!editable || !input.matches('input[data-field]') || !validRange()) return;
+        const raw = input.value.trim(), amount = deputyTechNormValue(raw);
+        const invalid = raw && (amount == null || !/^\d*(?:[.,]\d{0,2})?$/.test(raw));
+        input.setCustomValidity(invalid ? 'Введіть невід’ємне число з точністю до сотих.' : '');
+        if (invalid) { status.textContent = input.validationMessage; return; }
+        const unit = units[Number(input.dataset.row)], rowKey = JSON.stringify(unit);
+        const values = [...(data[rowKey] || [])];
+        values[Number(input.dataset.field)] = amount;
+        try {
+            const stored = JSON.parse(localStorage.getItem(key()) || '{}') || {};
+            stored[rowKey] = [...(stored[rowKey] || [])];
+            stored[rowKey][Number(input.dataset.field)] = amount;
+            localStorage.setItem(key(), JSON.stringify(stored));
+            data = stored;
+            status.textContent = 'Збережено в цьому браузері.';
+        } catch (_) {
+            data[rowKey] = values;
+            status.textContent = 'Не вдалося зберегти зміни в браузері.';
+        }
+        const row = makeRow(unit, data[rowKey]);
+        input.closest('tr').querySelectorAll('[data-calc]').forEach(cell => { cell.textContent = format(row[Number(cell.dataset.calc)]); });
+        footer();
+    });
+    const displayDate = date => date.split('-').reverse().join('.');
+    exportButton.onclick = () => {
+        if (!validRange() || body.querySelector('input:invalid')) { status.textContent = 'Виправте дати або значення перед завантаженням.'; return; }
+        const xlsx = window.XLSX;
+        if (!xlsx) { status.textContent = 'Не вдалося завантажити модуль Excel. Оновіть сторінку і спробуйте ще раз.'; return; }
+        const rows = getRows(), totals = summary(rows), first = 5, last = first + rows.length - 1;
+        const sheet = xlsx.utils.aoa_to_sheet([[title], ['З дати', displayDate(from.value), 'По дату', displayDate(to.value)], [], headers, ...rows, ...totals]);
+        sheet['!cols'] = [30, 10, 15, 17, 12, 13, 15, 13, 13, 13].map(wch => ({wch}));
+        sheet['!merges'] = [xlsx.utils.decode_range('A1:J1')];
+        if (rows.length) sheet['!autofilter'] = {ref: 'A4:J' + last};
+        const formula = (address, expression, value) => { sheet[address] = {t: value == null ? 's' : 'n', v: value ?? '', f: expression, z: '0.##'}; };
+        rows.forEach((row, i) => {
+            const n = first + i;
+            formula('G' + n, 'ROUND(SUM(C' + n + ':F' + n + '),2)', row[6]);
+            formula('I' + n, 'IF(ISNUMBER(H' + n + '),MAX(0,ROUND(H' + n + '-G' + n + ',2)),"")', row[8]);
+            formula('J' + n, 'IF(ISNUMBER(H' + n + '),MAX(0,ROUND(G' + n + '-H' + n + ',2)),"")', row[9]);
+        });
+        if (rows.length) totals.forEach((row, i) => {
+            const n = last + 1 + i;
+            [...'CDEFGHIJ'].forEach((col, j) => {
+                const range = col + first + ':' + col + last;
+                const expression = i < 2 ? 'SUMIF(B' + first + ':B' + last + ',B' + n + ',' + range + ')' : 'SUM(' + range + ')';
+                formula(col + n, 'ROUND(' + expression + ',2)', row[j + 2]);
+            });
+        });
+        const book = xlsx.utils.book_new();
+        xlsx.utils.book_append_sheet(book, sheet, 'Отримання пального');
+        xlsx.writeFile(book, 'Zvit_PMМ_' + from.value + '_' + to.value + '.xlsx');
+    };
+    from.onchange = to.onchange = render;
+    dialog.querySelector('[data-close]').onclick = () => dialog.close();
+    dialog.addEventListener('close', () => dialog.remove());
+    render();
+    document.body.append(dialog);
+    dialog.showModal();
 }
