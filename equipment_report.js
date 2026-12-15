@@ -1006,7 +1006,7 @@ function renderEquipmentReportView() {
         const calculatorLink = value => {
             const label = equipmentReportEscape(value ?? '');
             return calculatorHref && label.trim()
-                ? `<a href="${equipmentReportEscape(calculatorHref)}" title="Відкрити калькулятор агрегата" onclick="saveCurrentEquipmentReportSilently()">${label}</a>`
+                ? `<a style="color:inherit;text-decoration:none" href="${equipmentReportEscape(calculatorHref)}" title="Відкрити калькулятор агрегата" onclick="saveCurrentEquipmentReportSilently()">${label}</a>`
                 : label;
         };
         const hoursRecord = readEquipmentMonthlyHours(month, hoursId) ?? readEquipmentMonthlyHours(month, item.uniqueId);
