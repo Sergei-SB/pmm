@@ -455,7 +455,7 @@ function fuelReceiptReport(subdivisions, period) {
         const match = /^(\d{1,2})\.(\d{1,2})(?:\.(\d{4}))?$/.exec(part || '');
         return match ? (match[3] || fallbackYear) + '-' + match[2].padStart(2, '0') + '-' + match[1].padStart(2, '0') : today;
     };
-    const start = iso(first, today.slice(0, 4));
+    const start = iso(first, String(parsePeriodDateVal(period)).slice(0, 4) || today.slice(0, 4));
     const end = iso(last, start.slice(0, 4));
     const dialog = document.createElement('dialog');
     dialog.className = 'fuel-receipt-report';
@@ -492,7 +492,12 @@ function fuelReceiptReport(subdivisions, period) {
     const key = () => 'deputy_fuel_receipt_v1:' + from.value + ':' + to.value;
     const validRange = () => Boolean(from.value && to.value && from.value <= to.value);
     let data = {};
-    const getRows = () => units.map(unit => makeRow(unit, data[JSON.stringify(unit)] || []));
+    let defaults = new Map();
+    const combined = unit => {
+        const key = JSON.stringify(unit);
+        return Array.from({length: 5}, (_, i) => data[key]?.[i] ?? defaults.get(key)?.[i]);
+    };
+    const getRows = () => units.map(unit => makeRow(unit, combined(unit)));
     const footer = () => {
         foot.innerHTML = summary(getRows()).map(row => '<tr>' + row.map((value, index) => '<td>' + (index < 2 ? value : format(value)) + '</td>').join('') + '</tr>').join('');
     };
@@ -505,6 +510,14 @@ function fuelReceiptReport(subdivisions, period) {
         if (!ok) return;
         try { data = JSON.parse(localStorage.getItem(key()) || '{}') || {}; }
         catch (_) { data = {}; status.textContent = 'Не вдалося прочитати збережений звіт.'; }
+        try {
+            const loaded = fuelReceiptDefaults(units, {from: from.value, to: to.value}, period);
+            defaults = loaded.values;
+            status.textContent = loaded.notice || status.textContent;
+        } catch (_) {
+            defaults = new Map();
+            status.textContent = "Не вдалося підтягнути дані сайту. Можна заповнити звіт вручну.";
+        }
         body.innerHTML = getRows().map((row, i) => '<tr><th scope="row">' + escape(row[0]) + '</th><td>' + row[1] + '</td>' + row.slice(2).map((value, index) => {
             const field = fields.indexOf(index + 2);
             if (field < 0) return '<td data-calc="' + (index + 2) + '">' + format(value) + '</td>';
@@ -534,7 +547,7 @@ function fuelReceiptReport(subdivisions, period) {
             data[rowKey] = values;
             status.textContent = 'Не вдалося зберегти зміни в браузері.';
         }
-        const row = makeRow(unit, data[rowKey]);
+        const row = makeRow(unit, combined(unit));
         input.closest('tr').querySelectorAll('[data-calc]').forEach(cell => { cell.textContent = format(row[Number(cell.dataset.calc)]); });
         footer();
     });
@@ -573,4 +586,86 @@ function fuelReceiptReport(subdivisions, period) {
     render();
     document.body.append(dialog);
     dialog.showModal();
+}
+
+function fuelReceiptDefaults(units, range, selectedPeriod) {
+    const values = new Map(units.map(unit => [JSON.stringify(unit), [0, 0, 0, 0, null]]));
+    const labels = [...new Set(units.map(([label]) => label))];
+    const names = new Map(labels.map(label => [normalizeSubdivision(label), label]));
+    const fuelLabel = type => String(type || '').toUpperCase().includes('ДП') ? 'ДП' : 'АБ';
+    const at = (label, fuel) => values.get(JSON.stringify([label, fuel]));
+    const parse = (part, year) => {
+        const m = /^(\d{1,2})\.(\d{1,2})(?:\.(\d{4}))?$/.exec(part || '');
+        return m && (m[3] || year) + '-' + m[2].padStart(2, '0') + '-' + m[1].padStart(2, '0');
+    };
+    const complete = (a, b) => a >= range.from && b <= range.to;
+    const overlaps = (a, b) => a <= range.to && b >= range.from;
+    const periods = new Map();
+    let partial = false, undated = false, exact = null;
+    for (const period of [...getSavedPeriodsList(), selectedPeriod]) {
+        const [start, end] = period.split('-');
+        const from = parse(start, String(parsePeriodDateVal(period)).slice(0, 4));
+        const to = from && parse(end, from.slice(0, 4));
+        if (!to || !overlaps(from, to)) continue;
+        if (!complete(from, to)) { partial = true; continue; }
+        periods.set(from + ':' + to, period);
+        if (from === range.from && to === range.to) exact = {period, scope: 'period'};
+    }
+    for (const period of periods.values()) {
+        for (const [fuel, field] of [['ДП', 'dpFuel'], ['АБ', 'abFuel']]) {
+            const target = {fuel: field, subdivisions: labels, carPeriods: [period], excludeMan: true};
+            for (const entry of deputyTechReceiptDetails({...target, source: 'cars'})) {
+                const row = at(names.get(normalizeSubdivision(entry.subdivision)), fuel);
+                if (row) row[1] += entry.amount;
+            }
+            const man = new Map();
+            for (const entry of deputyTechReceiptDetails({...target, source: 'man'})) {
+                const name = names.get(normalizeSubdivision(entry.subdivision));
+                if (name) man.set(name, (man.get(name) || 0) + entry.amount);
+            }
+            for (const label of labels) {
+                const k = 'deputy_tech_man_period_' + parsePeriodDateVal(period) + '_' + encodeURIComponent(label) + '_' + field;
+                at(label, fuel)[2] += deputyTechNormValue(localStorage.getItem(k)) ?? man.get(label) ?? 0;
+            }
+        }
+    }
+    for (let date = new Date(range.from.slice(0, 7) + '-01T00:00:00Z'); date.toISOString().slice(0, 7) <= range.to.slice(0, 7); date.setUTCMonth(date.getUTCMonth() + 1)) {
+        const [year, month] = date.toISOString().split('-');
+        const end = new Date(Date.UTC(+year, +month, 0)).getUTCDate();
+        const monthPeriod = equipmentFullMonth('01.' + month + '.' + year);
+        if (range.from === year + '-' + month + '-01' && range.to === year + '-' + month + '-' + end) exact = {period: monthPeriod, scope: 'month'};
+        const report = readEquipmentReportData(monthPeriod);
+        for (const item of getEquipmentReportItems(monthPeriod)) {
+            const record = report[item.uniqueId];
+            const row = at(names.get(normalizeSubdivision(item.subdivision)), fuelLabel(item.fuelType));
+            if (!record || record._excluded || !row) continue;
+            const column = String(item.category).toUpperCase() === 'WEBASTO' ? 3 : 0;
+            [[1, 10], [11, 20], [21, end]].forEach(([startDay, endDay], index) => {
+                const a = year + '-' + month + '-' + String(startDay).padStart(2, '0');
+                const b = year + '-' + month + '-' + endDay;
+                const period = String(startDay).padStart(2, '0') + '.' + month + '.' + year + '-' + endDay + '.' + month + '.' + year;
+                if (shouldHideItemInReport('equipment', item.uniqueId, item.note || item.description, period)) return;
+                const prefix = 'p' + (index + 1), raw = record[prefix + 'Fuel'];
+                if (!evaluateExpression(raw)) return;
+                const dates = equipmentSummaryDates(record[prefix + 'Date'], record[prefix + 'DateYear'] || year);
+                const result = equipmentDatedAmounts(raw, dates, range, evaluateExpression);
+                if (!result.skipped) row[column] += result.amounts.reduce((sum, amount) => sum + amount, 0);
+                else if (complete(a, b)) row[column] += evaluateExpression(raw);
+                else if (overlaps(a, b)) undated = true;
+            });
+        }
+    }
+    if (exact) {
+        const norms = readDeputyTechNorms(deputyTechNormKey(exact.period, 'all', '', exact.scope));
+        for (const [label, fuel] of units) {
+            const field = fuel === 'ДП' ? 'dpFuel' : 'abFuel';
+            const row = at(label, fuel);
+            row[4] = deputyTechNormValue(norms[label]?.[field]);
+            if (exact.scope === 'month') {
+                const key = 'deputy_tech_man_month_' + parsePeriodDateVal(exact.period) + '_' + encodeURIComponent(label) + '_' + field;
+                row[2] = deputyTechNormValue(localStorage.getItem(key)) ?? row[2];
+            }
+        }
+    }
+    return {values, notice: [partial ? 'Заправки авто й MAN за неповні облікові періоди внесіть вручну.' : '', undated ? 'Заправки обладнання без точних дат за неповні періоди внесіть вручну.' : ''].filter(Boolean).join(' ')};
 }
