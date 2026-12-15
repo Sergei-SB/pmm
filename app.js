@@ -1538,7 +1538,7 @@ function updateRouteTotals(renderRestoredDays = false) {
         }
         const fuelType = /^АБ|^бензин/i.test(String(car?.fuelType ?? '').trim()) ? 'АБ' : 'ДП';
         formulasContainer.insertAdjacentHTML('afterbegin',
-            summaryRow('Всього пройдено', '', `${number(totalKm)} ${isMilesCar ? 'mil / ' + fmt(totalKm * 1.61, 1).replace('.', ',') + ' км' : 'км'}`));
+            summaryRow('Всього пройдено', `${number(totalKm)} ${isMilesCar ? 'mil / ' + fmt(totalKm * 1.61, 1).replace('.', ',') + ' км' : 'км'}`));
         formulasContainer.insertAdjacentHTML('beforeend',
             summaryRow('Всього', `${fuelTotal ? fuelTotal + ' ≈ ' : ''}${number(calcResult.totalFuel)} л ≈`, `${totalFuelRounded} л`) +
             summaryRow(`Залишок ${fuelType}`, `${number(fuelStart)} + ${number(fuelReceived)} − ${fuelSpent} =`, `${fuelLeft} л`));
