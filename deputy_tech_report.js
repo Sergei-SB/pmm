@@ -18,14 +18,31 @@ function deputyTechNormBalanceColor(value) {
     if(Math.abs(value)<1e-7)return 'rgba(39, 174, 96, 0.16)';
     return value>0?'rgba(241, 196, 15, 0.18)':'rgba(231, 76, 60, 0.16)';
 }
-function updateDeputyTechNorm(index, input) {
+const deputyNormParts = {at: "Норма АТ (без MAN), л", generators: "Норма генераторів, л"};
+
+function updateDeputyTechNorm(index, input, part) {
     const target=deputyTechNormTargets[index];if(!target)return;
-    const raw=input.value.trim(),amount=deputyTechNormValue(raw);
+    const raw=input.value.trim(); let amount=deputyTechNormValue(raw);
     if(raw && amount===null){input.setCustomValidity('Введіть невід’ємну кількість літрів');return;}
     input.setCustomValidity('');
     const data=readDeputyTechNorms(target.key);
     if(!Object.hasOwn(data,target.label))Object.defineProperty(data,target.label,{value:{},enumerable:true,writable:true,configurable:true});
-    if(raw)data[target.label][target.fuel]=String(amount);else delete data[target.label][target.fuel];
+    const saved = data[target.label];
+    if (Object.hasOwn(deputyNormParts, part)) {
+        const key = target.fuel + 'Parts';
+        const parts = saved[key] || (saved[key] = {});
+        if (raw) parts[part] = amount;
+        else delete parts[part];
+        const values = Object.keys(deputyNormParts).map(key => deputyTechNormValue(parts[key])).filter(value => value !== null);
+        amount = values.length ? values.reduce((sum, value) => sum + value, 0) : null;
+        const total = input.closest('tr').querySelector('[data-deputy-norm-row-total]');
+        if (total) { total.textContent = amount === null ? '' : deputyTechLitres.format(amount); total.removeAttribute('title'); }
+        for (const partKey of Object.keys(deputyNormParts)) {
+            const footer = document.querySelector('[data-deputy-norm-total="' + target.fuel + '-' + partKey + '"]');
+            if (footer) footer.textContent = deputyTechPartSum(data, target.fuel, partKey);
+        }
+    }
+    if(amount!==null)saved[target.fuel]=String(amount);else delete saved[target.fuel];
     localStorage.setItem(target.key,JSON.stringify(data));
     const balance=input.closest('tr').querySelector('[data-deputy-norm-balance]');
     if(balance){balance.textContent=amount===null?'':deputyTechLitres.format(amount-target.received);if(balance.style)balance.style.backgroundColor=deputyTechNormBalanceColor(amount===null?null:amount-target.received);}
@@ -35,6 +52,11 @@ function updateDeputyTechNorm(index, input) {
         const cell=document.querySelector('[data-deputy-norm-total="'+fuel+'-'+field+'"]');
         if(cell){cell.textContent=sum.count?deputyTechLitres.format(sum[field]):'';if(field==='balance'&&cell.style)cell.style.backgroundColor=deputyTechNormBalanceColor(sum.count?sum.balance:null);}
     }
+}
+function deputyTechPartSum(data, fuel, part) {
+    const values = deputyTechNormTargets.filter(row => row.fuel === fuel)
+        .map(row => deputyTechNormValue(data[row.label]?.[fuel + 'Parts']?.[part])).filter(value => value !== null);
+    return values.length ? deputyTechLitres.format(values.reduce((sum, value) => sum + value, 0)) : '';
 }
 function deputyTechService(item) {
     return String(item.service??item.rawItem?.service??'').normalize('NFKC').trim().toUpperCase().replace(/\s+/g,' ').replace(/^IC(?= |\d)/,'ІС').replace(/^ИС(?= |\d)/,'ІС');
@@ -200,6 +222,7 @@ function renderDeputyTechReport(keepSelection = false) {
     const normKey=deputyTechNormKey(normScope==='month'?equipmentMonth:period,mode,service,normScope);
     const norms=readDeputyTechNorms(normKey);
     const normTotals={dpFuel:{norm:0,balance:0,count:0},abFuel:{norm:0,balance:0,count:0}};
+    const splitNorms=mode==='all';
     const showNorms=deputyTechSelection.showNorms!==false;
     const showMan=mode!=='eq';
     const manTotals={dpFuel:0,abFuel:0};
@@ -217,10 +240,17 @@ function renderDeputyTechReport(keepSelection = false) {
     const normCells=(label,fuel,received)=>{
         if(!showNorms)return fuel==='dpFuel'?'<td rowspan="2" class="deputy-scope-collapsed"></td>':'';
         const summary=label==='ББССП — усього';
-        if(summary){const sum=normTotals[fuel];return ['norm','balance'].map(field=>'<td data-deputy-norm-total="'+fuel+'-'+field+'" style="background-color:'+deputyTechNormBalanceColor(field==='balance'&&sum.count?sum.balance:null)+'">'+(sum.count?format(sum[field]):'')+'</td>').join('');}
+        if(summary){const sum=normTotals[fuel];const parts=splitNorms?Object.keys(deputyNormParts).map(part=>'<td data-deputy-norm-total="'+fuel+'-'+part+'">'+deputyTechPartSum(norms,fuel,part)+'</td>').join(''):'';return parts+['norm','balance'].map(field=>'<td data-deputy-norm-total="'+fuel+'-'+field+'" style="background-color:'+deputyTechNormBalanceColor(field==='balance'&&sum.count?sum.balance:null)+'">'+(sum.count?format(sum[field]):'')+'</td>').join('');}
         const value=norms[label]?.[fuel]??'',amount=deputyTechNormValue(value);
         if(amount!==null){normTotals[fuel].norm+=amount;normTotals[fuel].balance+=amount-received;normTotals[fuel].count++;}
         const index=deputyTechNormTargets.push({key:normKey,label,fuel,received})-1;
+        const balance='<td data-deputy-norm-balance style="background-color:'+deputyTechNormBalanceColor(amount===null?null:amount-received)+'">'+(amount===null?'':format(amount-received))+'</td>';
+        if(splitNorms){
+            const parts=norms[label]?.[fuel+'Parts'];
+            const inputs=Object.entries(deputyNormParts).map(([part,title])=>'<td><input class="deputy-man-input" type="text" inputmode="decimal" aria-label="'+escape(title+' · '+label+' '+(fuel==='dpFuel'?'ДП':'АБ'))+'" value="'+escape(parts?.[part]??'')+'" oninput="updateDeputyTechNorm('+index+',this,&quot;'+part+'&quot;)"></td>').join('');
+            const legacy=!parts && amount!==null?' title="Попередня загальна норма. Введіть окремі норми для перерахунку."':'';
+            return inputs+'<td data-deputy-norm-row-total'+legacy+'>'+(amount===null?'':format(amount))+'</td>'+balance;
+        }
         return '<td><input type="text" inputmode="decimal" aria-label="'+normTitle+': '+escape(label)+' '+(fuel==='dpFuel'?'ДП':'АБ')+'" value="'+escape(value)+'" oninput="updateDeputyTechNorm('+index+',this)" style="width:100%;min-width:70px;box-sizing:border-box;font:inherit;text-align:center;border:1px solid #bdc3c7;border-radius:2px;padding:3px"></td><td data-deputy-norm-balance style="background-color:'+deputyTechNormBalanceColor(amount===null?null:amount-received)+'">'+(amount===null?'':format(amount-received))+'</td>';
     };
     const cells = (stats, fuel,label,scope) => sources.map(source=>{
@@ -295,7 +325,7 @@ function renderDeputyTechReport(keepSelection = false) {
         return '<th scope="colgroup" style="position:relative;'+(shown?'padding-right:28px;':'width:29px;padding:3px;')+'" '+(shown?'colspan="'+columnsPerScope+'"':'rowspan="2" class="deputy-scope-collapsed"')+'>'+(shown?escape(title):'')+circle+'</th>';
     };
     const normCircle='<button type="button" data-deputy-norm-toggle aria-label="'+(showNorms?'Приховати':'Показати')+' норму та залишок" title="'+(showNorms?'Приховати':'Показати')+' норму та залишок" aria-pressed="'+showNorms+'" style="width:13px;height:13px;min-width:13px;padding:0;margin-left:5px;border:1px solid white;border-radius:50%;background:'+(showNorms?'#f1c40f':'transparent')+';cursor:pointer"></button>';
-    const normHeaders=showNorms?'<th rowspan="2" scope="col">'+normTitle+', л'+normCircle+'</th><th rowspan="2" scope="col" title="'+normHint+'">Залишок, л</th>':'<th rowspan="2" scope="col" class="deputy-scope-collapsed" style="width:29px;padding:3px">'+normCircle+'</th>';
+    const normHeaders=showNorms?(splitNorms?Object.values(deputyNormParts).map(title=>'<th rowspan="2" scope="col">'+title+'</th>').join(''):'')+'<th rowspan="2" scope="col">'+(splitNorms?'Всього, л<br><small>'+normTitle+'</small>':normTitle+', л')+normCircle+'</th><th rowspan="2" scope="col" title="'+normHint+'">Залишок, л</th>':'<th rowspan="2" scope="col" class="deputy-scope-collapsed" style="width:29px;padding:3px">'+normCircle+'</th>';
     const scopeColumns=scope=>visibleScopes[scope]?'<col>'.repeat(columnsPerScope):'<col class="deputy-scope-collapsed" style="width:29px">';
     container.innerHTML = `
         <header class="deputy-tech-toolbar">
@@ -347,7 +377,7 @@ function renderDeputyTechReport(keepSelection = false) {
         </style>
         <div class="deputy-tech-table">
             <table>
-                <colgroup><col style="width:14%"><col style="width:4%">${scopeColumns('period')+scopeColumns('month')}${showNorms?'<col><col>':'<col class="deputy-scope-collapsed" style="width:29px">'}${showMan?'<col>':''}</colgroup>
+                <colgroup><col style="width:14%"><col style="width:4%">${scopeColumns('period')+scopeColumns('month')}${showNorms?(splitNorms?'<col><col><col><col>':'<col><col>'):'<col class="deputy-scope-collapsed" style="width:29px">'}${showMan?'<col>':''}</colgroup>
                 <thead>
                     <tr><th rowspan="2" scope="col">Підрозділ</th><th rowspan="2" scope="col">Пальне</th>
                         ${scopeHeader('period','Період '+period)}
