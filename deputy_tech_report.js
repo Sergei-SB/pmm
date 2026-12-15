@@ -18,7 +18,7 @@ function deputyTechNormBalanceColor(value) {
     if(Math.abs(value)<1e-7)return 'rgba(39, 174, 96, 0.16)';
     return value>0?'rgba(241, 196, 15, 0.18)':'rgba(231, 76, 60, 0.16)';
 }
-const deputyNormParts = {at: "Норма АТ (без MAN), л", generators: "Норма генераторів, л"};
+const deputyNormParts = {at: "Норма АТ (без MAN), л", generators: "Норма генераторів, л", webasto: "Норма Webasto, л"};
 
 function updateDeputyTechNorm(index, input, part) {
     const target=deputyTechNormTargets[index];if(!target)return;
@@ -377,7 +377,7 @@ function renderDeputyTechReport(keepSelection = false) {
         </style>
         <div class="deputy-tech-table">
             <table>
-                <colgroup><col style="width:14%"><col style="width:4%">${scopeColumns('period')+scopeColumns('month')}${showNorms?(splitNorms?'<col><col><col><col>':'<col><col>'):'<col class="deputy-scope-collapsed" style="width:29px">'}${showMan?'<col>':''}</colgroup>
+                <colgroup><col style="width:14%"><col style="width:4%">${scopeColumns('period')+scopeColumns('month')}${showNorms?(splitNorms?'<col>'.repeat(Object.keys(deputyNormParts).length + 2):'<col><col>'):'<col class="deputy-scope-collapsed" style="width:29px">'}${showMan?'<col>':''}</colgroup>
                 <thead>
                     <tr><th rowspan="2" scope="col">Підрозділ</th><th rowspan="2" scope="col">Пальне</th>
                         ${scopeHeader('period','Період '+period)}
