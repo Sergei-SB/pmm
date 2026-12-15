@@ -462,20 +462,21 @@ function fuelReceiptReport(subdivisions, period) {
     dialog.setAttribute('aria-labelledby', 'fuel-receipt-title');
     dialog.innerHTML = `
         <style>
-            .fuel-receipt-report{width:min(1180px,94vw);max-height:90vh;padding:22px;border:1px solid #81909b;border-radius:5px;background:#fff;color:#243444;font:14px Arial,sans-serif;box-sizing:border-box}
+            .fuel-receipt-report{width:min(1180px,94vw);max-height:96dvh;padding:12px 14px;border:1px solid #81909b;border-radius:5px;background:#fff;color:#243444;font:14px Arial,sans-serif;box-sizing:border-box}
+            .fuel-receipt-report[open]{display:grid;grid-template-rows:auto auto minmax(0,1fr) auto}
             .fuel-receipt-report::backdrop{background:#16253480}
-            .fuel-receipt-report header,.fuel-receipt-report .fuel-receipt-controls{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px}
-            .fuel-receipt-report h2{margin:0 auto 0 0;font-size:22px}
-            .fuel-receipt-report .fuel-receipt-table{overflow:auto;max-height:60vh}
-            .fuel-receipt-report table{border-collapse:collapse;width:100%;min-width:850px}
-            .fuel-receipt-report th,.fuel-receipt-report td{padding:5px 7px;border:1px solid #c6cfd6;text-align:right}
+            .fuel-receipt-report header,.fuel-receipt-report .fuel-receipt-controls{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px}
+            .fuel-receipt-report h2{margin:0 auto 0 0;font-size:20px}
+            .fuel-receipt-report .fuel-receipt-table{overflow:auto;min-height:0}
+            .fuel-receipt-report table{border-collapse:collapse;width:100%;min-width:760px}
+            .fuel-receipt-report th,.fuel-receipt-report td{padding:1px 5px;border:1px solid #c6cfd6;text-align:right;line-height:16px}
             .fuel-receipt-report th:first-child,.fuel-receipt-report td:first-child{text-align:left}
             .fuel-receipt-report thead th{position:sticky;top:0;background:#2c3e50;color:#fff}
             .fuel-receipt-report tfoot td,.fuel-receipt-report [data-calc]{background:#e8edf0;font-weight:bold}
-            .fuel-receipt-report input{border:1px solid #9caab6;border-radius:2px;padding:5px;font:inherit}
-            .fuel-receipt-report td input{width:100%;min-width:54px;box-sizing:border-box;text-align:right}
-            .fuel-receipt-report button{padding:7px 12px}
-            .fuel-receipt-report [role=status]{min-height:1.2em;margin:8px 0 0}
+            .fuel-receipt-report input{border:1px solid #9caab6;border-radius:2px;padding:2px 4px;font:inherit}
+            .fuel-receipt-report td input{width:100%;min-width:0;height:18px;padding:0 4px;box-sizing:border-box;text-align:right;line-height:16px}
+            .fuel-receipt-report button{padding:4px 10px}
+            .fuel-receipt-report [role=status]{min-height:1.2em;margin:4px 0 0;font-size:12px}
         </style>
         <header><h2 id="fuel-receipt-title">${title}</h2><button type="button" class="action-btn" data-close>Закрити</button></header>
         <div class="fuel-receipt-controls">
