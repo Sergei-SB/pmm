@@ -307,6 +307,7 @@ function renderDeputyTechReport(keepSelection = false) {
                 <div role="group" aria-label="Тип техніки у звіті" style="display:flex;gap:3px;padding:3px;background:#ecf0f1;border:1px solid #bdc3c7;border-radius:4px">${Object.entries(modeLabels).map(([value,label])=>'<button type="button" class="action-btn" data-deputy-mode="'+value+'" aria-pressed="'+(mode===value)+'" style="padding:6px 12px;border:0;border-radius:3px;background:'+(mode===value?'#27ae60':'#34495e')+';color:white;font-weight:bold;cursor:pointer">'+label+'</button>').join('')}</div>
                 ${mode==='eq'?'<div role="group" aria-label="Служба агрегатів" style="display:flex;gap:3px;padding:3px;background:#ecf0f1;border:1px solid #bdc3c7;border-radius:4px">'+['КЕС','ІС 3102','ІС 3122'].map(value=>'<button type="button" class="action-btn" data-deputy-service="'+value+'" aria-pressed="'+(service===value)+'" style="padding:6px 12px;border:0;border-radius:3px;background:'+(service===value?'#27ae60':'#34495e')+';color:white;font-weight:bold;cursor:pointer">'+value+'</button>').join('')+'</div>':''}
                 <button type="button" class="action-btn" data-fuel-receipt-report style="margin-left:auto;min-width:110px;padding:8px 16px;background:#34495e;color:white;font-weight:bold">Звіт</button>
+                <button type="button" class="action-btn" data-daily-fuel-report style="padding:8px 16px;background:#34495e;color:white;font-weight:bold">Поденний звіт</button>
             </div>
         </header>
         <style>
@@ -358,6 +359,7 @@ function renderDeputyTechReport(keepSelection = false) {
             </table>
         </div>`;
 
+    container.querySelectorAll('[data-daily-fuel-report]').forEach(button => button.addEventListener('click', () => openDailyFuelReport(period)));
     container.querySelector('[data-fuel-receipt-report]')?.addEventListener('click', () => fuelReceiptReport(reportSubdivisions, period));
     container.querySelectorAll('[data-deputy-norm-toggle]').forEach(button=>button.addEventListener('click',()=>{deputyTechSelection.showNorms=!showNorms;renderDeputyTechReport(true);}));
     container.querySelectorAll('[data-deputy-scope]').forEach(button=>button.addEventListener('click',()=>{
@@ -461,23 +463,7 @@ function fuelReceiptReport(subdivisions, period) {
     dialog.className = 'fuel-receipt-report';
     dialog.setAttribute('aria-labelledby', 'fuel-receipt-title');
     dialog.innerHTML = `
-        <style>
-            .fuel-receipt-report{width:min(1180px,94vw);max-height:96dvh;padding:12px 14px;border:1px solid #81909b;border-radius:5px;background:#fff;color:#243444;font:14px Arial,sans-serif;box-sizing:border-box}
-            .fuel-receipt-report[open]{display:grid;grid-template-rows:auto auto minmax(0,1fr) auto}
-            .fuel-receipt-report::backdrop{background:#16253480}
-            .fuel-receipt-report header,.fuel-receipt-report .fuel-receipt-controls{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px}
-            .fuel-receipt-report h2{margin:0 auto 0 0;font-size:20px}
-            .fuel-receipt-report .fuel-receipt-table{overflow:auto;min-height:0}
-            .fuel-receipt-report table{border-collapse:collapse;width:100%;min-width:760px}
-            .fuel-receipt-report th,.fuel-receipt-report td{padding:1px 5px;border:1px solid #c6cfd6;text-align:right;line-height:16px}
-            .fuel-receipt-report th:first-child,.fuel-receipt-report td:first-child{text-align:left}
-            .fuel-receipt-report thead th{position:sticky;top:0;background:#2c3e50;color:#fff}
-            .fuel-receipt-report tfoot td,.fuel-receipt-report [data-calc]{background:#e8edf0;font-weight:bold}
-            .fuel-receipt-report input{border:1px solid #9caab6;border-radius:2px;padding:2px 4px;font:inherit}
-            .fuel-receipt-report td input{width:100%;min-width:0;height:18px;padding:0 4px;box-sizing:border-box;text-align:right;line-height:16px}
-            .fuel-receipt-report button{padding:4px 10px}
-            .fuel-receipt-report [role=status]{min-height:1.2em;margin:4px 0 0;font-size:12px}
-        </style>
+        ${fuelReceiptReportStyles}
         <header><h2 id="fuel-receipt-title">${title}</h2><button type="button" class="action-btn" data-close>Закрити</button></header>
         <div class="fuel-receipt-controls">
             <label>З дати <input type="date" name="from" value="${start}"></label>
@@ -672,4 +658,177 @@ function fuelReceiptDefaults(units, range, selectedPeriod) {
         }
     }
     return {values, notice: [partial ? 'Заправки авто й MAN за неповні облікові періоди внесіть вручну.' : '', undated ? 'Заправки обладнання без точних дат за неповні періоди внесіть вручну.' : ''].filter(Boolean).join(' ')};
+}
+
+const fuelReceiptReportStyles = `<style>
+            .fuel-receipt-report{width:min(1180px,94vw);max-height:96dvh;padding:12px 14px;border:1px solid #81909b;border-radius:5px;background:#fff;color:#243444;font:14px Arial,sans-serif;box-sizing:border-box}
+            .fuel-receipt-report[open]{display:grid;grid-template-rows:auto auto minmax(0,1fr) auto}
+            .fuel-receipt-report::backdrop{background:#16253480}
+            .fuel-receipt-report header,.fuel-receipt-report .fuel-receipt-controls{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px}
+            .fuel-receipt-report h2{margin:0 auto 0 0;font-size:20px}
+            .fuel-receipt-report .fuel-receipt-table{overflow:auto;min-height:0}
+            .fuel-receipt-report table{border-collapse:collapse;width:100%;min-width:760px}
+            .fuel-receipt-report th,.fuel-receipt-report td{padding:1px 5px;border:1px solid #c6cfd6;text-align:right;line-height:16px}
+            .fuel-receipt-report th:first-child,.fuel-receipt-report td:first-child{text-align:left}
+            .fuel-receipt-report thead th{position:sticky;top:0;background:#2c3e50;color:#fff}
+            .fuel-receipt-report tfoot td,.fuel-receipt-report [data-calc]{background:#e8edf0;font-weight:bold}
+            .fuel-receipt-report input{border:1px solid #9caab6;border-radius:2px;padding:2px 4px;font:inherit}
+            .fuel-receipt-report td input{width:100%;min-width:0;height:18px;padding:0 4px;box-sizing:border-box;text-align:right;line-height:16px}
+            .fuel-receipt-report button{padding:4px 10px}
+            .fuel-receipt-report [role=status]{min-height:1.2em;margin:4px 0 0;font-size:12px}
+        </style>`;
+
+function collectDailyFuelReceipts(range) {
+    const dated = [], undated = [];
+    const overlaps = (from, to) => from <= range.to && to >= range.from;
+    const periodDate = (part, fallbackYear) => {
+        const match = /^(\d{1,2})\.(\d{1,2})(?:\.(\d{4}))?$/.exec(part || '');
+        return match ? (match[3] || fallbackYear) + '-' + match[2].padStart(2, '0') + '-' + match[1].padStart(2, '0') : '';
+    };
+    const periods = new Map();
+    for (const period of getSavedPeriodsList()) {
+        const [start, end] = period.split('-');
+        const from = periodDate(start, String(parsePeriodDateVal(period)).slice(0, 4));
+        const to = periodDate(end, from.slice(0, 4));
+        if (from && to && overlaps(from, to)) periods.set(from + ':' + to, {period, from, to});
+    }
+    const subdivisions = [...new Set((typeof carsData === 'undefined' ? [] : carsData).map(car => car.subdivision || ''))];
+    for (const {period, from, to} of periods.values()) {
+        for (const [fuel, type] of [['dpFuel', 'ДП'], ['abFuel', 'АБ']]) {
+            for (const [source, category] of [['cars', 'Автомобілі'], ['man', 'MAN']]) {
+                const rows = deputyTechReceiptDetails({source, fuel, excludeMan: true, subdivisions, carPeriods: [period]});
+                rows.forEach(row => undated.push({from, to, unit: row.subdivision, category, name: row.label, type, amount: row.amount}));
+            }
+        }
+    }
+    for (let monthDate = new Date(range.from.slice(0, 7) + '-01T00:00:00Z'); monthDate.toISOString().slice(0, 7) <= range.to.slice(0, 7); monthDate.setUTCMonth(monthDate.getUTCMonth() + 1)) {
+        const [year, month] = monthDate.toISOString().split('-');
+        const lastDay = new Date(Date.UTC(+year, +month, 0)).getUTCDate();
+        const period = equipmentFullMonth('01.' + month + '.' + year);
+        const report = readEquipmentReportData(period);
+        for (const item of getEquipmentReportItems(period)) {
+            const row = report[item.uniqueId];
+            if (!row || row._excluded) continue;
+            const entry = {unit: item.subdivision, category: item.category === 'Webasto' ? 'Webasto' : 'Агрегати', name: [item.model, item.serialNumber].filter(Boolean).join(' · '), type: String(item.fuelType || '').toUpperCase().includes('ДП') ? 'ДП' : 'АБ'};
+            [[1, 10], [11, 20], [21, lastDay]].forEach(([a, b], index) => {
+                const start = String(a).padStart(2, '0');
+                const from = year + '-' + month + '-' + start, to = year + '-' + month + '-' + b;
+                const section = start + '.' + month + '.' + year + '-' + b + '.' + month + '.' + year;
+                if (shouldHideItemInReport('equipment', item.uniqueId, item.note || item.description, section)) return;
+                const prefix = 'p' + (index + 1);
+                const raw = row[prefix + 'Fuel'], amount = evaluateExpression(raw);
+                if (!Number.isFinite(amount) || !amount) return;
+                const dates = equipmentSummaryDates(row[prefix + 'Date'], row[prefix + 'DateYear'] || year);
+                if (equipmentDatedAmounts(raw, dates, range, evaluateExpression).skipped) {
+                    if (overlaps(from, to)) undated.push({...entry, from, to, amount});
+                    return;
+                }
+                for (const date of new Set(dates.filter(day => day >= range.from && day <= range.to))) {
+                    const values = equipmentDatedAmounts(raw, dates, {from: date, to: date}, evaluateExpression).amounts;
+                    values.filter(value => Number.isFinite(value) && value !== 0).forEach(value => dated.push({...entry, date, amount: value}));
+                }
+            });
+        }
+    }
+    const order = (a, b) => String(a.unit || '').localeCompare(String(b.unit || ''), 'uk') || String(a.name).localeCompare(String(b.name), 'uk');
+    dated.sort((a, b) => a.date.localeCompare(b.date) || order(a, b));
+    undated.sort((a, b) => a.from.localeCompare(b.from) || order(a, b));
+    return {dated, undated};
+}
+
+function openDailyFuelReport(period) {
+    if (!canViewDeputyTechReport()) return;
+    const title = 'Поденний звіт про отримання пального';
+    const fields = ['Підрозділ', 'Категорія', 'Автомобіль / агрегат', 'Пальне', 'Отримано, л'];
+    const display = value => value.split('-').reverse().join('.');
+    const selectedYear = String(parsePeriodDateVal(period)).slice(0, 4);
+    const bounds = period.split('-').map(part => {
+        const [day, month, year] = part.split('.');
+        return (year || selectedYear) + '-' + month.padStart(2, '0') + '-' + day.padStart(2, '0');
+    });
+    const escape = equipmentReportEscape;
+    const format = value => deputyTechLitres.format(value);
+    const values = row => [row.unit || 'Без підрозділу', row.category, row.name, row.type, row.amount];
+    const totals = rows => ['ДП', 'АБ'].map(type => rows.reduce((sum, row) => sum + (row.type === type ? row.amount : 0), 0));
+    const dialog = document.createElement('dialog');
+    dialog.className = 'fuel-receipt-report';
+    dialog.setAttribute('aria-labelledby', 'daily-fuel-report-title');
+    dialog.innerHTML = `
+        ${fuelReceiptReportStyles}
+        <style>
+            .fuel-receipt-report .daily-fuel-table{min-width:680px}
+            .fuel-receipt-report .daily-fuel-table :is(th,td):nth-child(-n+4){text-align:left}
+            .fuel-receipt-report .daily-fuel-table .daily-fuel-day th{background:#e8edf0;color:#243444;text-align:left;padding:4px 6px}
+            .fuel-receipt-report .daily-fuel-table .daily-fuel-undated th{background:#f1ede2}
+        </style>
+        <header><h2 id="daily-fuel-report-title">${title}</h2><button type="button" class="action-btn" data-close>Закрити</button></header>
+        <div class="fuel-receipt-controls">
+            <label>З дати <input type="date" name="from" value="${escape(bounds[0])}"></label>
+            <label>По дату <input type="date" name="to" value="${escape(bounds[1])}"></label>
+            <button type="button" class="action-btn" data-export>Завантажити Excel</button>
+        </div>
+        <div class="fuel-receipt-table"><table class="daily-fuel-table"><thead><tr>${['Дата / період', ...fields].map(field => '<th scope="col">' + field + '</th>').join('')}</tr></thead><tbody></tbody><tfoot></tfoot></table></div>
+        <p role="status"></p>`;
+    const from = dialog.querySelector('[name=from]'), to = dialog.querySelector('[name=to]');
+    const body = dialog.querySelector('tbody'), foot = dialog.querySelector('tfoot');
+    const status = dialog.querySelector('[role=status]'), exportButton = dialog.querySelector('[data-export]');
+    let report;
+    const rowHtml = (date, row) => '<tr>' + [date, ...values(row).slice(0, 4), format(row.amount)].map(value => '<td>' + escape(value) + '</td>').join('') + '</tr>';
+    const show = () => {
+        report = null;
+        body.replaceChildren();
+        foot.replaceChildren();
+        exportButton.disabled = true;
+        if (!from.value || !to.value || from.value > to.value) {
+            status.textContent = 'Вкажіть коректний діапазон дат.';
+            return;
+        }
+        try { report = collectDailyFuelReceipts({from: from.value, to: to.value}); }
+        catch (_) { status.textContent = 'Не вдалося прочитати дані заправок.'; return; }
+        const days = new Map();
+        for (const row of report.dated) {
+            if (!days.has(row.date)) days.set(row.date, []);
+            days.get(row.date).push(row);
+        }
+        body.innerHTML = [...days].map(([date, rows]) => {
+            const [dp, ab] = totals(rows);
+            return '<tr class="daily-fuel-day"><th colspan="6">' + display(date) + ' · ДП ' + format(dp) + ' л · АБ ' + format(ab) + ' л</th></tr>' + rows.map(row => rowHtml('', row)).join('');
+        }).join('') + (report.undated.length ? '<tr class="daily-fuel-day daily-fuel-undated"><th colspan="6">Без точної дати · суми за облікові періоди</th></tr>' + report.undated.map(row => rowHtml(display(row.from) + ' – ' + display(row.to), row)).join('') : '');
+        const summary = (label, rows) => {
+            const [dp, ab] = totals(rows);
+            return '<tr><td colspan="6">' + label + ' · ДП ' + format(dp) + ' л · АБ ' + format(ab) + ' л · Разом ' + format(dp + ab) + ' л</td></tr>';
+        };
+        foot.innerHTML = summary('Усього за точними датами', report.dated) + (report.undated.length ? summary('Окремо без точної дати', report.undated) : '');
+        status.textContent = report.undated.length ? 'Суми без точної дати подані окремо й можуть охоплювати дні поза вибраним діапазоном.' : days.size ? '' : 'За вибраними датами заправок немає.';
+        exportButton.disabled = false;
+    };
+    exportButton.onclick = () => {
+        const xlsx = window.XLSX;
+        if (!xlsx || !report) { status.textContent = 'Експорт Excel недоступний. Оновіть сторінку й спробуйте ще раз.'; return; }
+        const book = xlsx.utils.book_new();
+        const add = (name, rows, labels) => {
+            const width = labels.length;
+            const [dp, ab] = totals(rows.map(row => ({type: row[width - 2], amount: row[width - 1]})));
+            const summaryRows = [['Усього ДП', dp], ['Усього АБ', ab], ['Усього', dp + ab]].map(([label, value]) => [label, ...Array(width - 2).fill(null), value]);
+            const sheet = xlsx.utils.aoa_to_sheet([[title], ['З дати', display(from.value), 'По дату', display(to.value)], [], labels, ...rows, ...summaryRows]);
+            sheet['!cols'] = (width === 6 ? [14, 25, 18, 40, 10, 15] : [14, 14, 25, 18, 40, 10, 15]).map(wch => ({wch}));
+            const fuelColumn = xlsx.utils.encode_col(width - 2), amountColumn = xlsx.utils.encode_col(width - 1);
+            if (rows.length) summaryRows.forEach((row, i) => {
+                const last = rows.length + 4;
+                const range = amountColumn + '5:' + amountColumn + last;
+                const f = i < 2 ? 'SUMIF(' + fuelColumn + '5:' + fuelColumn + last + ',"' + ['ДП', 'АБ'][i] + '",' + range + ')' : 'SUM(' + range + ')';
+                sheet[amountColumn + (last + 1 + i)] = {t: 'n', v: row[width - 1], f: 'ROUND(' + f + ',2)', z: '0.##'};
+            });
+            xlsx.utils.book_append_sheet(book, sheet, name);
+        };
+        add('За точними датами', report.dated.map(row => [display(row.date), ...values(row)]), ['Дата', ...fields]);
+        if (report.undated.length) add('Без точної дати', report.undated.map(row => [display(row.from), display(row.to), ...values(row)]), ['Початок періоду', 'Кінець періоду', ...fields]);
+        xlsx.writeFile(book, 'PMM_Podennyi_' + from.value + '_' + to.value + '.xlsx');
+    };
+    from.onchange = to.onchange = show;
+    dialog.querySelector('[data-close]').onclick = () => dialog.close();
+    dialog.addEventListener('close', () => dialog.remove());
+    show();
+    document.body.append(dialog);
+    dialog.showModal();
 }
