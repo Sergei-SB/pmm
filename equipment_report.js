@@ -413,7 +413,7 @@ function openEquipmentReportGeneratorDialog() {
             dialog.remove();
             const filter = document.getElementById('equipment-subdivision-filter');
             if (filter) filter.value = 'all';
-            for (const fieldId of ['eq-report-model-search','eq-report-serial-search','eq-report-waybill-search']) {
+            for (const fieldId of ['eq-report-model-search','eq-report-serial-search','eq-report-waybill-search','eq-report-service-search']) {
                 const input = document.getElementById(fieldId); if (input) input.value = '';
             }
             renderEquipmentReportView();
@@ -879,9 +879,10 @@ function updateEquipmentReportNumberedToggle() {
     button.style.background = active ? '#f1c40f' : 'transparent';
 }
 
-function filterEquipmentReportItems(items, subdivision = 'all', model = '', serial = '', waybill = '', category = 'all', numberedOnly = false, fuel = 'all') {
+function filterEquipmentReportItems(items, subdivision = 'all', model = '', serial = '', waybill = '', category = 'all', numberedOnly = false, fuel = 'all', service = '') {
     const normalize = normalizeEquipmentGeneratorSearch;
     const waybillQuery = normalize(waybill);
+    const serviceQuery = normalize(service);
     return items.filter(item => {
         const unit = String(item.subdivision || '').trim();
         return (!numberedOnly || String(item.waybillNumber ?? '').trim() !== '') &&
@@ -889,7 +890,7 @@ function filterEquipmentReportItems(items, subdivision = 'all', model = '', seri
             (fuel === 'all' || String(item.fuelType ?? '').trim() === fuel) &&
             (subdivision === 'all' || (subdivision === '__unassigned__' ? !unit : unit === subdivision)) &&
             normalize(item.model).includes(normalize(model)) && normalize(item.serialNumber).includes(normalize(serial)) &&
-            normalize(item.waybillNumber).includes(waybillQuery);
+            normalize(item.waybillNumber).includes(waybillQuery) && normalize(item.service).includes(serviceQuery);
     });
 }
 
@@ -955,7 +956,8 @@ function renderEquipmentReportView() {
         fuelFilter.value = fuels.includes(selectedFuel) ? selectedFuel : 'all';
     }
     updateEquipmentReportNumberedToggle();
-    const filteredItems = filterEquipmentReportItems(items, selectedSub, modelQuery, serialQuery, waybillQuery, categoryQuery, equipmentReportNumberedOnly(), fuelFilter?.value || 'all');
+    const serviceQuery = document.getElementById('eq-report-service-search')?.value || '';
+    const filteredItems = filterEquipmentReportItems(items, selectedSub, modelQuery, serialQuery, waybillQuery, categoryQuery, equipmentReportNumberedOnly(), fuelFilter?.value || 'all', serviceQuery);
     const resultStatus = document.getElementById('eq-report-search-status');
     if (resultStatus) resultStatus.textContent = `Знайдено: ${filteredItems.length} із ${items.length}` + (filteredItems.length ? '' : '. Змініть або очистьте фільтри.');
 
@@ -1179,7 +1181,7 @@ function updateEquipmentReportTotals() {
         footerLabel = `ВСЬОГО ПО ПІДРОЗДІЛУ (${subFilterEl.value === '__unassigned__' ? 'Без підрозділу' : equipmentReportEscape(subFilterEl.value)}):`;
     }
     if (equipmentReportNumberedOnly() || document.getElementById('eq-report-model-search')?.value || document.getElementById('eq-report-serial-search')?.value ||
-        document.getElementById('eq-report-waybill-search')?.value ||
+        document.getElementById('eq-report-waybill-search')?.value || document.getElementById('eq-report-service-search')?.value ||
         (document.getElementById('eq-report-category-search')?.value || 'all') !== 'all') {
         footerLabel = 'ВСЬОГО ЗА ФІЛЬТРОМ:';
     }
