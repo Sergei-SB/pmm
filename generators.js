@@ -379,15 +379,18 @@ function inventoryPeriodToolbar() {
     return '';
 }
 
-function inventoryReportMatch(items,category,gen) {
-    const matching=items.filter(item=>item.category===category&&String(item.waybillNumber??'').trim());
+function inventoryReportMatch(items,category,gen,requireNumber = true) {
+    const service = normalizeEquipmentGeneratorSearch(gen.service);
+    const matching = items.filter(item => item.category === category &&
+        (!requireNumber || String(item.waybillNumber ?? '').trim()));
     const prefixes={'Генератор':['Генератор','gen'],'Webasto':['Webasto','web'],'Теплова пушка':['Теплова пушка','heat'],'Бензопила':['Бензопила','saw'],'Помпа':['Помпа','pump'],'Бензомолот':['Бензомолот','hammer']};
     const identities=(prefixes[category]||[category]).map(prefix=>prefix+'_'+gen.id);
     const exact=matching.find(item=>identities.includes(String(item.uniqueId)))
         || matching.find(item=>item.rawItem?.id!=null&&String(item.rawItem.id)===String(gen.id));
     if(exact)return exact;
     const serial=value=>String(value??'').trim().toUpperCase().replace(/\s+/g,'');
-    const matches=serial(gen.serialNumber)?matching.filter(item=>serial(item.serialNumber)===serial(gen.serialNumber)):[];
+    const matches=serial(gen.serialNumber)?matching.filter(item => serial(item.serialNumber) === serial(gen.serialNumber) &&
+        normalizeEquipmentGeneratorSearch(item.service ?? item.rawItem?.service) === service):[];
     return matches.length===1?matches[0]:null;
 }
 function generatorReportWaybills(category='Генератор', inventory=getGeneratorsList()) {
@@ -403,19 +406,20 @@ function inventoryWaybillInput(category, item, numbers) {
     if (!canEditEquipmentReport()) return value;
     return `<input type="text" class="table-cell-input" aria-label="№ А/Л" value="${value}"
         data-category="${escapeHtml(category)}" data-item-id="${escapeHtml(item.id)}" data-serial="${escapeHtml(item.serialNumber ?? '')}"
-        data-period="${escapeHtml(inventoryReportPeriod())}" onchange="saveInventoryWaybillNumber(this)"
+        data-service="${escapeHtml(item.service ?? '')}" data-period="${escapeHtml(inventoryReportPeriod())}" onchange="saveInventoryWaybillNumber(this)"
         style="width:100%;min-width:0;box-sizing:border-box;text-align:center">`;
 }
 
 function saveInventoryWaybillNumber(input) {
-    const {category, itemId, serial, period} = input.dataset;
+    const {category, itemId, serial, period, service} = input.dataset;
     try {
         const items = getEquipmentReportItems(period, true);
-        const match = inventoryReportMatch(items, category, {id: itemId, serialNumber: serial});
-        const reportId = match?.uniqueId ?? category + '_' + itemId;
+        const identity = {id: itemId, serialNumber: serial, service};
+        const match = inventoryReportMatch(items, category, identity) ?? inventoryReportMatch(items, category, identity, false);
+        const reportId = match?.uniqueId;
         const data = readEquipmentReportData(period);
         const row = data[reportId] ?? {};
-        if (!canEditEquipmentReport() || row._periodLocked || !items.some(item => item.uniqueId === reportId)) {
+        if (!canEditEquipmentReport() || row._periodLocked || !match) {
             throw new Error('Редагування номера недоступне для цього обладнання або періоду.');
         }
         const value = input.value.trim();
