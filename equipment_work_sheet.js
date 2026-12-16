@@ -68,7 +68,10 @@ function aggregateWaybillMatches(items, number) {
 }
 
 function aggregateDirectWaybill(items,number) {
-    return aggregateWaybillMatches(items,number).sort((a,b)=>String(b.waybillMonth||'').localeCompare(String(a.waybillMonth||'')))[0]||null;
+    const matches = aggregateWaybillMatches(items, number);
+    const services = new Set(matches.map(item => normalizeEquipmentGeneratorSearch(item.service ?? item.rawItem?.service)));
+    if (services.size > 1) return null;
+    return matches.sort((a,b)=>String(b.waybillMonth||'').localeCompare(String(a.waybillMonth||'')))[0]||null;
 }
 
 function aggregateSharedRecord(key,localValue,snapshot,pending) {
@@ -356,11 +359,11 @@ function aggregateSheetApplyReceipts(row,receipts,opening,month) {
             const query=dialog.querySelector('[type=search]').value.toLocaleLowerCase().trim();
             const allItems=aggregateAllWaybills().filter(item=>!month||item.waybillMonth===month);
             const exact=aggregateWaybillMatches(allItems,query);
-            const items=exact.length ? exact : allItems.filter(item=>[item.waybillNumber,item.model,item.serialNumber,item.subdivision].join(' ').toLocaleLowerCase().includes(query));
+            const items=exact.length ? exact : allItems.filter(item=>[item.waybillNumber,item.model,item.serialNumber,item.subdivision,item.service ?? item.rawItem?.service].join(' ').toLocaleLowerCase().includes(query));
             const box=dialog.querySelector('[data-sheet-options]');box.replaceChildren();
             for(const item of items){
                 const button=document.createElement('button');button.type='button';button.className='action-btn';button.style.cssText='display:block;width:100%;margin:5px 0;text-align:left';
-                button.textContent=`${item.waybillMonth} · № ${item.waybillNumber||'не вказано'} · ${item.model} · ${item.serialNumber||'без серійного номера'} · ${item.subdivision||'Без підрозділу'}`;
+                button.textContent=`${item.waybillMonth} · № ${item.waybillNumber||'не вказано'} · ${item.service || item.rawItem?.service || 'Без служби'} · ${item.model} · ${item.serialNumber||'без серійного номера'} · ${item.subdivision||'Без підрозділу'}`;
                 button.onclick=()=>{
                     dialog.close();openWaybill(item,item.waybillMonth);
                 };box.append(button);
@@ -464,6 +467,17 @@ function aggregateSheetApplyReceipts(row,receipts,opening,month) {
             catch(error){searchResults.textContent=error.message;return;}
             const candidate=aggregateDirectWaybill(aggregateAllWaybills(),query);
             if(candidate){location.hash='aggregate-work-sheet?'+new URLSearchParams({id:candidate.uniqueId,month:candidate.waybillMonth});return;}
+            const matches = aggregateWaybillMatches(aggregateAllWaybills(), query);
+            if (matches.length) {
+                searchResults.replaceChildren(...matches.map(item => {
+                    const link = document.createElement('a');
+                    link.className = 'action-btn';
+                    link.href = '#aggregate-work-sheet?' + new URLSearchParams({id:item.uniqueId, month:item.waybillMonth});
+                    link.textContent = [item.waybillMonth, item.service || item.rawItem?.service || 'Без служби', item.model].join(' · ');
+                    return link;
+                }));
+                return;
+            }
             searchResults.textContent='Дорожній лист № '+query+' не знайдено.';
         };
         const frame=root.querySelector('iframe');
