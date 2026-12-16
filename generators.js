@@ -398,6 +398,37 @@ function generatorReportWaybills(category='Генератор', inventory=getGen
     }catch(_){}
     return numbers;
 }
+function inventoryWaybillInput(category, item, numbers) {
+    const value = escapeHtml(numbers.get(category + '_' + item.id) ?? '');
+    if (!canEditEquipmentReport()) return value;
+    return `<input type="text" class="table-cell-input" aria-label="№ А/Л" value="${value}"
+        data-category="${escapeHtml(category)}" data-item-id="${escapeHtml(item.id)}" data-serial="${escapeHtml(item.serialNumber ?? '')}"
+        data-period="${escapeHtml(inventoryReportPeriod())}" onchange="saveInventoryWaybillNumber(this)"
+        style="width:100%;min-width:0;box-sizing:border-box;text-align:center">`;
+}
+
+function saveInventoryWaybillNumber(input) {
+    const {category, itemId, serial, period} = input.dataset;
+    try {
+        const items = getEquipmentReportItems(period, true);
+        const match = inventoryReportMatch(items, category, {id: itemId, serialNumber: serial});
+        const reportId = match?.uniqueId ?? category + '_' + itemId;
+        const data = readEquipmentReportData(period);
+        const row = data[reportId] ?? {};
+        if (!canEditEquipmentReport() || row._periodLocked || !items.some(item => item.uniqueId === reportId)) {
+            throw new Error('Редагування номера недоступне для цього обладнання або періоду.');
+        }
+        const value = input.value.trim();
+        data[reportId] = {...row, waybillNumber: value};
+        localStorage.setItem('equipment_report_data_' + period, JSON.stringify(data));
+        input.value = value;
+        input.defaultValue = value;
+    } catch (error) {
+        input.value = input.defaultValue;
+        alert(error.message || 'Не вдалося зберегти № А/Л.');
+    }
+}
+
 function inventoryFirstWaybillPeriods(category,inventory) {
     const first=new Map();
     for(const period of inventoryReportPeriods()){
@@ -609,7 +640,7 @@ function renderGeneratorsView() {
             <td style="padding:3px 4px"><input type="number" class="table-cell-input" min="0" step="1" aria-label="Кількість днів" style="text-align:center;width:100%;box-sizing:border-box;padding:3px" value="${escapeHtml(equipmentPlanningValues(item).planningDays)}" oninput="updateGeneratorProp(${item.id}, 'planningDays', this.value)"></td>
             <td style="padding:3px 4px"><input type="number" class="table-cell-input" min="0" max="24" step="0.1" aria-label="Мотогодин на день" style="text-align:center;width:100%;box-sizing:border-box;padding:3px" value="${escapeHtml(item.motoHoursDay ?? '')}" oninput="updateGeneratorProp(${item.id}, 'motoHoursDay', this.value)"></td>
             <td style="padding:3px 4px"><input type="text" class="table-cell-input" readonly aria-label="Потрібно пального, л" title="літ/год × мотогодин на день × кількість днів" data-planning-handler="updateGeneratorProp" data-planning-id="${item.id}" style="text-align:center;width:100%;box-sizing:border-box;padding:3px" value="${equipmentPlanningValues(item).planningFuel}"></td>
-            <td style="text-align:center;padding:3px 2px;" title="Номер зі звіту по обладнанню">${escapeHtml(waybillNumbers.get(`Генератор_${item.id}`) || '')}</td>
+            <td style="text-align:center;padding:3px 2px;" title="Номер зі звіту по обладнанню">${inventoryWaybillInput("Генератор", item, waybillNumbers)}</td>
             <td style="padding:3px 4px;"><input type="text" class="table-cell-input" aria-label="Служба" list="generator-service-options" value="${escapeHtml(item.service || '')}" oninput="updateGeneratorProp(${item.id}, 'service', this.value)" style="width:100%;min-width:0;box-sizing:border-box;text-align:center;padding:3px;"></td>
             <td style="padding: 3px 4px;"><input type="text" class="table-cell-input" style="text-align:center; width: 100%; box-sizing: border-box; padding: 3px;" value="${item.subdivision || ''}" oninput="updateGeneratorProp(${item.id}, 'subdivision', this.value)"></td>
             <td style="padding: 3px 4px;"><input type="text" class="table-cell-input" aria-label="Командир підрозділу" value="${escapeHtml(item.unitCommander || '')}" oninput="updateGeneratorProp(${item.id}, 'unitCommander', this.value)" style="width: 100%; box-sizing: border-box; padding: 3px;"></td>
