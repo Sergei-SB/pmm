@@ -190,6 +190,7 @@ function getEquipmentReportItems(period, includeExcluded = false) {
     const data = readEquipmentReportData(period);
     const items = getAllEquipmentItemsUnified().map(item => ({...item, ...data[item.uniqueId]?._equipment,
         uniqueId: item.uniqueId,
+        service: item.service ?? data[item.uniqueId]?._equipment?.service ?? '',
         subdivision: item.inventoryLocation ?? data[item.uniqueId]?.subdivision ?? data[item.uniqueId]?._equipment?.subdivision ?? item.subdivision ?? '',
         serialNumber: data[item.uniqueId]?._equipment?.serialNumber ?? item.serialNumber ?? item.rawItem?.serialNumber ?? '',
         waybillNumber: data[item.uniqueId]?.waybillNumber ?? ''}));
@@ -778,6 +779,7 @@ function getAllEquipmentItemsUnified() {
                     category: src.type,
                     subdivision: actualSub,
                     inventoryLocation: actualSub,
+                    service: item.service ?? '',
                     model: item.model || item.name || `Пристрій #${index + 1}`,
                     fuelType: item.fuelType || item.fuel || 'Бензин', serialNumber: item.serialNumber || ''
                 });
@@ -1026,6 +1028,7 @@ function renderEquipmentReportView() {
             <td><input type="text" class="eq-rep-input" data-id="${item.uniqueId}" data-field="prevFuel" value="${itemData.prevFuel || ''}" style="width: 100%; text-align: center; border: 1px solid #ccc; padding: 4px; ${itemData._autoCarried ? 'background-color: #f0fdf4;' : ''}" ${eqLock}></td>
             <td><input type="text" class="eq-rep-input" data-id="${item.uniqueId}" data-field="prevOil" value="${itemData.prevOil || ''}" style="width: 100%; text-align: center; border: 1px solid #ccc; padding: 4px;" ${eqLock}></td>
             <td><input type="text" class="eq-rep-input table-cell-input" data-id="${equipmentReportEscape(item.uniqueId)}" data-field="waybillNumber" aria-label="№ А/Л" value="${equipmentReportEscape(itemData.waybillNumber)}" ${eqLock}></td>
+            <td>${equipmentReportEscape(item.service)}</td>
             <td><input type="text" class="eq-rep-input" data-id="${item.uniqueId}" data-field="p1Fuel" value="${itemData.p1Fuel || ''}" style="width: 100%; text-align: center; border: 1px solid #ccc; padding: 4px;" ${eqLock}></td>
             <td><input type="text" class="eq-rep-input" data-id="${item.uniqueId}" data-field="p1Oil" value="${itemData.p1Oil || ''}" style="width: 100%; text-align: center; border: 1px solid #ccc; padding: 4px;" ${eqLock}></td>
             <td><input type="text" class="eq-rep-input eq-refuel-date" inputmode="numeric" oninput="formatEquipmentRefuelDates(this, event)" autocomplete="off" data-id="${equipmentReportEscape(item.uniqueId)}" data-field="p1Date" data-year="${equipmentReportEscape(itemData.p1DateYear)}" aria-label="Дати заправок за 1-й період" value="${equipmentReportEscape(itemData.p1Date)}" ${eqLock}></td>
@@ -1199,7 +1202,7 @@ function updateEquipmentReportTotals() {
             <td colspan="6" style="text-align: right; padding-right: 10px; border-bottom: 1px solid #dcdcdc;">${footerLabel} (ДП)</td>
             <td style="text-align: center; color: #27ae60; border-bottom: 1px solid #dcdcdc;">${dpPrevFuel !== 0 ? dpPrevFuel.toFixed(1) + ' л' : '0 л'}</td>
             <td rowspan="2" style="text-align: center; vertical-align: middle; border-left: 1px solid #dcdcdc; border-right: 1px solid #dcdcdc; font-size: 11px;">${formatFluidBreakdown(sumPrevOilMap)}</td>
-            <td rowspan="2"></td>
+            <td rowspan="2" colspan="2"></td>
             <td style="text-align: center; color: #27ae60; border-bottom: 1px solid #dcdcdc;">${dpP1Fuel !== 0 ? dpP1Fuel.toFixed(1) + ' л' : '0 л'}</td>
             <td rowspan="2" style="text-align: center; vertical-align: middle; border-left: 1px solid #dcdcdc; border-right: 1px solid #dcdcdc; font-size: 11px;">${formatFluidBreakdown(sumP1OilMap)}</td>
             <td rowspan="2"></td>
@@ -1232,7 +1235,7 @@ function updateEquipmentReportTotals() {
                 </form>
             </td>
             <td colspan="2" style="text-align: center; color: #27ae60;">${range ? '' : `Початковий: ДП ${dpPrevFuel.toFixed(1)} л | АБ ${abPrevFuel.toFixed(1)} л`}</td>
-            <td></td>
+            <td colspan="2"></td>
             <td colspan="9" style="text-align: left; padding-left: 15px; color: #2c3e50;">Заправка: ДП <strong style="color: #27ae60;">${(range ? rangeDp : totalDpPeriod).toFixed(1)} л</strong> | АБ <strong style="color: #2980b9;">${(range ? rangeAb : totalAbPeriod).toFixed(1)} л</strong> | Мастило <strong style="color: #8e44ad;">${formatFluidBreakdown(range ? rangeOil : totalOilPeriodMap)}</strong>
                 ${range && skipped ? `<div>Пропущено полів без однозначної відповідності дат і обсягів: ${skipped}.</div>` : ''}
             </td>
