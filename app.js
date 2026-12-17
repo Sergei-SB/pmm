@@ -510,7 +510,8 @@ function getAllEquipmentItemsUnified() {
                 fuelType: item.fuelType || item.fuel || 'ДП',
                 note: item.note || '',
                 rawItem: item,
-                arrayType: 'generators'
+                arrayType: 'generators',
+                service: item.service ?? ''
             });
         });
     }
@@ -529,7 +530,8 @@ function getAllEquipmentItemsUnified() {
                 fuelType: item.fuelType || item.fuel || 'ДП',
                 note: item.note || '',
                 rawItem: item,
-                arrayType: 'webasto'
+                arrayType: 'webasto',
+                service: item.service ?? ''
             });
         });
     }
@@ -548,7 +550,8 @@ function getAllEquipmentItemsUnified() {
                 fuelType: item.fuelType || item.fuel || 'ДП',
                 note: item.note || '',
                 rawItem: item,
-                arrayType: 'heaters'
+                arrayType: 'heaters',
+                service: item.service ?? ''
             });
         });
     }
@@ -567,7 +570,8 @@ function getAllEquipmentItemsUnified() {
                 fuelType: item.fuelType || item.fuel || 'АБ',
                 note: item.note || '',
                 rawItem: item,
-                arrayType: 'chainsaws'
+                arrayType: 'chainsaws',
+                service: item.service ?? ''
             });
         });
     }
@@ -579,7 +583,7 @@ function getAllEquipmentItemsUnified() {
             uniqueId: 'pump_' + (item.id !== undefined ? item.id : index),
             category: 'Помпа', model: item.model || 'Помпа #' + (index + 1),
             subdivision: item.locationSubdivision || item.subdivision || '',
-            fuelType: item.fuelType || 'АБ', note: item.note || '', rawItem: item, arrayType: 'pumps'
+            fuelType: item.fuelType || 'АБ', note: item.note || '', service: item.service ?? '', rawItem: item, arrayType: 'pumps'
         }));
     let hammerArr = [];
     try { if (typeof getHammersList === 'function') hammerArr = getHammersList(); } catch(e) {}
@@ -588,7 +592,7 @@ function getAllEquipmentItemsUnified() {
             uniqueId: 'hammer_' + (item.id !== undefined ? item.id : index),
             category: 'Бензомолот', model: item.model || 'Бензомолот #' + (index + 1),
             subdivision: item.locationSubdivision || item.subdivision || '',
-            fuelType: item.fuelType || 'АБ', note: item.note || '', rawItem: item, arrayType: 'hammers'
+            fuelType: item.fuelType || 'АБ', note: item.note || '', service: item.service ?? '', rawItem: item, arrayType: 'hammers'
         }));
     return items.filter(item => !isKesReportEquipment(item.rawItem ?? item));
 }
