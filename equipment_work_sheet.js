@@ -576,6 +576,32 @@ function aggregateSheetApplyReceipts(row,receipts,opening,month) {
                         display.setAttribute('aria-label','Залишок на початок місяця');display.title='Залишок з попереднього місяця; врахований у розподілі до першої заправки';
                         display.className=actual.className;display.style.cssText=actual.style.cssText;
                         actual.style.display='none';actual.after(display);
+                        // Combine the hidden opening interval with the first receipt for display only.
+                        const spent=child.document.getElementById('b-spent-2');
+                        if(spent){
+                            const view=child.document.createElement('input');
+                            view.readOnly=true;
+                            view.id='opening-combined-spent';
+                            view.className=spent.className;
+                            view.style.cssText=spent.style.cssText;
+                            view.setAttribute('aria-label','Витрачено з початку місяця');
+                            spent.style.display='none';
+                            spent.after(view);
+                            const showOpeningSpent=()=>{
+                                const end=child.document.getElementById('b-end-2')?.value;
+                                const received=Number(child.document.getElementById('b-rec-2')?.value)||0;
+                                const used=aggregateSheetRound(Number(opening)+received-Number(end));
+                                view.value=end==null||end===''||!Number.isFinite(used)?'':String(used).replace('.',',');
+                                view.title='Включно з витратою до першої заправки. '+opening+' + '+received+' − '+end+' = '+view.value+' л';
+                            };
+                            const summarize=child.updateVariantBSummary;
+                            child.updateVariantBSummary=(...args)=>{
+                                const result=summarize.apply(child,args);
+                                showOpeningSpent();
+                                return result;
+                            };
+                            showOpeningSpent();
+                        }
                     }
                 }
                 const syncReceiptAmounts=()=>{
