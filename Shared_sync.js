@@ -1616,7 +1616,7 @@
     setInterval(function () { pullServer(false); }, POLL_MS);
     if (typeof EventSource === 'function') {
         var sharedEvents = new EventSource(SERVER_URL + '/api/shared-events');
-        sharedEvents.onmessage = function () { sharedEventPending = true; pullSharedEvent(); };
+        sharedEvents.onmessage = function () { sharedEventPending = true; pullSharedEvent(); window.vehicleCardSharing?.onSharedUpdate?.(); };
     }
     setInterval(function () { ensureHeaderWidget(); }, ROLE_REFRESH_MS);
 
