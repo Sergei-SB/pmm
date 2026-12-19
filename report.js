@@ -1000,7 +1000,7 @@ function renderReportTable() {
         function cardTop(period) {
             if (!period) return null;
             try {
-                return JSON.parse(localStorage.getItem(`isolated_car_routes_${period}_${car.id}`) || 'null')?.topFields;
+                return JSON.parse(localStorage.getItem(window.vehicleCardSharing?.reportKey?.(car.id,period) || `isolated_car_routes_${period}_${car.id}`) || 'null')?.topFields;
             } catch (_) { return null; }
         }
 
@@ -1783,7 +1783,7 @@ function readSubdivisionVehicleReceipts(carId, period, reportRow) {
     const result = {...(reportRow || {})};
     try {
         const sharing = window.vehicleCardSharing;
-        const key = sharing ? sharing.storageKey(carId, period) : `isolated_car_routes_${period}_${carId}`;
+        const key = sharing ? (window.getCurrentAppRole?.()==='developer' && sharing.reportKey ? sharing.reportKey(carId,period) : sharing.storageKey(carId, period)) : `isolated_car_routes_${period}_${carId}`;
         const fields = JSON.parse(localStorage.getItem(key) || 'null')?.topFields;
         if (fields) {
             for (const [target, source] of [['refuelFuel','fuelReceived'],['refuelAdBlue','adblueReceived'],['refuelOil','oilReceived'],['refuelWasher','washerReceived']]) {
@@ -1883,7 +1883,7 @@ function calculateNoSubStatsDetailed(periodList) {
             let carRec = repData[car.id];
             if (!carRec) {
                 try {
-                    const cardRaw = localStorage.getItem(`isolated_car_routes_${p}_${car.id}`);
+                    const cardRaw = localStorage.getItem(window.vehicleCardSharing?.reportKey?.(car.id,p) || `isolated_car_routes_${p}_${car.id}`);
                     if (cardRaw) {
                         const cardObj = JSON.parse(cardRaw);
                         if (cardObj && cardObj.topFields) {
@@ -1961,7 +1961,7 @@ function calculatePolkStatsDetailed(periodList) {
             let carRec = repData[car.id];
             if (!carRec) {
                 try {
-                    const cardRaw = localStorage.getItem(`isolated_car_routes_${p}_${car.id}`);
+                    const cardRaw = localStorage.getItem(window.vehicleCardSharing?.reportKey?.(car.id,p) || `isolated_car_routes_${p}_${car.id}`);
                     if (cardRaw) {
                         const cardObj = JSON.parse(cardRaw);
                         if (cardObj && cardObj.topFields) {

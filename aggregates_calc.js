@@ -52,6 +52,7 @@ function saveAggCalcState() {
         };
 
         localStorage.setItem(window._aggregateCalcStateKey || AGG_CALC_STATE_KEY, JSON.stringify(state));
+        if(!window._aggregateCalcStateKey)window.vehicleCardSharing?.calculatorChanged?.();
     } catch (e) {}
 }
 

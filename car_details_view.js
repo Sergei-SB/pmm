@@ -471,8 +471,9 @@ function renderCarPeriodsAndStats(car, onMileage, render = !onMileage) {
             const p = k.slice('report_data_'.length);
             if (p && !periods.includes(p)) periods.push(p);
         }
-        if (k && k.startsWith('isolated_car_routes_') && k.endsWith('_' + car.id)) {
-            const p = k.slice('isolated_car_routes_'.length, -('_' + car.id).length);
+        const prefix = k?.startsWith('__sync_local_vehicle_card_developer_') && window.getCurrentAppRole?.()==='developer' ? '__sync_local_vehicle_card_developer_' : 'isolated_car_routes_';
+        if (k && k.startsWith(prefix) && k.endsWith('_' + car.id)) {
+            const p = k.slice(prefix.length, -('_' + car.id).length);
             if (p && !periods.includes(p)) {
                 periods.push(p);
             }
@@ -517,7 +518,7 @@ function renderCarPeriodsAndStats(car, onMileage, render = !onMileage) {
                 }
             }
 
-            const storedCard = localStorage.getItem(`isolated_car_routes_${period}_${car.id}`);
+            const storedCard = localStorage.getItem(window.vehicleCardSharing?.reportKey?.(car.id,period) || `isolated_car_routes_${period}_${car.id}`);
             if (storedCard) {
                 try {
                     cardObj = JSON.parse(storedCard);

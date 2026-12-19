@@ -29,7 +29,107 @@
   card.refreshDue=false;
   if(cards.get(card.key)===card && currentRole()===card.owner)fetchCard(card);
  }
+ // The role session is kept inside this closure. Never put drafts into shared report storage.
+ let syncTimer,syncRunning=false,again=false,revision='',firstSync=true,deviceId,calcDirty=true;
+ 
+ function scheduleLibrary(delay=350){
+  if(currentRole()!=='developer'||document.hidden)return;
+  clearTimeout(syncTimer);
+  syncTimer=setTimeout(syncLibrary,delay);
+ }
+ function libraryStatus(text){
+  const node=document.getElementById?.('developer-sync-status');
+  if(node){node.hidden=currentRole()!=='developer';node.textContent=text;}
+ }
+ function showCalculators(items){
+  const panel=document.getElementById?.('developer-calculations');
+  if(!panel)return;
+  panel.replaceChildren();
+  panel.hidden=currentRole()!=='developer';
+  if(panel.hidden)return;
+  const title=document.createElement('summary');
+  title.textContent='Розрахунки з усіх пристроїв ('+Object.keys(items).length+')';
+  panel.append(title);
+  for(const [id,{state,at}] of Object.entries(items).sort((a,b)=>b[1].at.localeCompare(a[1].at))){
+   const details=document.createElement('details'),caption=document.createElement('summary');
+   caption.textContent='А/Л '+(state.waybillNumber||'без номера')+' · '+(state.customAggText||'Агрегат')+' · '+new Date(at).toLocaleString('uk-UA')+' · '+(id.startsWith(deviceId+':')?'цей пристрій':id.slice(0,6));
+   details.append(caption);
+   const table=document.createElement('table');
+   function line(values){const tr=table.insertRow();for(const value of values)tr.insertCell().textContent=value??'';}
+   line(['№','Днів','На початок','Отримано','Дата','Витрачено','Залишок']);
+   state.rows.forEach((r,i)=>{if(r)line([i+1,r.days,r.start,r.rec,r.receiptDate,r.spent,r.end]);});
+   details.append(table);panel.append(details);
+  }
+ }
+ function resetLibrary(){
+  revision='';firstSync=true;calcDirty=true;clearTimeout(syncTimer);
+  showCalculators({});libraryStatus('');scheduleLibrary();
+ }
+ async function syncLibrary(){
+  const session=sessions.get('developer');
+  if(currentRole()!=='developer'||document.hidden)return;
+  if(!session){libraryStatus('Для синхронізації увійдіть як Розробник.');return;}
+  if(syncRunning){again=true;return;}
+  syncRunning=true;
+  try{
+   const deviceKey='__sync_local_developer_device';
+   deviceId=localStorage.getItem(deviceKey)||crypto.randomUUID();
+   localStorage.setItem(deviceKey,deviceId);
+   const candidates=[];
+   if(firstSync){
+    for(let i=0;i<localStorage.length;i++){
+     const name=localStorage.key(i);
+     const match=/^__sync_local_vehicle_card_developer_(\d{1,2}\.\d{1,2}(?:\.\d{4})?-\d{1,2}\.\d{1,2}(?:\.\d{4})?)_(\d{1,12})$/.exec(name);
+     if(!match)continue;
+     const draft=local(name+'_pending')?.snapshot||local(name);
+     if(draft?.topFields && Array.isArray(draft.rows) && draft.rows.length<=1000 && JSON.stringify(draft).length<=500000)candidates.push([match[2]+':'+match[1],draft]);
+    }
+   }
+   const calcKey='aggregates_calc_saved_state';
+   const calc=calcDirty?local(calcKey):null;
+   const calculator=Array.isArray(calc?.rows)&&calc.rows.length===10&&calc.rows.some(r=>r&&(r.rec||r.start||r.spent||r.end))?calc:undefined;
+   calcDirty=false;
+   const valid=()=>session===sessions.get('developer')&&currentRole()==='developer';
+   let result;
+   do{
+    const batch=Object.fromEntries(candidates.splice(0,40));
+    const response=await fetch((window.APP_SERVER_URL||'https://pmm-server.onrender.com')+'/api/vehicle-cards/developer-sync',{
+     method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({session,device:deviceId,cards:batch,calculator,since:revision}),signal:AbortSignal.timeout(45000)});
+    if(!valid())return;
+    if(!response.ok)throw Error(response.status===401?'Увійдіть повторно як Розробник':'Синхронізація недоступна. Локальні дані збережено.');
+    result=await response.json();
+    if(!valid())return;
+   }while(candidates.length);
+   if(!result.drafts){firstSync=false;return;}
+   let changed=0,conflicts=0;
+   for(const [id,draft] of Object.entries(result.drafts)){
+    const [car,period]=id.split(':'),name=key(car,period,'developer'),card=cards.get(name);
+    if(!draft?.topFields||!Array.isArray(draft.rows))continue;
+    const saved=local(name);
+    if(clean(saved)===clean(draft))continue;
+    if(!saved && !card && local(name+'_pending')==null && clean(local('isolated_car_routes_'+period+'_'+car))===clean(draft))continue;
+    if(local(name+'_pending')||card?.unsaved||card?.conflict){conflicts++;continue;}
+    if(card && card===active || card?.saving || card?.fetching){if(card) {card.refreshDue=true;resume(card);}continue;}
+    if(saved)localStorage.setItem(name+'_before_remote',JSON.stringify({snapshot:saved,version:card?.version}));
+    localStorage.setItem(name,JSON.stringify(draft));
+    if(card)cards.delete(name);
+    changed++;
+   }
+   revision=result.revision;firstSync=false;
+   showCalculators(result.calculators||{});
+   libraryStatus('Карток на сервері: '+Object.keys(result.drafts).length+(conflicts?' · Різні версії: '+conflicts:''));
+   if(changed&&!editing()){
+    if(document.querySelector('#report-view.active'))window.renderReportTable?.();
+    if(document.querySelector('#subdivisions-view.active'))window.renderSubdivisionsView?.();
+    if(document.querySelector('#deputy-tech-report-view.active'))window.renderDeputyTechReport?.(true);
+    if(window.activeReportCarId)window.renderCarDetailsData?.();
+   }
+  }catch(err){calcDirty=true;libraryStatus(err.name==='QuotaExceededError'?'Недостатньо місця у браузері. Локальні картки збережено.':err.message);}
+  finally{syncRunning=false;if(again){again=false;scheduleLibrary();}}
+ }
+
  function onSharedUpdate(){
+  scheduleLibrary();
   if(currentRole()!=='developer'||active?.owner!=='developer')return;
   const prev=window.getPrevPeriodKey?.(active.period);
   for(const card of [active,prev && cards.get(key(active.id,prev,'developer'))]){
@@ -68,6 +168,7 @@
      localStorage.setItem(card.key+'_before_remote',JSON.stringify({snapshot:card.draft,version:card.version}));
     }
    }
+   if(card.unsaved && clean(card.draft)===clean(data.draft)){card.unsaved=false;card.ready=true;card.version=data.version;cache(card);return;}
    if(card.unsaved){if(!card.ready){if((card.version&&card.version!==data.version)||(!card.version&&data.draft)){card.conflict=true;message(card,'На сервері вже є інша версія цієї ролі. Локальні зміни збережено.',true);return;}card.version=data.version;card.ready=true;}}
    else{const changed=clean(card.draft)!==clean(data.draft);card.draft=data.draft;card.version=data.version;card.ready=true;cache(card);if(changed&&currentRole()===card.owner&&(active===card||(active?.id===card.id&&window.getPrevPeriodKey?.(active.period)===card.period)))redraw();}
    enqueueSave(card);
@@ -84,9 +185,11 @@
  }
  window.vehicleCardSharing={
   onSharedUpdate,
+  calculatorChanged(){if(currentRole()==='developer'){calcDirty=true;scheduleLibrary(1200);}},
+  reportKey(id,p){return currentRole()==='developer' && localStorage.getItem(key(id,p,'developer')) ? key(id,p,'developer') : 'isolated_car_routes_'+p+'_'+id;},
   storageKey:(id,p)=>key(id,p,currentRole()),
-  setSession(owner,token){if(typeof token==='string'&&token)sessions.set(owner,token);else sessions.delete(owner);try{sessionStorage.setItem(sessionKey,JSON.stringify(Object.fromEntries(sessions)));}catch{}if(owner===role&&active)fetchCard(active);},
-  refreshRole(){const next=currentRole();if(role===next)return;role=next;active=null;cards.clear();controls.replaceChildren();status.textContent='';status.hidden=true;redraw();},
+  setSession(owner,token){if(typeof token==='string'&&token)sessions.set(owner,token);else sessions.delete(owner);try{sessionStorage.setItem(sessionKey,JSON.stringify(Object.fromEntries(sessions)));}catch{}if(owner==='developer')resetLibrary();if(owner===role&&active)fetchCard(active);},
+  refreshRole(){const next=currentRole();if(role===next)return;role=next;resetLibrary();active=null;cards.clear();controls.replaceChildren();status.textContent='';status.hidden=true;redraw();},
   read(id,period){if(role!==currentRole())this.refreshRole();const name=key(id,period);
    if(active?.key!==name){active=cards.get(name);if(!active){const queued=local(name+'_pending');active={id,period,key:name,owner:role,draft:queued?.snapshot??local(name),version:queued?.version,unsaved:Boolean(queued),ready:false};cards.set(name,active);}status.hidden=true;status.textContent='';fetchCard(active);}
    renderControls();return this.previous(id,period);
@@ -96,6 +199,10 @@
   saveCurrent(id,p){saveCarRoutesForPeriod(p,id,true);},
   save(id,p,snapshot){if(!this.canSave(id,p))return;const card=active;if(clean(card.draft)===clean(snapshot))return;card.draft=snapshot;card.unsaved=true;cache(card);if(card.ready)enqueueSave(card);else fetchCard(card);}
  };
+ if(typeof window.addEventListener==='function'){
+  window.addEventListener('load',()=>scheduleLibrary(500));
+  setInterval(()=>scheduleLibrary(),30000);
+ }
  const toolbar=document.querySelector('.card-period-box');if(toolbar)toolbar.append(controls,status);
  setInterval(()=>{if(!document.hidden&&active&&currentRole()===active.owner)fetchCard(active);},5000);
 })();

@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 // =========================================================================
 // server.ts — СЕРВЕР СПІЛЬНОЇ СИНХРОНІЗАЦІЇ (Express + Vite middleware)
 // =========================================================================
@@ -59,6 +60,7 @@ interface FileRecord {
 
 interface Store {
   cabinetAccounts: CabinetAccount[];
+  developerCalculators: Record<string, {state: Record<string, unknown>; at: string}>;
   cardDrafts: CardDrafts;
   sharedCards: SharedCards;
   schemaVersion: number;
@@ -247,6 +249,7 @@ function errorMessage(err: unknown): string {
 function emptyStore(): Store {
   return {
     cabinetAccounts: [],
+    developerCalculators: {},
     cardDrafts: {},
     sharedCards: {},
     schemaVersion: 2,
@@ -271,6 +274,7 @@ function ensureDataDir(): void {
 
 function normalizeStore(parsed: JsonObject): Store {
   const store = emptyStore();
+  store.developerCalculators = asObject(parsed.developerCalculators) as Store["developerCalculators"];
   store.cardDrafts = asObject(parsed.cardDrafts) as CardDrafts;
   store.sharedCards = asObject(parsed.sharedCards) as SharedCards;
   if (Array.isArray(parsed.cabinetAccounts)) {
@@ -605,6 +609,36 @@ async function startServer(): Promise<void> {
     return store.cabinetAccounts;
   }));
   const issueCardSession = installCardSharing(app, {
+    developerSync: async ({cards, device, calculator, since}) => {
+      await mutationQueue.catch(() => {});
+      const aggregateId = device + ':' + String(calculator?.waybillNumber || '').trim().slice(0,80);
+      const missing = (id: string) => {
+        const [car,period] = id.split(':');
+        return !store.cardDrafts[id]?.developer && !store.keys['isolated_car_routes_'+period+'_'+car];
+      };
+      const changedCalc = () => calculator && JSON.stringify(store.developerCalculators[aggregateId]?.state) !== JSON.stringify(calculator);
+      if (Object.keys(cards).some(missing) || changedCalc()) {
+        await durableChange(() => {
+          for (const [id,card] of Object.entries(cards)) {
+            if (missing(id)) (store.cardDrafts[id] ??= {}).developer = card;
+          }
+          if (calculator && changedCalc()) store.developerCalculators[aggregateId] = {state:calculator,at:new Date().toISOString()};
+        });
+      }
+      const drafts: Record<string,unknown> = {};
+      for (const [name,record] of Object.entries(store.keys)) {
+        const match = /^isolated_car_routes_([0-9.-]+)_(\d+)$/.exec(name);
+        if (!match || record.deleted) continue;
+        try {
+          const card = JSON.parse(record.value);
+          if (card?.topFields && Array.isArray(card.rows)) drafts[match[2]+':'+match[1]]=card;
+        } catch {}
+      }
+      for (const [id,row] of Object.entries(store.cardDrafts)) if (row.developer) drafts[id]=row.developer;
+      const result = {drafts, calculators:store.developerCalculators};
+      const revision = createHash('sha256').update(JSON.stringify(result)).digest('hex');
+      return since === revision ? {revision} : {...result,revision};
+    },
     read: async (carId, period) => {
       await mutationQueue.catch(() => {});
       // Keep previously saved route cards available to the developer when

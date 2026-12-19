@@ -9,6 +9,7 @@ export type CardDrafts = Record<string, Partial<Record<Role, Snapshot>>>;
 export type SharedCards = Record<string, Partial<Record<Recipient, {snapshot: Snapshot; sentAt: string}>>>;
 
 export function installCardSharing(app: Express, storage: {
+  developerSync?: (body: {cards: Record<string,Snapshot>; device: string; calculator?: Record<string,unknown>; since?: string}) => Promise<unknown>;
   read: (carId: string, period: string) => Promise<{drafts: CardDrafts; shared: SharedCards; legacyDraft?: Snapshot | null}>;
   change: (update: (data: {drafts: CardDrafts; shared: SharedCards}) => void) => Promise<void>;
 }) {
@@ -18,6 +19,25 @@ export function installCardSharing(app: Express, storage: {
   app.use('/api/vehicle-cards', (_req, res, next) => {
     res.setHeader('Cache-Control', 'no-store');
     next();
+  });
+
+  app.post('/api/vehicle-cards/developer-sync', async (req,res) => {
+    const {session, device, cards = {}, calculator, since} = req.body ?? {};
+    const auth = sessions.get(session);
+    if (!auth || auth.expires <= Date.now()) return void res.sendStatus(401);
+    if (auth.role !== 'developer') return void res.sendStatus(403);
+    if (!storage.developerSync) return void res.sendStatus(503);
+    if (typeof device !== 'string' || !/^[a-f0-9-]{32,36}$/.test(device) ||
+        !cards || typeof cards !== 'object' || Array.isArray(cards) || Object.keys(cards).length > 50 ||
+        Object.entries(cards).some(([id, value]) => {
+          const card = value as Snapshot;
+          return !/^\d{1,12}:\d{1,2}\.\d{1,2}(?:\.\d{4})?-\d{1,2}\.\d{1,2}(?:\.\d{4})?$/.test(id)
+            || !card?.topFields || typeof card.topFields !== 'object' || Array.isArray(card.topFields)
+            || !Array.isArray(card.rows) || card.rows.length > 1000 || JSON.stringify(card).length > 500000;
+        }) || (calculator !== undefined && (!Array.isArray(calculator?.rows) || calculator.rows.length !== 10 ||
+          JSON.stringify(calculator).length > 100000))) return void res.sendStatus(400);
+    try { res.json(await storage.developerSync({cards,device,calculator,since})); }
+    catch { res.sendStatus(503); }
   });
 
   app.post(path, async (req, res) => {
