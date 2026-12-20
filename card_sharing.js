@@ -94,9 +94,32 @@
    for(const value of [label,period,[fields.odo1,fields.odo2].join(' → '),fields.fuelReceived,fields.fuelSpent,fields.savedFuelLeft,fields.adblueReceived])tr.insertCell().textContent=value??'';
    const open=document.createElement('button');
    open.type='button';open.textContent='Відкрити';
-   open.disabled=!car;
+   if(!car)open.textContent='Переглянути';
+   const preview=()=>{
+    const row=table.insertRow(tr.rowIndex+1),cell=row.insertCell();
+    cell.colSpan=8;cell.style.textAlign='left';
+    const title=document.createElement('strong');
+    title.textContent=label+' · '+period+' · Збережена копія без редагування';
+    cell.append(title);
+    const summary=document.createElement('p');
+    summary.textContent='На початку: '+(fields.fuelStart||'—')+' л · Отримано: '+(fields.fuelReceived||'—')+' л · Витрачено: '+(fields.fuelSpent||'—')+' л · Залишок: '+(fields.savedFuelLeft||'—')+' л';
+    cell.append(summary);
+    for(const [i,route] of (draft.rows||[]).entries()){
+     const line=document.createElement('div');
+     const parts=Array.isArray(route?.inputs)?route.inputs:[route?.name,route?.time];
+     line.textContent=(i+1)+'. '+parts.filter(x=>x!==''&&x!=null).join(' · ');
+     cell.append(line);
+    }
+    const extra=document.createElement('details'),caption=document.createElement('summary'),raw=document.createElement('pre');
+    caption.textContent='Усі збережені поля';
+    raw.style.whiteSpace='pre-wrap';raw.textContent=JSON.stringify(draft,null,2);
+    extra.append(caption,raw);cell.append(extra);
+    open.textContent='Згорнути';
+    open.onclick=()=>{row.remove();open.textContent='Переглянути';open.onclick=preview;};
+   };
    open.onclick=()=>{
     if(currentRole()!=='developer')return;
+    if(!car){preview();return;}
     if(local(key(carId,period,'developer')+'_pending') && clean(local(key(carId,period,'developer')))!==clean(draft)){
      alert('На пристрої є незбережені зміни. У списку показано версію сервера, у картці — локальні дані.');
     }
