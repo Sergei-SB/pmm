@@ -1715,7 +1715,7 @@ function ensureTransferDataButtonAndDevImportButton() {
     });
 }
 
-window.executeTransferCarDataToReport = function () {
+window.executeTransferCarDataToReport = async function () {
     const period = (typeof getStrictActivePeriod === 'function')
         ? getStrictActivePeriod()
         : (document.getElementById('card-period-select')?.value || document.getElementById('car-period-select')?.value || '01.10-10.10');
@@ -1727,6 +1727,33 @@ window.executeTransferCarDataToReport = function () {
         return;
     }
     if (typeof updateRouteTotals === 'function') updateRouteTotals();
+    if ((window.getCurrentAppRole?.() ?? window.currentRole) === 'developer') {
+        const btn=document.getElementById('transfer-data-btn');
+        if(btn?.disabled)return;
+        if(btn)btn.disabled=true;
+        try {
+            const saved=await window.vehicleCardSharing.transfer(carId,period,car.note||'');
+            try {
+                await window.refreshPmmSharedState();
+                if(!JSON.parse(localStorage.getItem('report_data_'+period)||'{}')[carId]?.readingsTransferred)throw Error();
+                if(typeof activeReportPeriod!=='undefined') activeReportPeriod=period;
+                if(typeof populatePeriodDropdown==='function')populatePeriodDropdown(period);
+                if(typeof renderReportTable==='function')renderReportTable();
+                showDocToast('✅ '+escapeHtml(car.plate)+' · '+escapeHtml(period)+' · Картку та Звіт (10 днів) збережено на сервері.','#16a34a');
+            }catch{showDocToast('Картку та звіт збережено на сервері. Оновіть сторінку для перегляду звіту.','#b45309');}
+        }catch(e){
+            if(window.vehicleCardSharing?.needsLogin?.()){
+                window.showCustomPasswordModal('Вхід Розробника для перенесення',async pwd=>{
+                    if(pwd && await window.verifyRolePassword('developer',pwd)){
+                        if(window.vehicleCardSharing.canSave(carId,period))window.executeTransferCarDataToReport();
+                    }else showDocToast('Вхід не підтверджено. Дані не перенесено.','#dc2626');
+                });
+                return;
+            }
+            showDocToast('Перенесення не підтверджено. '+escapeHtml(e.message),'#dc2626');
+        }finally{if(btn)btn.disabled=false;}
+        return;
+    }
     if (typeof saveCarRoutesForPeriod === 'function') saveCarRoutesForPeriod(period, carId);
 
     const fuelStartVal = document.getElementById('fuel-start')?.value?.trim() || '';

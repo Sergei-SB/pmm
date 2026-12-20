@@ -9,6 +9,7 @@ export type CardDrafts = Record<string, Partial<Record<Role, Snapshot>>>;
 export type SharedCards = Record<string, Partial<Record<Recipient, {snapshot: Snapshot; sentAt: string}>>>;
 
 export function installCardSharing(app: Express, storage: {
+  transfer?: (id:string,period:string,card:Snapshot,note:string)=>Promise<void>;
   developerSync?: (body: {cards: Record<string,Snapshot>; device: string; calculator?: Record<string,unknown>; since?: string}) => Promise<unknown>;
   read: (carId: string, period: string) => Promise<{drafts: CardDrafts; shared: SharedCards; legacyDraft?: Snapshot | null}>;
   change: (update: (data: {drafts: CardDrafts; shared: SharedCards}) => void) => Promise<void>;
@@ -66,11 +67,17 @@ export function installCardSharing(app: Express, storage: {
           draft: current({drafts, shared}) ?? (role === 'developer' ? legacyDraft ?? null : null),
           version: version(current({drafts, shared})),
         });
-      } else if (action === 'save') {
+      } else if (action === 'save' || action === 'transfer') {
+        if(action==='transfer' && (role!=='developer'||!storage.transfer))return void res.sendStatus(403);
         if (!snapshot || !snapshot.topFields || typeof snapshot.topFields !== 'object' ||
             Array.isArray(snapshot.topFields) || !Array.isArray(snapshot.rows) ||
             snapshot.rows.length > 1000 || JSON.stringify(snapshot).length > 500_000) {
           res.sendStatus(400);
+          return;
+        }
+        if(action==='transfer'){
+          await storage.transfer!(carId,period,snapshot,String(req.body.note??'').slice(0,2000));
+          res.json({ok:true,transferred:true,version:version(snapshot)});
           return;
         }
         let conflict = false;

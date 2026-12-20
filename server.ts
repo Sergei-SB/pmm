@@ -612,6 +612,29 @@ async function startServer(): Promise<void> {
     return store.cabinetAccounts;
   }));
   const issueCardSession = installCardSharing(app, {
+    transfer: (id,period,card,note)=>durableChange(()=>{
+      const key=id+':'+period, reportKey='report_data_'+period;
+      const rec=store.keys[reportKey];
+      const report=rec&&!rec.deleted?JSON.parse(rec.value):{};
+      if(!report||typeof report!=='object'||Array.isArray(report))throw Error('Invalid report');
+      const old=store.cardDrafts[key]?.developer;
+      const f=card.topFields;
+      const text=(v:unknown)=>String(v??'').trim();
+      const trips=(x:typeof card)=>Number(text(x.topFields.fuelSpent).replace(',','.'))>0 ||
+        x.rows.some((r:any)=>[r?.driverManualTotal,r?.driverOdometer,...(Array.isArray(r?.inputs)?r.inputs.slice(2,6):[])].some(v=>text(v)&&Number(text(v).replace(',','.'))!==0));
+      if(old && trips(old)&&!trips(card))throw Error('Incomplete card');
+      if(old&&JSON.stringify(old)!==JSON.stringify(card)){
+        const hash=createHash('sha256').update(JSON.stringify({...old,topFields:{...old.topFields,updatedAt:undefined}})).digest('hex');
+        (store.developerVariants[key]??={})[hash]??={card:old,at:new Date().toISOString()};
+      }
+      (store.cardDrafts[key]??={}).developer=card;
+      report[id]={note,...report[id],prevFuel:text(f.fuelStart),refuelFuel:text(f.fuelReceived),spentFuel:text(f.fuelSpent),leftFuel:text(f.savedFuelLeft),
+        prevAdBlue:text(f.adblueStart),refuelAdBlue:text(f.adblueReceived),leftAdBlue:text(f.savedAdblueLeft),
+        prevOdo:text(f.odo1),odo:text(f.odo2)||text(f.odo1),readingsTransferred:true};
+      const rev=nextRev();
+      store.keys[reportKey]={value:JSON.stringify(report),rev,updatedAt:Date.now(),updatedByRole:'developer',deviceId:'developer-transfer',deleted:false};
+      recordSharedActivity(rev,reportKey,'developer','save');
+    }),
     developerSync: async ({cards, device, calculator, since}) => {
       await mutationQueue.catch(() => {});
       const aggregateId = device + ':' + String(calculator?.waybillNumber || '').trim().slice(0,80);
