@@ -1006,6 +1006,12 @@ function renderReportTable() {
 
         carData = getTenDayVehicleValues(car, carData, prevPeriodSavedData[car.id],
             cardTop(prevPeriodKey), cardTop(periodStr));
+        if (car.hasAdBlue) {
+            for (const field of ['prevAdBlue','refuelAdBlue','leftAdBlue']) {
+                const raw = carData[field];
+                if (raw != null && String(raw).trim()) carData[field] = String(Math.round(evaluateExpression(raw)));
+            }
+        }
         const trailerReading = trailerMileage.get(String(car.id));
         if (trailerReading) {
             carData.prevOdo = trailerReading.prevOdo;
@@ -1116,12 +1122,12 @@ function updateReportTotals() {
         <tr style="background-color: #eaeaea; font-weight: bold; border-top: 2px solid #bdc3c7;">
             <td colspan="8" style="text-align: right; padding-right: 10px; border-bottom: 1px solid #dcdcdc;">${footerLabel} (ДП)</td>
             <td style="text-align: center; color: #27ae60; border-bottom: 1px solid #dcdcdc;">${dpRefF !== 0 ? dpRefF.toFixed(1) + ' л' : '0 л'}</td>
-            <td rowspan="2" style="text-align: center; vertical-align: middle; border-left: 1px solid #dcdcdc; border-right: 1px solid #dcdcdc;">${sumRefAd !== 0 ? sumRefAd.toFixed(1) + ' л' : '0'}</td>
+            <td rowspan="2" style="text-align: center; vertical-align: middle; border-left: 1px solid #dcdcdc; border-right: 1px solid #dcdcdc;">${sumRefAd !== 0 ? sumRefAd.toFixed(0) + ' л' : '0'}</td>
             <td rowspan="2" style="text-align: center; vertical-align: middle; border-right: 1px solid #dcdcdc; font-size: 11px;">${formatFluidBreakdown(totalOilMap)}</td>
             <td rowspan="2" style="text-align: center; vertical-align: middle; border-right: 1px solid #dcdcdc; font-size: 11px;">${formatFluidBreakdown(totalWasherMap)}</td>
             <td rowspan="2" colspan="2"></td>
             <td style="text-align: center; color: #c0392b; border-bottom: 1px solid #dcdcdc;">${dpEndF !== 0 ? dpEndF.toFixed(1) + ' л' : '0 л'}</td>
-            <td rowspan="2" style="text-align: center; vertical-align: middle; border-left: 1px solid #dcdcdc; border-right: 1px solid #dcdcdc;">${sumEndAd !== 0 ? sumEndAd.toFixed(1) + ' л' : '0'}</td>
+            <td rowspan="2" style="text-align: center; vertical-align: middle; border-left: 1px solid #dcdcdc; border-right: 1px solid #dcdcdc;">${sumEndAd !== 0 ? sumEndAd.toFixed(0) + ' л' : '0'}</td>
             <td></td>
         </tr>
         <tr style="background-color: #eaeaea; font-weight: bold; border-bottom: 2px solid #bdc3c7;">
@@ -1132,7 +1138,7 @@ function updateReportTotals() {
         </tr>
         <tr style="background-color: #d5f5e3; font-weight: bold; border-top: 2px solid #27ae60; border-bottom: 2px solid #27ae60;">
             <td colspan="8" style="text-align: right; padding-right: 10px; color: #145a32;">ВСЬОГО ЗА ПЕРІОД:</td>
-            <td colspan="9" style="text-align: left; padding-left: 20px; color: #2c3e50;">Пальне: <strong style="color: #27ae60;">ДП: ${dpRefF.toFixed(1)} л</strong>, <strong style="color: #2980b9;">АБ: ${abRefF.toFixed(1)} л</strong> &nbsp;|&nbsp; AdBlue: <strong>${sumRefAd.toFixed(1)} л</strong> &nbsp;|&nbsp; Мастило: <strong style="color: #8e44ad;">${formatFluidBreakdown(totalOilMap)}</strong> &nbsp;|&nbsp; Омивач: <strong>${formatFluidBreakdown(totalWasherMap)}</strong></td>
+            <td colspan="9" style="text-align: left; padding-left: 20px; color: #2c3e50;">Пальне: <strong style="color: #27ae60;">ДП: ${dpRefF.toFixed(1)} л</strong>, <strong style="color: #2980b9;">АБ: ${abRefF.toFixed(1)} л</strong> &nbsp;|&nbsp; AdBlue: <strong>${sumRefAd.toFixed(0)} л</strong> &nbsp;|&nbsp; Мастило: <strong style="color: #8e44ad;">${formatFluidBreakdown(totalOilMap)}</strong> &nbsp;|&nbsp; Омивач: <strong>${formatFluidBreakdown(totalWasherMap)}</strong></td>
         </tr>
     `;
 }
@@ -1311,7 +1317,7 @@ function showSubdivisionDetails(subName) {
                         </td>
                         <td style="text-align: center; color: #555; font-size: 12px;">🚗 ${statsCustom.cars.dpFuel.toFixed(1)} л</td>
                         <td style="text-align: center; color: #555; font-size: 12px;">🚗 ${statsCustom.cars.abFuel.toFixed(1)} л</td>
-                        <td style="text-align: center; color: #555; font-size: 12px;">${statsCustom.cars.adblue.toFixed(1)} л</td>
+                        <td style="text-align: center; color: #555; font-size: 12px;">${statsCustom.cars.adblue.toFixed(0)} л</td>
                         <td style="text-align: center; color: #555; font-size: 12px;">${formatFluidBreakdown(statsCustom.cars.oilMap)}</td>
                         <td style="text-align: center; color: #555; font-size: 12px;">${formatFluidBreakdown(statsCustom.cars.washerMap)}</td>
                     </tr>
@@ -1325,7 +1331,7 @@ function showSubdivisionDetails(subName) {
                     <tr style="background: #d4effc; font-weight: bold; border-bottom: 2px solid #2980b9;">
                         <td style="text-align: center; color: #27ae60;">Разом: ${statsCustom.total.dpFuel.toFixed(1)} л</td>
                         <td style="text-align: center; color: #2980b9;">Разом: ${statsCustom.total.abFuel.toFixed(1)} л</td>
-                        <td style="text-align: center; color: #2980b9;">${statsCustom.total.adblue.toFixed(1)} л</td>
+                        <td style="text-align: center; color: #2980b9;">${statsCustom.total.adblue.toFixed(0)} л</td>
                         <td style="text-align: center; color: #8e44ad;">${formatFluidBreakdown(statsCustom.total.oilMap)}</td>
                         <td style="text-align: center;">${formatFluidBreakdown(statsCustom.total.washerMap)}</td>
                     </tr>
@@ -1337,7 +1343,7 @@ function showSubdivisionDetails(subName) {
                         </td>
                         <td style="text-align: center; color: #555; font-size: 12px;">🚗 ${stats30.cars.dpFuel.toFixed(1)} л</td>
                         <td style="text-align: center; color: #555; font-size: 12px;">🚗 ${stats30.cars.abFuel.toFixed(1)} л</td>
-                        <td style="text-align: center; color: #555; font-size: 12px;">${stats30.cars.adblue.toFixed(1)} л</td>
+                        <td style="text-align: center; color: #555; font-size: 12px;">${stats30.cars.adblue.toFixed(0)} л</td>
                         <td style="text-align: center; color: #555; font-size: 12px;">${formatFluidBreakdown(stats30.cars.oilMap)}</td>
                         <td style="text-align: center; color: #555; font-size: 12px;">${formatFluidBreakdown(stats30.cars.washerMap)}</td>
                     </tr>
@@ -1351,7 +1357,7 @@ function showSubdivisionDetails(subName) {
                     <tr style="background: #f2f9f6; font-weight: bold; border-bottom: 2px solid #bdc3c7;">
                         <td style="text-align: center; color: #27ae60;">Разом: ${stats30.total.dpFuel.toFixed(1)} л</td>
                         <td style="text-align: center; color: #2980b9;">Разом: ${stats30.total.abFuel.toFixed(1)} л</td>
-                        <td style="text-align: center; color: #2980b9;">${stats30.total.adblue.toFixed(1)} л</td>
+                        <td style="text-align: center; color: #2980b9;">${stats30.total.adblue.toFixed(0)} л</td>
                         <td style="text-align: center; color: #8e44ad;">${formatFluidBreakdown(stats30.total.oilMap)}</td>
                         <td style="text-align: center;">${formatFluidBreakdown(stats30.total.washerMap)}</td>
                     </tr>
@@ -1362,7 +1368,7 @@ function showSubdivisionDetails(subName) {
                         </td>
                         <td style="text-align: center; color: #555; font-size: 12px;">🚗 ${statsAll.cars.dpFuel.toFixed(1)} л</td>
                         <td style="text-align: center; color: #555; font-size: 12px;">🚗 ${statsAll.cars.abFuel.toFixed(1)} л</td>
-                        <td style="text-align: center; color: #555; font-size: 12px;">${statsAll.cars.adblue.toFixed(1)} л</td>
+                        <td style="text-align: center; color: #555; font-size: 12px;">${statsAll.cars.adblue.toFixed(0)} л</td>
                         <td style="text-align: center; color: #555; font-size: 12px;">${formatFluidBreakdown(statsAll.cars.oilMap)}</td>
                         <td style="text-align: center; color: #555; font-size: 12px;">${formatFluidBreakdown(statsAll.cars.washerMap)}</td>
                     </tr>
@@ -1376,7 +1382,7 @@ function showSubdivisionDetails(subName) {
                     <tr style="background: #d5f5e3; font-weight: bold;">
                         <td style="text-align: center; color: #27ae60;">Разом: ${statsAll.total.dpFuel.toFixed(1)} л</td>
                         <td style="text-align: center; color: #2980b9;">Разом: ${statsAll.total.abFuel.toFixed(1)} л</td>
-                        <td style="text-align: center; color: #2980b9;">${statsAll.total.adblue.toFixed(1)} л</td>
+                        <td style="text-align: center; color: #2980b9;">${statsAll.total.adblue.toFixed(0)} л</td>
                         <td style="text-align: center; color: #8e44ad;">${formatFluidBreakdown(statsAll.total.oilMap)}</td>
                         <td style="text-align: center;">${formatFluidBreakdown(statsAll.total.washerMap)}</td>
                     </tr>
@@ -1470,7 +1476,7 @@ function showNoSubdivisionDetails() {
                         </td>
                         <td style="text-align: center; color: #555; font-size: 12px;">🚗 ${statsCustom.cars.dpFuel.toFixed(1)} л</td>
                         <td style="text-align: center; color: #555; font-size: 12px;">🚗 ${statsCustom.cars.abFuel.toFixed(1)} л</td>
-                        <td style="text-align: center; color: #555; font-size: 12px;">${statsCustom.cars.adblue.toFixed(1)} л</td>
+                        <td style="text-align: center; color: #555; font-size: 12px;">${statsCustom.cars.adblue.toFixed(0)} л</td>
                         <td style="text-align: center; color: #555; font-size: 12px;">${formatFluidBreakdown(statsCustom.cars.oilMap)}</td>
                         <td style="text-align: center; color: #555; font-size: 12px;">${formatFluidBreakdown(statsCustom.cars.washerMap)}</td>
                     </tr>
@@ -1484,7 +1490,7 @@ function showNoSubdivisionDetails() {
                     <tr style="background: #d4effc; font-weight: bold; border-bottom: 2px solid #2980b9;">
                         <td style="text-align: center; color: #27ae60;">Разом: ${statsCustom.total.dpFuel.toFixed(1)} л</td>
                         <td style="text-align: center; color: #2980b9;">Разом: ${statsCustom.total.abFuel.toFixed(1)} л</td>
-                        <td style="text-align: center; color: #2980b9;">${statsCustom.total.adblue.toFixed(1)} л</td>
+                        <td style="text-align: center; color: #2980b9;">${statsCustom.total.adblue.toFixed(0)} л</td>
                         <td style="text-align: center; color: #8e44ad;">${formatFluidBreakdown(statsCustom.total.oilMap)}</td>
                         <td style="text-align: center;">${formatFluidBreakdown(statsCustom.total.washerMap)}</td>
                     </tr>
@@ -1496,7 +1502,7 @@ function showNoSubdivisionDetails() {
                         </td>
                         <td style="text-align: center; color: #555; font-size: 12px;">🚗 ${stats30.cars.dpFuel.toFixed(1)} л</td>
                         <td style="text-align: center; color: #555; font-size: 12px;">🚗 ${stats30.cars.abFuel.toFixed(1)} л</td>
-                        <td style="text-align: center; color: #555; font-size: 12px;">${stats30.cars.adblue.toFixed(1)} л</td>
+                        <td style="text-align: center; color: #555; font-size: 12px;">${stats30.cars.adblue.toFixed(0)} л</td>
                         <td style="text-align: center; color: #555; font-size: 12px;">${formatFluidBreakdown(stats30.cars.oilMap)}</td>
                         <td style="text-align: center; color: #555; font-size: 12px;">${formatFluidBreakdown(stats30.cars.washerMap)}</td>
                     </tr>
@@ -1510,7 +1516,7 @@ function showNoSubdivisionDetails() {
                     <tr style="background: #f2f9f6; font-weight: bold; border-bottom: 2px solid #bdc3c7;">
                         <td style="text-align: center; color: #27ae60;">Разом: ${stats30.total.dpFuel.toFixed(1)} л</td>
                         <td style="text-align: center; color: #2980b9;">Разом: ${stats30.total.abFuel.toFixed(1)} л</td>
-                        <td style="text-align: center; color: #2980b9;">${stats30.total.adblue.toFixed(1)} л</td>
+                        <td style="text-align: center; color: #2980b9;">${stats30.total.adblue.toFixed(0)} л</td>
                         <td style="text-align: center; color: #8e44ad;">${formatFluidBreakdown(stats30.total.oilMap)}</td>
                         <td style="text-align: center;">${formatFluidBreakdown(stats30.total.washerMap)}</td>
                     </tr>
@@ -1521,7 +1527,7 @@ function showNoSubdivisionDetails() {
                         </td>
                         <td style="text-align: center; color: #555; font-size: 12px;">🚗 ${statsAll.cars.dpFuel.toFixed(1)} л</td>
                         <td style="text-align: center; color: #555; font-size: 12px;">🚗 ${statsAll.cars.abFuel.toFixed(1)} л</td>
-                        <td style="text-align: center; color: #555; font-size: 12px;">${statsAll.cars.adblue.toFixed(1)} л</td>
+                        <td style="text-align: center; color: #555; font-size: 12px;">${statsAll.cars.adblue.toFixed(0)} л</td>
                         <td style="text-align: center; color: #555; font-size: 12px;">${formatFluidBreakdown(statsAll.cars.oilMap)}</td>
                         <td style="text-align: center; color: #555; font-size: 12px;">${formatFluidBreakdown(statsAll.cars.washerMap)}</td>
                     </tr>
@@ -1535,7 +1541,7 @@ function showNoSubdivisionDetails() {
                     <tr style="background: #d5f5e3; font-weight: bold;">
                         <td style="text-align: center; color: #27ae60;">Разом: ${statsAll.total.dpFuel.toFixed(1)} л</td>
                         <td style="text-align: center; color: #2980b9;">Разом: ${statsAll.total.abFuel.toFixed(1)} л</td>
-                        <td style="text-align: center; color: #2980b9;">${statsAll.total.adblue.toFixed(1)} л</td>
+                        <td style="text-align: center; color: #2980b9;">${statsAll.total.adblue.toFixed(0)} л</td>
                         <td style="text-align: center; color: #8e44ad;">${formatFluidBreakdown(statsAll.total.oilMap)}</td>
                         <td style="text-align: center;">${formatFluidBreakdown(statsAll.total.washerMap)}</td>
                     </tr>
@@ -1628,7 +1634,7 @@ function showPolkDetails() {
                         </td>
                         <td style="text-align: center; color: #555; font-size: 12px;">🚗 ${statsCustom.cars.dpFuel.toFixed(1)} л</td>
                         <td style="text-align: center; color: #555; font-size: 12px;">🚗 ${statsCustom.cars.abFuel.toFixed(1)} л</td>
-                        <td style="text-align: center; color: #555; font-size: 12px;">${statsCustom.cars.adblue.toFixed(1)} л</td>
+                        <td style="text-align: center; color: #555; font-size: 12px;">${statsCustom.cars.adblue.toFixed(0)} л</td>
                         <td style="text-align: center; color: #555; font-size: 12px;">${formatFluidBreakdown(statsCustom.cars.oilMap)}</td>
                         <td style="text-align: center; color: #555; font-size: 12px;">${formatFluidBreakdown(statsCustom.cars.washerMap)}</td>
                     </tr>
@@ -1642,7 +1648,7 @@ function showPolkDetails() {
                     <tr style="background: #d4effc; font-weight: bold; border-bottom: 2px solid #2980b9;">
                         <td style="text-align: center; color: #27ae60;">Разом: ${statsCustom.total.dpFuel.toFixed(1)} л</td>
                         <td style="text-align: center; color: #2980b9;">Разом: ${statsCustom.total.abFuel.toFixed(1)} л</td>
-                        <td style="text-align: center; color: #2980b9;">${statsCustom.total.adblue.toFixed(1)} л</td>
+                        <td style="text-align: center; color: #2980b9;">${statsCustom.total.adblue.toFixed(0)} л</td>
                         <td style="text-align: center; color: #8e44ad;">${formatFluidBreakdown(statsCustom.total.oilMap)}</td>
                         <td style="text-align: center;">${formatFluidBreakdown(statsCustom.total.washerMap)}</td>
                     </tr>
@@ -1654,7 +1660,7 @@ function showPolkDetails() {
                         </td>
                         <td style="text-align: center; color: #555; font-size: 12px;">🚗 ${stats30.cars.dpFuel.toFixed(1)} л</td>
                         <td style="text-align: center; color: #555; font-size: 12px;">🚗 ${stats30.cars.abFuel.toFixed(1)} л</td>
-                        <td style="text-align: center; color: #555; font-size: 12px;">${stats30.cars.adblue.toFixed(1)} л</td>
+                        <td style="text-align: center; color: #555; font-size: 12px;">${stats30.cars.adblue.toFixed(0)} л</td>
                         <td style="text-align: center; color: #555; font-size: 12px;">${formatFluidBreakdown(stats30.cars.oilMap)}</td>
                         <td style="text-align: center; color: #555; font-size: 12px;">${formatFluidBreakdown(stats30.cars.washerMap)}</td>
                     </tr>
@@ -1668,7 +1674,7 @@ function showPolkDetails() {
                     <tr style="background: #f2f9f6; font-weight: bold; border-bottom: 2px solid #bdc3c7;">
                         <td style="text-align: center; color: #27ae60;">Разом: ${stats30.total.dpFuel.toFixed(1)} л</td>
                         <td style="text-align: center; color: #2980b9;">Разом: ${stats30.total.abFuel.toFixed(1)} л</td>
-                        <td style="text-align: center; color: #2980b9;">${stats30.total.adblue.toFixed(1)} л</td>
+                        <td style="text-align: center; color: #2980b9;">${stats30.total.adblue.toFixed(0)} л</td>
                         <td style="text-align: center; color: #8e44ad;">${formatFluidBreakdown(stats30.total.oilMap)}</td>
                         <td style="text-align: center;">${formatFluidBreakdown(stats30.total.washerMap)}</td>
                     </tr>
@@ -1679,7 +1685,7 @@ function showPolkDetails() {
                         </td>
                         <td style="text-align: center; color: #555; font-size: 12px;">🚗 ${statsAll.cars.dpFuel.toFixed(1)} л</td>
                         <td style="text-align: center; color: #555; font-size: 12px;">🚗 ${statsAll.cars.abFuel.toFixed(1)} л</td>
-                        <td style="text-align: center; color: #555; font-size: 12px;">${statsAll.cars.adblue.toFixed(1)} л</td>
+                        <td style="text-align: center; color: #555; font-size: 12px;">${statsAll.cars.adblue.toFixed(0)} л</td>
                         <td style="text-align: center; color: #555; font-size: 12px;">${formatFluidBreakdown(statsAll.cars.oilMap)}</td>
                         <td style="text-align: center; color: #555; font-size: 12px;">${formatFluidBreakdown(statsAll.cars.washerMap)}</td>
                     </tr>
@@ -1693,7 +1699,7 @@ function showPolkDetails() {
                     <tr style="background: #d5f5e3; font-weight: bold;">
                         <td style="text-align: center; color: #27ae60;">Разом: ${statsAll.total.dpFuel.toFixed(1)} л</td>
                         <td style="text-align: center; color: #2980b9;">Разом: ${statsAll.total.abFuel.toFixed(1)} л</td>
-                        <td style="text-align: center; color: #2980b9;">${statsAll.total.adblue.toFixed(1)} л</td>
+                        <td style="text-align: center; color: #2980b9;">${statsAll.total.adblue.toFixed(0)} л</td>
                         <td style="text-align: center; color: #8e44ad;">${formatFluidBreakdown(statsAll.total.oilMap)}</td>
                         <td style="text-align: center;">${formatFluidBreakdown(statsAll.total.washerMap)}</td>
                     </tr>

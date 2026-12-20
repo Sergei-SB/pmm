@@ -1483,7 +1483,7 @@ function updateRouteTotals(renderRestoredDays = false) {
                         <span class="c-rate">* 0.05</span>
                         <span class="c-mod"></span>
                         <span class="c-eq">=</span>
-                        <span class="c-val">${fmt(item.resVal, 2)} л</span>
+                        <span class="c-val">${Math.round(item.resVal)} л</span>
                     </div>
                 `;
             } else {
@@ -1552,20 +1552,24 @@ function updateRouteTotals(renderRestoredDays = false) {
     }
 
     if (car && car.hasAdBlue) {
-        let adblueStart = evaluateExpression(document.getElementById('adblue-start')?.value);
-        let adblueReceived = evaluateExpression(document.getElementById('adblue-received')?.value);
-        let adblueSpent = 0;
-        const adblueResult = calcResult.calculatedResults.find(item => item.type === 'adblue');
-        if (adblueResult) {
-            adblueSpent = adblueResult.resVal;
-        }
-        let adblueLeft = adblueReceived + adblueStart - adblueSpent;
-
-        const adblueSpentEl = document.getElementById('adblue-spent');
-        if (adblueSpentEl) adblueSpentEl.textContent = adblueSpent.toFixed(1);
-
-        const adblueLeftEl = document.getElementById('adblue-left');
-        if (adblueLeftEl) adblueLeftEl.textContent = adblueLeft.toFixed(1);
+        const readLitres = id => {
+            const el = document.getElementById(id);
+            if (!el || !el.value.trim()) return 0;
+            const litres = Math.round(evaluateExpression(el.value));
+            if (el !== document.activeElement) {
+                if (el.dataset.carryValue === el.value) el.dataset.carryValue = String(litres);
+                el.value = String(litres);
+            }
+            return litres;
+        };
+        const opening = readLitres('adblue-start');
+        const received = readLitres('adblue-received');
+        const result = calcResult.calculatedResults.find(item => item.type === 'adblue');
+        const spent = Math.round(result?.resVal || 0);
+        const usedEl = document.getElementById('adblue-spent');
+        const leftEl = document.getElementById('adblue-left');
+        if (usedEl) usedEl.textContent = String(spent);
+        if (leftEl) leftEl.textContent = String(opening + received - spent);
     }
     if (typeof refreshDriverRouteView === 'function') refreshDriverRouteView(car);
 }
@@ -1587,3 +1591,10 @@ document.addEventListener('input', function(e) {
         updateRouteTotals();
     }
 });
+
+document.addEventListener('change', function(e) {
+    const el = e.target;
+    if (!el.matches?.('#adblue-start,#adblue-received,.report-cell-input[data-field="prevAdBlue"],.report-cell-input[data-field="refuelAdBlue"],.report-cell-input[data-field="leftAdBlue"]') || !el.value.trim()) return;
+    el.value = String(Math.round(evaluateExpression(el.value)));
+    if (el.id === 'adblue-start' || el.id === 'adblue-received') updateRouteTotals();
+}, true);
