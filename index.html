@@ -348,7 +348,14 @@
                 
         <!-- РОЗДІЛ 2: КАРТКА АВТОМОБІЛЯ ТА МАРШРУТИ -->
         <section id="card-view" class="view-section">
-            <small hidden id="developer-sync-status" role="status"></small>
+            <div hidden id="developer-card-library" style="padding:9px 12px;background:#eef6fa;color:#15374b;border-radius:6px;margin-bottom:8px">
+                <button hidden type="button" class="action-btn" id="developer-connect">Підключити картки з усіх пристроїв</button>
+                <small hidden id="developer-sync-status" role="status"></small>
+                <details hidden style="margin-top:5px"><summary style="cursor:pointer;font-weight:600">Картки з усіх пристроїв</summary>
+                    <input type="search" id="developer-card-search" placeholder="Номер, модель або період" aria-label="Пошук збережених карток" style="margin:8px 0;padding:6px;width:min(100%,340px)">
+                    <div id="developer-card-list" style="max-height:42vh;overflow:auto"></div>
+                </details>
+            </div>
             <div class="card-header-panel vehicle-card-header">
                 <div class="car-title-box" style="display: flex; align-items: center; gap: 12px;">
                     <h2 id="card-model" style="margin: 0;">JEEP Grand Cherokee</h2>
@@ -910,7 +917,7 @@
     <script src="route_trailer.js?v=20261110-daily-routes"></script>
     <script src="daily_routes.js?v=20261128-miles-16-miles-161"></script>
     <script src="app.js?v=20261212-responsive-registry-miles-161-left-used-formulas"></script>
-    <script src="card_sharing.js?v=20261220-library"></script>
+    <script src="card_sharing.js?v=20261220-allcards"></script>
     <script src="app2.js?v=20261207-armored-bz-input"></script>
     <script src="aggregates_calc.js?v=20261220-library"></script>
     <script src="equipment_work_sheet.js?v=20261218-opening-balance"></script>

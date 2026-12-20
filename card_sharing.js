@@ -61,14 +61,70 @@
    details.append(table);panel.append(details);
   }
  }
+ const panel=document.getElementById?.('developer-card-library');
+ const button=document.getElementById?.('developer-connect');
+ const list=document.getElementById?.('developer-card-list');
+ const search=document.getElementById?.('developer-card-search');
+ let visibleDrafts={};
+ function showLibrary(drafts){
+  if(!panel)return;
+  visibleDrafts=drafts;
+  const enabled=currentRole()==='developer';
+  panel.hidden=!enabled;
+  button.hidden=sessions.has('developer');
+  list.replaceChildren();
+  const details=list.closest('details');
+  details.hidden=!enabled||button.hidden===false;
+  if(details.hidden)return;
+  const query=search.value.trim().toLowerCase();
+  const all=Object.entries(drafts).sort((a,b)=>String(b[1].topFields?.updatedAt||'').localeCompare(String(a[1].topFields?.updatedAt||'')));
+  details.querySelector('summary').textContent='Картки з усіх пристроїв ('+all.length+')';
+  const registry=new Map((typeof carsData!=='undefined'&&Array.isArray(carsData)?carsData:[]).map(car=>[String(car.id),car]));
+  const table=document.createElement('table');
+  table.style.cssText='width:100%;font-size:13px;text-align:left';
+  const head=table.insertRow();
+  for(const title of ['Авто','Період','Одометр','Отримано, л','Витрачено, л','Залишок, л','AdBlue, л','']){
+   const th=document.createElement('th');th.textContent=title;head.append(th);
+  }
+  for(const [id,draft] of all){
+   const [carId,period]=id.split(':'),car=registry.get(carId);
+   const label=car?[car.plate,car.model].filter(Boolean).join(' · '):'ID '+carId;
+   if(!(label+' '+period).toLowerCase().includes(query))continue;
+   const fields=draft.topFields||{},tr=table.insertRow();
+   for(const value of [label,period,[fields.odo1,fields.odo2].join(' → '),fields.fuelReceived,fields.fuelSpent,fields.savedFuelLeft,fields.adblueReceived])tr.insertCell().textContent=value??'';
+   const open=document.createElement('button');
+   open.type='button';open.textContent='Відкрити';
+   open.disabled=!car;
+   open.onclick=()=>{
+    if(currentRole()!=='developer')return;
+    if(local(key(carId,period,'developer')+'_pending') && clean(local(key(carId,period,'developer')))!==clean(draft)){
+     alert('На пристрої є незбережені зміни. У списку показано версію сервера, у картці — локальні дані.');
+    }
+    details.open=false;window.openReportCarCard(car.id,period);
+   };
+   tr.insertCell().append(open);
+  }
+  list.append(table);
+ }
+ if(panel){
+  search.oninput=()=>showLibrary(visibleDrafts);
+  list.closest('details').ontoggle=e=>{if(e.target.open)showLibrary(visibleDrafts);};
+  button.onclick=()=>window.showCustomPasswordModal('Пароль Розробника для синхронізації карток',async pwd=>{
+   if(!pwd || currentRole()!=='developer')return;
+   libraryStatus('Підключення…');
+   const ok=await window.verifyRolePassword('developer',pwd);
+   if(!ok)libraryStatus(ok===false?'Перевірте пароль Розробника.':'Не вдалося підключитися.');
+  });
+  showLibrary({});
+ }
  function resetLibrary(){
   revision='';firstSync=true;calcDirty=true;clearTimeout(syncTimer);
-  showCalculators({});libraryStatus('');scheduleLibrary();
+  showLibrary({});showCalculators({});libraryStatus('');scheduleLibrary();
  }
  async function syncLibrary(){
   const session=sessions.get('developer');
   if(currentRole()!=='developer'||document.hidden)return;
-  if(!session){libraryStatus('Для синхронізації увійдіть як Розробник.');return;}
+  if(!session){showLibrary({});libraryStatus('Картки цього браузера збережені локально.');return;}
   if(syncRunning){again=true;return;}
   syncRunning=true;
   try{
@@ -96,11 +152,13 @@
     const response=await fetch((window.APP_SERVER_URL||'https://pmm-server.onrender.com')+'/api/vehicle-cards/developer-sync',{
      method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({session,device:deviceId,cards:batch,calculator,since:revision}),signal:AbortSignal.timeout(45000)});
     if(!valid())return;
+    if(response.status===401){sessions.delete('developer');showLibrary({});showCalculators({});revision='';firstSync=true;}
     if(!response.ok)throw Error(response.status===401?'Увійдіть повторно як Розробник':'Синхронізація недоступна. Локальні дані збережено.');
     result=await response.json();
     if(!valid())return;
    }while(candidates.length);
    if(!result.drafts){firstSync=false;return;}
+   showLibrary(result.drafts);
    let changed=0,conflicts=0;
    for(const [id,draft] of Object.entries(result.drafts)){
     const [car,period]=id.split(':'),name=key(car,period,'developer'),card=cards.get(name);
@@ -157,10 +215,11 @@
    if(cards.get(card.key)!==card || currentRole()!==card.owner || card.saving || before!==card.version)return;
    if(card.owner==='developer' && !card.unsaved){
     if(!data.draft && card.draft){
+     if(!card.ready&&!card.requestedImport){card.requestedImport=true;firstSync=true;revision='';scheduleLibrary();}
      message(card,'Сервер не повернув картку. Локальну копію збережено.',true);
      return;
     }
-    if(card.ready && editing() && clean(card.draft)!==clean(data.draft)){
+    if(editing() && clean(card.draft)!==clean(data.draft)){
      card.refreshDue=true;
      return;
     }
@@ -188,8 +247,8 @@
   calculatorChanged(){if(currentRole()==='developer'){calcDirty=true;scheduleLibrary(1200);}},
   reportKey(id,p){return currentRole()==='developer' && localStorage.getItem(key(id,p,'developer')) ? key(id,p,'developer') : 'isolated_car_routes_'+p+'_'+id;},
   storageKey:(id,p)=>key(id,p,currentRole()),
-  setSession(owner,token){if(typeof token==='string'&&token)sessions.set(owner,token);else sessions.delete(owner);try{sessionStorage.setItem(sessionKey,JSON.stringify(Object.fromEntries(sessions)));}catch{}if(owner==='developer')resetLibrary();if(owner===role&&active)fetchCard(active);},
-  refreshRole(){const next=currentRole();if(role===next)return;role=next;resetLibrary();active=null;cards.clear();controls.replaceChildren();status.textContent='';status.hidden=true;redraw();},
+  setSession(owner,token){if(typeof token==='string'&&token)sessions.set(owner,token);else sessions.delete(owner);try{sessionStorage.setItem(sessionKey,JSON.stringify(Object.fromEntries(sessions)));}catch{}if(owner==='developer'){resetLibrary();status.textContent='';status.hidden=true;}if(owner===role&&active)fetchCard(active);},
+  refreshRole(){const next=currentRole();if(role===next){if(panel)panel.hidden=next!=='developer';return;}role=next;resetLibrary();active=null;cards.clear();controls.replaceChildren();status.textContent='';status.hidden=true;redraw();},
   read(id,period){if(role!==currentRole())this.refreshRole();const name=key(id,period);
    if(active?.key!==name){active=cards.get(name);if(!active){const queued=local(name+'_pending');active={id,period,key:name,owner:role,draft:queued?.snapshot??local(name),version:queued?.version,unsaved:Boolean(queued),ready:false};cards.set(name,active);}status.hidden=true;status.textContent='';fetchCard(active);}
    renderControls();return this.previous(id,period);
