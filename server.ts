@@ -60,6 +60,7 @@ interface FileRecord {
 
 interface Store {
   cabinetAccounts: CabinetAccount[];
+  developerVariants: Record<string, Record<string, {card: NonNullable<CardDrafts[string]["developer"]>; at: string}>>;
   developerCalculators: Record<string, {state: Record<string, unknown>; at: string}>;
   cardDrafts: CardDrafts;
   sharedCards: SharedCards;
@@ -249,6 +250,7 @@ function errorMessage(err: unknown): string {
 function emptyStore(): Store {
   return {
     cabinetAccounts: [],
+    developerVariants: {},
     developerCalculators: {},
     cardDrafts: {},
     sharedCards: {},
@@ -274,6 +276,7 @@ function ensureDataDir(): void {
 
 function normalizeStore(parsed: JsonObject): Store {
   const store = emptyStore();
+  store.developerVariants = asObject(parsed.developerVariants) as Store["developerVariants"];
   store.developerCalculators = asObject(parsed.developerCalculators) as Store["developerCalculators"];
   store.cardDrafts = asObject(parsed.cardDrafts) as CardDrafts;
   store.sharedCards = asObject(parsed.sharedCards) as SharedCards;
@@ -612,15 +615,57 @@ async function startServer(): Promise<void> {
     developerSync: async ({cards, device, calculator, since}) => {
       await mutationQueue.catch(() => {});
       const aggregateId = device + ':' + String(calculator?.waybillNumber || '').trim().slice(0,80);
-      const missing = (id: string) => {
-        const [car,period] = id.split(':');
-        return !store.cardDrafts[id]?.developer && !store.keys['isolated_car_routes_'+period+'_'+car];
-      };
+      type Card = NonNullable<CardDrafts[string]['developer']>;
+      const signature = (card: Card) => createHash('sha256').update(JSON.stringify({
+        ...card, topFields:{...card.topFields,updatedAt:undefined}
+      })).digest('hex');
+      function existing(id:string): Card | null | undefined {
+        const draft=store.cardDrafts[id]?.developer;
+        if(draft)return draft;
+        const [car,period]=id.split(':');
+        const legacy=store.keys['isolated_car_routes_'+period+'_'+car];
+        if(!legacy)return undefined;
+        if(!legacy.deleted)try {
+          const parsed=JSON.parse(legacy.value);
+          if(parsed?.topFields && Array.isArray(parsed.rows))return parsed;
+        } catch {}
+        return null;
+      }
+      const filled=(v:unknown)=>v!=null && String(v).trim()!=='' && !/^0+([.,]0+)?$/.test(String(v).trim());
+      function hasTrips(card:Card){
+        return filled(card.topFields.fuelSpent) || card.rows.some(raw=>{
+          const row=raw as {inputs?:unknown[];driverOdometer?:unknown;driverManualTotal?:unknown};
+          return filled(row?.driverOdometer)||filled(row?.driverManualTotal)||
+            (Array.isArray(row?.inputs)&&row.inputs.slice(2,6).some(filled));
+        });
+      }
+      function completes(base:Card,next:Card){
+        if(hasTrips(base)||!hasTrips(next))return false;
+        return ['fuelReceived','fuelStart','adblueReceived','adblueStart','odo1','odo2','oilReceived','washerReceived'].every(k=>
+          !filled(base.topFields[k])||String(base.topFields[k])===String(next.topFields[k]));
+      }
+      function importCard(id:string,card:Card,write:boolean){
+        const old=existing(id);
+        if(old===null)return false;
+        if(old===undefined){
+          if(write)(store.cardDrafts[id]??={}).developer=card;
+          return true;
+        }
+        const hash=signature(card);
+        if(hash===signature(old)||store.developerVariants?.[id]?.[hash])return false;
+        if(!write)return true;
+        const variants=((store.developerVariants??={})[id]??={});
+        const promote=completes(old,card);
+        const archived=promote?old:card;
+        variants[signature(archived)]={card:archived,at:new Date().toISOString()};
+        if(promote)(store.cardDrafts[id]??={}).developer=card;
+        return true;
+      }
       const changedCalc = () => calculator && JSON.stringify(store.developerCalculators[aggregateId]?.state) !== JSON.stringify(calculator);
-      if (Object.keys(cards).some(missing) || changedCalc()) {
+      if (Object.entries(cards).some(([id,card])=>importCard(id,card,false)) || changedCalc()) {
         await durableChange(() => {
           for (const [id,card] of Object.entries(cards)) {
-            if (missing(id)) (store.cardDrafts[id] ??= {}).developer = card;
+            importCard(id,card,true);
           }
           if (calculator && changedCalc()) store.developerCalculators[aggregateId] = {state:calculator,at:new Date().toISOString()};
         });
@@ -635,7 +680,7 @@ async function startServer(): Promise<void> {
         } catch {}
       }
       for (const [id,row] of Object.entries(store.cardDrafts)) if (row.developer) drafts[id]=row.developer;
-      const result = {drafts, calculators:store.developerCalculators};
+      const result = {drafts, variants:store.developerVariants||{}, calculators:store.developerCalculators};
       const revision = createHash('sha256').update(JSON.stringify(result)).digest('hex');
       return since === revision ? {revision} : {...result,revision};
     },

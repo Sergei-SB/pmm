@@ -65,13 +65,23 @@
  const button=document.getElementById?.('developer-connect');
  const list=document.getElementById?.('developer-card-list');
  const search=document.getElementById?.('developer-card-search');
- let visibleDrafts={};
+ let visibleDrafts={},variants={};
+ function richerThan(base,next){
+  if(!base?.topFields||!next?.topFields)return false;
+  const filled=v=>v!=null&&String(v).trim()!==''&&!/^0+([.,]0+)?$/.test(String(v).trim());
+  const trips=c=>filled(c.topFields.fuelSpent)||c.rows?.some(r=>filled(r?.driverOdometer)||filled(r?.driverManualTotal)||r?.inputs?.slice(2,6).some(filled));
+  return !trips(base)&&trips(next)&&['fuelReceived','fuelStart','adblueReceived','adblueStart','odo1','odo2','oilReceived','washerReceived'].every(k=>!filled(base.topFields[k])||String(base.topFields[k])===String(next.topFields[k]));
+ }
+ function syncNow(){
+  firstSync=true;revision='';libraryStatus('Звіряю картки з сервером…');scheduleLibrary(0);
+ }
  function showLibrary(drafts){
   if(!panel)return;
   visibleDrafts=drafts;
   const enabled=currentRole()==='developer';
   panel.hidden=!enabled;
   button.hidden=sessions.has('developer');
+  document.getElementById('developer-compare').hidden=!button.hidden;
   list.replaceChildren();
   const details=list.closest('details');
   details.hidden=!enabled||button.hidden===false;
@@ -86,7 +96,12 @@
   for(const title of ['Авто','Період','Одометр','Отримано, л','Витрачено, л','Залишок, л','AdBlue, л','']){
    const th=document.createElement('th');th.textContent=title;head.append(th);
   }
-  for(const [id,draft] of all){
+  for(const [id,primary] of all){
+   const copies=Object.values(variants[id]||{}).map(v=>v.card).filter(v=>clean(v)!==clean(primary));
+   const [unit,range]=id.split(':');
+   const pendingCopy=local(key(unit,range,'developer')+'_pending')?.snapshot;
+   if(pendingCopy&&clean(pendingCopy)!==clean(primary)&&!copies.some(v=>clean(v)===clean(pendingCopy)))copies.push(pendingCopy);
+   for(const [pos,draft] of [primary,...copies].entries()){
    const [carId,period]=id.split(':'),car=registry.get(carId);
    const label=car?[car.plate,car.model].filter(Boolean).join(' · '):'ID '+carId;
    if(!(label+' '+period).toLowerCase().includes(query))continue;
@@ -94,7 +109,8 @@
    for(const value of [label,period,[fields.odo1,fields.odo2].join(' → '),fields.fuelReceived,fields.fuelSpent,fields.savedFuelLeft,fields.adblueReceived])tr.insertCell().textContent=value??'';
    const open=document.createElement('button');
    open.type='button';open.textContent='Відкрити';
-   if(!car)open.textContent='Переглянути';
+   if(!car||pos)open.textContent='Переглянути';
+   if(pos){tr.cells[0].textContent=label+' · Копія '+pos;tr.style.background='#fff3cd';}
    const preview=()=>{
     const row=table.insertRow(tr.rowIndex+1),cell=row.insertCell();
     cell.colSpan=8;cell.style.textAlign='left';
@@ -119,17 +135,23 @@
    };
    open.onclick=()=>{
     if(currentRole()!=='developer')return;
-    if(!car){preview();return;}
+    if(!car||pos){preview();return;}
     if(local(key(carId,period,'developer')+'_pending') && clean(local(key(carId,period,'developer')))!==clean(draft)){
      alert('На пристрої є незбережені зміни. У списку показано версію сервера, у картці — локальні дані.');
     }
     details.open=false;window.openReportCarCard(car.id,period);
    };
-   tr.insertCell().append(open);
+   const actions=tr.insertCell();actions.append(open);
+   if(car&&!pos&&copies.length){
+    const view=document.createElement('button');view.type='button';view.textContent='Сервер';
+    view.onclick=()=>{preview();view.hidden=true;};actions.append(view);
+   }
+   }
   }
   list.append(table);
  }
  if(panel){
+  document.getElementById('developer-compare').onclick=syncNow;
   search.oninput=()=>showLibrary(visibleDrafts);
   list.closest('details').ontoggle=e=>{if(e.target.open)showLibrary(visibleDrafts);};
   button.onclick=()=>window.showCustomPasswordModal('Пароль Розробника для синхронізації карток',async pwd=>{
@@ -141,7 +163,7 @@
   showLibrary({});
  }
  function resetLibrary(){
-  revision='';firstSync=true;calcDirty=true;clearTimeout(syncTimer);
+  variants={};revision='';firstSync=true;calcDirty=true;clearTimeout(syncTimer);
   showLibrary({});showCalculators({});libraryStatus('');scheduleLibrary();
  }
  async function syncLibrary(){
@@ -154,13 +176,15 @@
    const deviceKey='__sync_local_developer_device';
    deviceId=localStorage.getItem(deviceKey)||crypto.randomUUID();
    localStorage.setItem(deviceKey,deviceId);
-   const candidates=[];
+   const candidates=[],backups=[];
    if(firstSync){
     for(let i=0;i<localStorage.length;i++){
      const name=localStorage.key(i);
      const match=/^__sync_local_vehicle_card_developer_(\d{1,2}\.\d{1,2}(?:\.\d{4})?-\d{1,2}\.\d{1,2}(?:\.\d{4})?)_(\d{1,12})$/.exec(name);
      if(!match)continue;
      const draft=local(name+'_pending')?.snapshot||local(name);
+     const previous=local(name+'_before_remote')?.snapshot;
+     if(previous?.topFields && Array.isArray(previous.rows) && previous.rows.length<=1000 && JSON.stringify(previous).length<=500000 && clean(previous)!==clean(draft))backups.push([match[2]+':'+match[1],previous]);
      if(draft?.topFields && Array.isArray(draft.rows) && draft.rows.length<=1000 && JSON.stringify(draft).length<=500000)candidates.push([match[2]+':'+match[1],draft]);
     }
    }
@@ -171,7 +195,7 @@
    const valid=()=>session===sessions.get('developer')&&currentRole()==='developer';
    let result;
    do{
-    const batch=Object.fromEntries(candidates.splice(0,40));
+    const batch=Object.fromEntries((candidates.length?candidates:backups).splice(0,40));
     const response=await fetch((window.APP_SERVER_URL||'https://pmm-server.onrender.com')+'/api/vehicle-cards/developer-sync',{
      method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({session,device:deviceId,cards:batch,calculator,since:revision}),signal:AbortSignal.timeout(45000)});
     if(!valid())return;
@@ -179,14 +203,23 @@
     if(!response.ok)throw Error(response.status===401?'Увійдіть повторно як Розробник':'Синхронізація недоступна. Локальні дані збережено.');
     result=await response.json();
     if(!valid())return;
-   }while(candidates.length);
+   }while(candidates.length||backups.length);
    if(!result.drafts){firstSync=false;return;}
+   variants=result.variants||{};
    showLibrary(result.drafts);
    let changed=0,conflicts=0;
    for(const [id,draft] of Object.entries(result.drafts)){
     const [car,period]=id.split(':'),name=key(car,period,'developer'),card=cards.get(name);
     if(!draft?.topFields||!Array.isArray(draft.rows))continue;
     const saved=local(name);
+    const queued=local(name+'_pending');
+    const archived=Object.values(variants[id]||{}).some(v=>clean(v.card)===clean(queued?.snapshot));
+    if(queued && !card?.saving && !card?.fetching && !(card && card===active && editing()) &&
+       clean(queued.snapshot)===clean(saved) && (clean(saved)===clean(draft) || (archived&&richerThan(saved,draft)))){
+      localStorage.setItem(name+'_recovered',JSON.stringify(queued));
+      localStorage.removeItem(name+'_pending');
+      if(card){card.conflict=false;card.unsaved=false;card.ready=false;card.refreshDue=true;resume(card);}
+    }
     if(clean(saved)===clean(draft))continue;
     if(!saved && !card && local(name+'_pending')==null && clean(local('isolated_car_routes_'+period+'_'+car))===clean(draft))continue;
     if(local(name+'_pending')||card?.unsaved||card?.conflict){conflicts++;continue;}
@@ -229,7 +262,7 @@
   pending=pending.then(async()=>{try{
    while(card.unsaved&&!card.conflict){const snapshot=card.draft;const data=await request(card,'save',{snapshot,baseVersion:card.version});card.version=data.version;if(card.draft===snapshot)card.unsaved=false;cache(card);}
    message(card,'Картку збережено для цієї ролі.');
-  }catch(error){card.conflict=Boolean(error.conflict);message(card,error.message,true);}finally{card.saving=false;resume(card);}});
+  }catch(error){card.conflict=Boolean(error.conflict);if(card.conflict&&card.owner==='developer')syncNow();message(card,error.message,true);}finally{card.saving=false;resume(card);}});
  }
  async function fetchCard(card){
   if(card.fetching||card.saving||card.conflict)return;card.fetching=true;
@@ -237,6 +270,9 @@
   try{const data=await request(card,'read');
    if(cards.get(card.key)!==card || currentRole()!==card.owner || card.saving || before!==card.version)return;
    if(card.owner==='developer' && !card.unsaved){
+    if(card.draft && richerThan(data.draft,card.draft) && !card.requestedImport){
+     card.requestedImport=true;syncNow();return;
+    }
     if(!data.draft && card.draft){
      if(!card.ready&&!card.requestedImport){card.requestedImport=true;firstSync=true;revision='';scheduleLibrary();}
      message(card,'Сервер не повернув картку. Локальну копію збережено.',true);
@@ -279,7 +315,7 @@
   previous(id,p){const name=key(id,p,currentRole());let card=cards.get(name);if(!card){const queued=local(name+'_pending');card={id,period:p,key:name,owner:currentRole(),draft:queued?.snapshot??local(name),version:queued?.version,unsaved:Boolean(queued),ready:false};cards.set(name,card);}if(!card.ready&&!card.fetching)fetchCard(card);return JSON.stringify(card.draft);},
   canSave(id,p){return Boolean(active?.key===key(id,p,currentRole()));},
   saveCurrent(id,p){saveCarRoutesForPeriod(p,id,true);},
-  save(id,p,snapshot){if(!this.canSave(id,p))return;const card=active;if(clean(card.draft)===clean(snapshot))return;card.draft=snapshot;card.unsaved=true;cache(card);if(card.ready)enqueueSave(card);else fetchCard(card);}
+  save(id,p,snapshot){if(!this.canSave(id,p))return;const card=active;if(clean(card.draft)===clean(snapshot))return;card.draft=snapshot;card.unsaved=true;cache(card);if(card.conflict&&card.owner==='developer')syncNow();else if(card.ready)enqueueSave(card);else fetchCard(card);}
  };
  if(typeof window.addEventListener==='function'){
   window.addEventListener('load',()=>scheduleLibrary(500));
