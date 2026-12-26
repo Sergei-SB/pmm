@@ -410,6 +410,9 @@ function aggregateSheetApplyReceipts(row,receipts,opening,month) {
         const previousMonth=previousDate.toISOString().slice(0,7);
         let previousClosing=null,previousPlan;
         try {previousClosing=aggregateSheetClosingBalance(previousPlan=aggregateSharedRecord('aggregate_waybill_calculator:'+previousMonth+':'+id,JSON.parse(localStorage.getItem('aggregate_waybill_calculator:'+previousMonth+':'+id)||'null'),window.pmmSharedStateSnapshot,syncPending));}catch(_){}
+        if(previousPlan?.futureDays?.length||(!previousPlan&&previous?._workSheet?.calculator?.futureDays?.length)){
+            previousClosing=equipmentPlanCarry(previousMonth,id,previous,previousPlan)??previousClosing;
+        }
         const opening=row._periodLocked?evaluateExpression(row.prevFuel):aggregateSheetOpening(row,previousClosing!==null?{...previous,nextFuel:previousClosing}:previous);
         const receipts=aggregateSheetReceipts(row,month);
         const inventory=getAllEquipmentList();
@@ -548,7 +551,7 @@ function aggregateSheetApplyReceipts(row,receipts,opening,month) {
                         field('sum-b-days').closest('table').parentElement.after(note);
                     }
                     if(!note)return;
-                    note.textContent=prior.length?'План з попереднього місяця до '+dm(prior.at(-1).date)+' включно: '+prior.map(d=>d.hours+' год').join(' · ')+'. ':'';
+                    note.textContent=prior.length?'У перенесеному залишку вже враховано план до '+dm(prior.at(-1).date)+' включно: '+prior.map(d=>d.hours+' год').join(' · ')+'. ':'';
                     if(!plan?.future.length)return;
                     const {days,future,hours,spent,closing,oil}=plan;
                     const set=(id,value)=>{if(field(id))field(id).textContent=value;};
@@ -566,8 +569,10 @@ function aggregateSheetApplyReceipts(row,receipts,opening,month) {
                     note.textContent+='Рядок заправки — весь план. Підсумок на '+dm(days.at(-1).date)+': залишок '+closing+' л. ';
                     const detail=child.document.createElement('details'),title=child.document.createElement('summary');
                     title.style.cursor='pointer';
-                    title.textContent='План '+dm(future[0].date)+'–'+dm(future.at(-1).date)+' включно: '+plan.reserve+' л · залишиться '+plan.after+' л';
+                    title.textContent='План '+dm(future[0].date)+'–'+dm(future.at(-1).date)+' включно: '+plan.reserve+' л · за мотогодинами залишиться '+plan.after+' л';
                     detail.append(title,future.map(d=>dm(d.date)+' — '+d.hours+' год / '+aggregateSheetRound(d.hours*plan.rate)+' л').join('   •   '));
+                    const last=Array.from({length:10},(_,n)=>10-n).find(i=>Number(field('b-days-'+i)?.value)>0&&field('b-end-'+i)?.value!=='');
+                    if(last)note.append(' Переноситься за останнім рядком: '+field('b-end-'+last).value+' л.');
                     note.append(detail);
                 };
                 const updateSummary=child.updateVariantBSummary;

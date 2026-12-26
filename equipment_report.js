@@ -618,6 +618,28 @@ function getPreviousEquipmentPeriodKey(currentPeriod) {
     return null;
 }
 
+// Keep calendar totals separate from the balance available after the planned interval.
+function equipmentPlanCarry(month,id,entry,plan) {
+    if(!month)return entry?.nextFuel;
+    if(!plan){
+        const key='aggregate_waybill_calculator:'+month+':'+id;
+        try{
+            const local=JSON.parse(localStorage.getItem(key)||'null');
+            plan=aggregateSharedRecord(key,local,window.pmmSharedStateSnapshot,JSON.parse(localStorage.getItem('__sync_pending_v1')||'{}'));
+        }catch(_){}
+    }
+    plan=plan||entry?._workSheet?.calculator;
+    if(plan?.futureDays?.length && Array.isArray(plan.rows)){
+        for(let i=plan.rows.length-1;i>=0;i--){
+            const r=plan.rows[i];
+            if(!(Number(r.days)>0||Number(r.rec)>0)||!String(r.end??'').trim())continue;
+            const balance=Number(String(r.end).replace(',','.'));
+            if(Number.isFinite(balance)&&balance>=0)return balance;
+            break;
+        }
+    }
+    return entry?.nextFuel;
+}
 function propagateNextFuelToNextPeriod(periodStr, reportData) {
     if (!periodStr || !reportData) return;
     let nextPeriodKey = null;
@@ -653,7 +675,7 @@ function propagateNextFuelToNextPeriod(periodStr, reportData) {
         let changed = false;
         for (let uid in reportData) {
             if (reportData[uid]?._excluded || nextData[uid]?._periodLocked) continue;
-            const nextVal = reportData[uid]?.nextFuel;
+            const nextVal = isFullEquipmentMonth(periodStr) ? equipmentPlanCarry(equipmentHoursMonth(periodStr)?.month,uid,reportData[uid]) : reportData[uid]?.nextFuel;
             if (nextVal !== undefined && nextVal !== null && String(nextVal).trim() !== '') {
                 if (!nextData[uid]) {
                     nextData[uid] = { prevFuel: '', prevOil: '', p1Fuel: '', p1Oil: '', p2Fuel: '', p2Oil: '', p3Fuel: '', p3Oil: '', nextFuel: '' };
@@ -989,7 +1011,7 @@ function renderEquipmentReportView() {
 
         // Перевіряємо залишок з попереднього періоду (nextFuel попереднього стає prevFuel поточного)
         if (!itemData._periodLocked && prevPeriodSavedData && prevPeriodSavedData[item.uniqueId] && !prevPeriodSavedData[item.uniqueId]._excluded) {
-            const carriedFuel = prevPeriodSavedData[item.uniqueId].nextFuel;
+            const carriedFuel = isFullEquipmentMonth(periodStr) ? equipmentPlanCarry(equipmentHoursMonth(prevPeriodKey)?.month,item.uniqueId,prevPeriodSavedData[item.uniqueId]) : prevPeriodSavedData[item.uniqueId].nextFuel;
             if (carriedFuel !== undefined && carriedFuel !== null && String(carriedFuel).trim() !== '') {
                 if (isFullEquipmentMonth(periodStr) || itemData.prevFuel === '' || itemData.prevFuel === undefined || itemData._autoCarried) {
                     itemData.prevFuel = String(carriedFuel).trim();
