@@ -62,7 +62,7 @@ function aggregateSheetSaveReport(data,id,state,result,canEdit) {
 }
 
 function aggregateWaybillMatches(items, number) {
-    const normalize = value => String(value ?? '').normalize('NFKC').trim().toLocaleLowerCase('uk-UA');
+    const normalize = value => String(value ?? '').normalize('NFKC').trim().toLocaleLowerCase('uk-UA').replace(/^(?:no|#)\s*(?=\d)/u,'').replace(/^0+(?=\d+$)/,'');
     const query = normalize(number);
     return query ? items.filter(item => normalize(item.waybillNumber) === query) : [];
 }
@@ -70,7 +70,8 @@ function aggregateWaybillMatches(items, number) {
 function aggregateDirectWaybill(items,number) {
     const matches = aggregateWaybillMatches(items, number);
     const services = new Set(matches.map(item => normalizeEquipmentGeneratorSearch(item.service ?? item.rawItem?.service)));
-    if (services.size > 1) return null;
+    const newest=matches.reduce((m,row)=>row.waybillMonth>m?row.waybillMonth:m,'');
+    if (services.size > 1 || new Set(matches.filter(row=>(row.waybillMonth||'')===newest).map(row=>row.uniqueId)).size>1) return null;
     return matches.sort((a,b)=>String(b.waybillMonth||'').localeCompare(String(a.waybillMonth||'')))[0]||null;
 }
 
@@ -118,7 +119,7 @@ function aggregateAllWaybills() {
     for(const item of aggregateSharedWaybills(window.pmmSharedStateSnapshot)){
         const key=item.waybillMonth+'|'+item.uniqueId;
         const index=items.findIndex(row=>row.waybillMonth+'|'+row.uniqueId===key);
-        if(index>=0)items[index]=item;else items.push(item);
+        if(index<0)items.push(item);
     }
     return items.sort((a,b)=>b.waybillMonth.localeCompare(a.waybillMonth)||String(a.waybillNumber).localeCompare(String(b.waybillNumber),'uk',{numeric:true}));
 }
@@ -362,9 +363,9 @@ function aggregateSheetApplyReceipts(row,receipts,opening,month) {
         const monthInfo=equipmentHoursMonth(period);
         if (!monthInfo) return;
         const initialQuery=requestedNumber;
-        const direct=aggregateDirectWaybill(aggregateAllWaybills(),initialQuery);
+        const available=aggregateAllWaybills(); const direct=aggregateDirectWaybill(available,initialQuery);
         if(direct){openWaybill(direct,direct.waybillMonth);return;}
-        if(initialQuery){
+        if(initialQuery&&!aggregateWaybillMatches(available,initialQuery).length){
             const status=document.getElementById('agg-waybill-status');
             if(status)status.textContent='Лист № '+initialQuery+' не знайдено у збережених звітах.';
             return;
@@ -376,7 +377,7 @@ function aggregateSheetApplyReceipts(row,receipts,opening,month) {
             const month=dialog.querySelector('[type=month]').value;
             const report=equipmentFullMonth('01.'+month.slice(5)+'.'+month.slice(0,4));
             const query=dialog.querySelector('[type=search]').value.toLocaleLowerCase().trim();
-            const allItems=aggregateAllWaybills().filter(item=>!month||item.waybillMonth===month);
+            const allItems=available.filter(item=>!month||item.waybillMonth===month);
             const exact=aggregateWaybillMatches(allItems,query);
             const items=exact.length ? exact : allItems.filter(item=>[item.waybillNumber,item.model,item.serialNumber,item.subdivision,item.service ?? item.rawItem?.service].join(' ').toLocaleLowerCase().includes(query));
             const box=dialog.querySelector('[data-sheet-options]');box.replaceChildren();
@@ -495,12 +496,12 @@ function aggregateSheetApplyReceipts(row,receipts,opening,month) {
                     const link = document.createElement('a');
                     link.className = 'action-btn';
                     link.href = '#aggregate-work-sheet?' + new URLSearchParams({id:item.uniqueId, month:item.waybillMonth});
-                    link.textContent = [item.waybillMonth, item.service || item.rawItem?.service || 'Без служби', item.model].join(' · ');
+                    link.textContent = [item.waybillMonth, item.service || item.rawItem?.service || 'Без служби', item.model, item.serialNumber, item.subdivision].filter(Boolean).join(' · ');
                     return link;
                 }));
                 return;
             }
-            searchResults.textContent='Дорожній лист № '+query+' не знайдено.';
+            searchResults.textContent='Агрегатний лист № '+query+' не знайдено.';
         };
         const frame=root.querySelector('iframe');
         let child,latest;
