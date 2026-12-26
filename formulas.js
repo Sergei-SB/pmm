@@ -219,3 +219,9 @@ function calculateRouteFuel(rows, baseRate, carFormulas = [1, 2, 3, 4], isMiles 
         totalFuel: calculatedFuelRounded
     };
 }
+
+
+function vehicleMileKm(car) {
+    const plate = String(car?.plate ?? '').replace(/\s+/g, '').replace(/[‐‑‒–—−]/g, '-');
+    return plate === '9-0909/3-2266' && isHmmwvCar(car) ? 1.6 : 1.61;
+}

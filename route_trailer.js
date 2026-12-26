@@ -95,7 +95,7 @@ function getTrailerMileageForPeriod(period, fleet) {
             continue;
         }
         if (!Array.isArray(snapshot?.rows)) continue;
-        const multiplier = units.get(vehicleId)?.isMiles ? 1.61 : 1;
+        const multiplier = units.get(vehicleId)?.isMiles ? vehicleMileKm(units.get(vehicleId)) : 1;
         for (const row of snapshot.rows) {
             const trailerId = String(row?.trailer?.id ?? '');
             if (!trailers.has(trailerId)) continue;

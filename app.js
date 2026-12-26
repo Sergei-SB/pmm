@@ -211,7 +211,7 @@ function printCarCardReport() {
                     </div>
 
                     <div class="summary-box">
-                        Всього пройдено: ${printKm} ${car.isMiles ? 'mil / ' + fmt(printKm * 1.61, 1).replace('.', ',') + ' км' : 'км'} &nbsp;|&nbsp; Витрачено: ${sumFuel} л (&approx; ${sumFuelRound} л) &nbsp;|&nbsp; Залишок: ${fuelLeft} л (Поч: ${fuelStart} л, Отрим: ${fuelReceived} л)
+                        Всього пройдено: ${printKm} ${car.isMiles ? 'mil / ' + fmt(printKm * vehicleMileKm(car), 1).replace('.', ',') + ' км' : 'км'} &nbsp;|&nbsp; Витрачено: ${sumFuel} л (&approx; ${sumFuelRound} л) &nbsp;|&nbsp; Залишок: ${fuelLeft} л (Поч: ${fuelStart} л, Отрим: ${fuelReceived} л)
                     </div>
                 </div>
 
@@ -1191,8 +1191,8 @@ function addRouteRow(routeName = 'Виконання БЗ Харків', dateVal
     }
 }
 
-function calculateHmmwvFuel(miles, rate, isMiles = true, bzDistance = null) {
-    const multiplier = isMiles ? 1.61 : 1;
+function calculateHmmwvFuel(miles, rate, isMiles = true, bzDistance = null, car = null) {
+    const multiplier = isMiles ? vehicleMileKm(car) : 1;
     const requestedBz=bzDistance==null||String(bzDistance).trim()===''?Math.round(miles*0.21):Number(String(bzDistance).replace(',','.'));
     const bzMiles = Math.max(0,Math.min(miles,Number.isFinite(requestedBz)?requestedBz:0));
     const highwayMiles = miles - bzMiles;
@@ -1405,7 +1405,7 @@ function updateRouteTotals(renderRestoredDays = false) {
 
     let baseRate = baseConsumption * (1 + markupPercent / 100);
 
-    const hmmwvResult = group === 'gyurza' ? calculateGyurzaFuel(totalKm, window._gyurzaBzKm) : ['hmmwv','новатор'].includes(group) ? calculateHmmwvFuel(totalKm, baseConsumption, !armoredKm, window._armoredBzDistance) : null;
+    const hmmwvResult = group === 'gyurza' ? calculateGyurzaFuel(totalKm, window._gyurzaBzKm) : ['hmmwv','новатор'].includes(group) ? calculateHmmwvFuel(totalKm, baseConsumption, !armoredKm, window._armoredBzDistance, car) : null;
     let dailyResult = null;
     if (!hmmwvResult && window.isDailyRouteCalculation?.()) {
         const dailyFormulas = carFormulas.filter(id => id !== 7);
@@ -1419,7 +1419,7 @@ function updateRouteTotals(renderRestoredDays = false) {
     if (fuelSummaryLine) {
         fuelSummaryLine.style.display = 'none';
         if (isMilesCar) {
-            let convertedKm = totalKm * 1.61;
+            let convertedKm = totalKm * vehicleMileKm(car);
             fuelSummaryLine.innerHTML = `
                 <span>Всього пройдено: <strong id="sum-km">${totalKm}</strong> mil / <strong>${fmt(convertedKm, 1).replace('.', ',')}</strong> км</span>
                 <span>Витрачено <strong id="sum-fuel-copy">${calcResult.totalFuel.toFixed(2)}</strong> л &approx; <strong id="sum-fuel-round-copy">${totalFuelRounded}</strong> л</span>
@@ -1491,7 +1491,7 @@ function updateRouteTotals(renderRestoredDays = false) {
                     <div class="calc-row">
                         <span class="c-label">${item.label}</span>
                         <span class="c-km">${fmtKm(item.km, isMilesCar)}</span>
-                        <span class="c-rate">${isMilesCar ? '× 1,61 ' : ''}* <span class="current-base-rate">${fmt(baseRate, 1).replace('.', ',')}</span> / 100</span>
+                        <span class="c-rate">${isMilesCar ? '× ' + String(vehicleMileKm(car)).replace('.', ',') + ' ' : ''}* <span class="current-base-rate">${fmt(baseRate, 1).replace('.', ',')}</span> / 100</span>
                         <span class="c-mod">${item.textOp}</span>
                         <span class="c-eq">=</span>
                         <span class="c-val">${fmt(item.resVal, 2)} л</span>
@@ -1531,21 +1531,21 @@ function updateRouteTotals(renderRestoredDays = false) {
         if (hmmwvResult) {
             const {highwayMiles, bzMiles, highwayFuel, bzFuel} = hmmwvResult;
             const distance = (miles, modifier, fuel) =>
-                `${number(miles)}${armoredKm ? '' : ' × 1,61'} × ${number(baseConsumption)} / 100 ${modifier} = ${number(fuel)} л`;
+                `${number(miles)}${armoredKm ? '' : ' × ' + String(vehicleMileKm(car)).replace('.', ',')} × ${number(baseConsumption)} / 100 ${modifier} = ${number(fuel)} л`;
             const bzInput='<input type="text" inputmode="decimal" id="gyurza-bz-km" min="0" max="'+totalKm+'" step="0.1" value="'+bzMiles+'" aria-label="Пробіг БЗ, '+(isMilesCar?'mil':'км')+'" oninput="updateGyurzaBzDistance(this)" onchange="updateGyurzaBzDistance(this,true)" onkeydown="if(event.keyCode===13){event.preventDefault();this.blur();}" style="width:'+Math.max(3,String(bzMiles).length+1)+'ch;min-width:3ch;box-sizing:content-box;text-align:left;padding:0;margin:0;border:0!important;border-radius:0;outline:none!important;box-shadow:none!important;background:#CFD0CA;color:inherit;font:inherit;line-height:inherit" '+(document.getElementById('fuel-start')?.disabled?'disabled':'')+'>';
             const highwayFormula = group === 'gyurza'
                 ? number(highwayMiles) + ' × 19 / 100 = ' + number(highwayFuel) + ' л'
                 : distance(highwayMiles, '− 5%', highwayFuel);
             const bzFormula = group === 'gyurza'
                 ? ' × 24,6 / 100 = ' + number(bzFuel) + ' л'
-                : (isMilesCar ? ' × 1,61' : '') + ' × ' + number(baseConsumption) + ' / 100 + 20% = ' + number(bzFuel) + ' л';
+                : (isMilesCar ? ' × ' + String(vehicleMileKm(car)).replace('.', ',') : '') + ' × ' + number(baseConsumption) + ' / 100 + 20% = ' + number(bzFuel) + ' л';
             formulasContainer.innerHTML = (highwayMiles ? summaryRow('Траса', highwayFormula) : '') +
                 (totalKm ? summaryRow('БЗ', bzInput + (bzMiles ? bzFormula : '')) : '');
             fuelTotal = [highwayFuel, bzFuel].filter(value => value !== 0).map(number).join(' + ');
         }
         const fuelType = /^АБ|^бензин/i.test(String(car?.fuelType ?? '').trim()) ? 'АБ' : 'ДП';
         formulasContainer.insertAdjacentHTML('afterbegin',
-            summaryRow('Всього пройдено', `${number(totalKm)} ${isMilesCar ? 'mil / ' + fmt(totalKm * 1.61, 1).replace('.', ',') + ' км' : 'км'}`));
+            summaryRow('Всього пройдено', `${number(totalKm)} ${isMilesCar ? 'mil / ' + fmt(totalKm * vehicleMileKm(car), 1).replace('.', ',') + ' км' : 'км'}`));
         formulasContainer.insertAdjacentHTML('beforeend',
             summaryRow('Всього', `${fuelTotal ? fuelTotal + ' ≈ ' : ''}${number(calcResult.totalFuel)} л ≈`, `${totalFuelRounded} л`) +
             summaryRow(`Залишок ${fuelType}`, `${number(fuelStart)} + ${number(fuelReceived)} − ${fuelSpent} =`, `${fuelLeft} л`));
