@@ -129,7 +129,25 @@ function aggregateSheetOpening(row,previous) {
     return evaluateExpression(present(carried)?carried:(present(row.prevFuel)?row.prevFuel:0));
 }
 
+function aggregateMonthPlan(month,all,rate,available) {
+    const days=[],future=[],problems=[];
+    const last=new Date(Date.UTC(+month.slice(0,4),+month.slice(5),0)).toISOString().slice(0,10);
+    let previous='';
+    for(const day of all){
+        if(day.date.startsWith(month+'-')&&!future.length)days.push(day);
+        else if(previous>=last&&day.date===new Date(Date.parse(previous)+86400000).toISOString().slice(0,10))future.push(day);
+        else problems.push('Перевірте дати. Перехід можливий лише після останнього дня місяця.');
+        previous=day.date;
+    }
+    const sum=(list,fn)=>aggregateSheetRound(list.reduce((total,d)=>total+fn(d),0));
+    const fuel=d=>aggregateSheetRound(d.hours*rate);
+    const spent=sum(days,fuel),closing=aggregateSheetRound(available-spent);
+    const reserve=sum(future,fuel),after=aggregateSheetRound(closing-reserve);
+    if(future.length&&after<0)problems.push('Пального недостатньо для наступного місяця. Перевірте мотогодини.');
+    return {days,future,rate,problems,spent,closing,reserve,after,hours:sum(days,d=>d.hours),oil:sum(days,d=>d.oil)};
+}
 function aggregateSheetClosingBalance(calc) {
+    if(Number.isFinite(calc?.monthClosing))return calc.monthClosing;
     let closing=null;
     for(const row of calc?.rows||[]){
         if(closing!==null&&Object.hasOwn(row,'days')&&!(Number(row.days)>0)&&!(Number(row.rec)>0))continue;
@@ -390,8 +408,8 @@ function aggregateSheetApplyReceipts(row,receipts,opening,month) {
         const previous=aggregateSharedRecord('equipment_report_data_'+previousPeriod,readEquipmentReportData(previousPeriod),window.pmmSharedStateSnapshot,syncPending)[id];
         const previousDate=new Date(Date.UTC(Number(month.slice(0,4)),Number(month.slice(5))-2,1));
         const previousMonth=previousDate.toISOString().slice(0,7);
-        let previousClosing=null;
-        try {previousClosing=aggregateSheetClosingBalance(aggregateSharedRecord('aggregate_waybill_calculator:'+previousMonth+':'+id,JSON.parse(localStorage.getItem('aggregate_waybill_calculator:'+previousMonth+':'+id)||'null'),window.pmmSharedStateSnapshot,syncPending));}catch(_){}
+        let previousClosing=null,previousPlan;
+        try {previousClosing=aggregateSheetClosingBalance(previousPlan=aggregateSharedRecord('aggregate_waybill_calculator:'+previousMonth+':'+id,JSON.parse(localStorage.getItem('aggregate_waybill_calculator:'+previousMonth+':'+id)||'null'),window.pmmSharedStateSnapshot,syncPending));}catch(_){}
         const opening=row._periodLocked?evaluateExpression(row.prevFuel):aggregateSheetOpening(row,previousClosing!==null?{...previous,nextFuel:previousClosing}:previous);
         const receipts=aggregateSheetReceipts(row,month);
         const inventory=getAllEquipmentList();
@@ -517,6 +535,63 @@ function aggregateSheetApplyReceipts(row,receipts,opening,month) {
                 child.getSelectedEquipment=()=>({...item,consumption:aggregateInventoryNumber(child.document.getElementById('custom-cons-input')?.value),oilNorm10Days:aggregateInventoryNumber(child.document.getElementById('custom-oil-input')?.value)});
                 let applyRowLocks=()=>{};
                 const originalDisplay=child.displayCalcResults;
+                const field=name=>child.document.getElementById(name);
+                const dm=date=>date.slice(5).split('-').reverse().join('.');
+                const drawMonth=()=>{
+                    const plan=latest;
+                    let note=field('month-plan-note');
+                    const prior=previousPlan?.futureDays?.filter(d=>d.date.startsWith(month+'-'))||[];
+                    if(!note&&field('sum-b-days')){
+                        note=child.document.createElement('div');
+                        note.id='month-plan-note';
+                        note.style.cssText='font:12px Arial;color:#225b48;line-height:1.5;margin:6px 0';
+                        field('sum-b-days').closest('table').parentElement.after(note);
+                    }
+                    if(!note)return;
+                    note.textContent=prior.length?'План з попереднього місяця до '+dm(prior.at(-1).date)+' включно: '+prior.map(d=>d.hours+' год').join(' · ')+'. ':'';
+                    if(!plan?.future.length)return;
+                    const {days,future,hours,spent,closing,oil}=plan;
+                    const set=(id,value)=>{if(field(id))field(id).textContent=value;};
+                    set('sum-b-days',days.length);
+                    set('sum-b-end',closing.toFixed(child._integerFuelSummary?0:1));
+                    set('sum-b-spent',spent.toFixed(child._integerFuelSummary?0:1));
+                    set('top-total-days-sub','('+days.length+' дн)');
+                    for(const id of ['top-total-hours','verif-total-hours'])set(id,hours+' год');
+                    set('verif-total-fuel',spent+' л');
+                    set('oil-total-val',oil.toFixed(2)+' л');
+                    set('oil-avg-val','Сер. розхід: '+(oil/days.length).toFixed(2)+' л/д');
+                    child.updateAggregateDailyTotals(hours,spent,oil,child._isIntegerHours,plan.rate);
+                    const table=field('agg-daily-total-hours')?.closest('table');
+                    if(table)Array.from(table.tBodies[0].rows).forEach((tr,i)=>tr.hidden=i>=days.length);
+                    note.textContent+='Рядок заправки — весь план. Підсумок на '+dm(days.at(-1).date)+': залишок '+closing+' л. ';
+                    const detail=child.document.createElement('details'),title=child.document.createElement('summary');
+                    title.style.cursor='pointer';
+                    title.textContent='План '+dm(future[0].date)+'–'+dm(future.at(-1).date)+' включно: '+plan.reserve+' л · залишиться '+plan.after+' л';
+                    detail.append(title,future.map(d=>dm(d.date)+' — '+d.hours+' год / '+aggregateSheetRound(d.hours*plan.rate)+' л').join('   •   '));
+                    note.append(detail);
+                };
+                const updateSummary=child.updateVariantBSummary;
+                child.updateVariantBSummary=()=>{updateSummary();drawMonth();};
+                const manual=child.onManualMotoHourChange;
+                child.onManualMotoHourChange=(...args)=>{
+                    if(!latest?.future.length)return manual(...args);
+                    calculating=true;
+                    try{manual(...args);}finally{calculating=false;}
+                    const plan=latest.days.concat(latest.future);
+                    let n=0;
+                    for(let i=1;i<=10;i++){
+                        const count=child.aggregateScheduledDays(i,child.aggregateFirstDatedRow());
+                        for(let d=0;d<count;d++){
+                            const day=plan[n++],input=field('row-hours-'+i+'-'+d);
+                            if(!day||!input)continue;
+                            const hours=Number(input.value)||0;
+                            day.hours=child._isIntegerHours?Math.round(hours):child.parsedNumWithOneDec(hours);
+                            day.oil=aggregateSheetRound(day.hours*(Number(child.getSelectedEquipment().oilNorm10Days)||0)/120);
+                        }
+                    }
+                    latest=aggregateMonthPlan(month,plan,latest.rate,latest.closing+latest.spent);
+                    drawMonth();child.saveAggCalcState();
+                };
                 child.displayCalcResults=(...args)=>{
                     originalDisplay(...args);
                     applyRowLocks();
@@ -528,12 +603,16 @@ function aggregateSheetApplyReceipts(row,receipts,opening,month) {
                         next=child.aggregateScheduleStart(next,child.aggregateReceiptDate(i));
                         for(let d=0;d<count;d++){
                             const date=Number.isFinite(next)?new Date(next).toISOString().slice(0,10):'';
-                            if(!date.startsWith(month+'-'))problems.push('Усі дні розрахунку мають належати вибраному місяцю. Перевірте дати та кількість днів.');
+
                             days.push({date,hours:aggregateSheetRound(dailyHours[index]||0),oil:aggregateSheetRound(dailyOils[index]||0)});
                             next+=86400000;index++;
                         }
                     }
-                    latest={days,rate:aggregateInventoryNumber(eq.consumption),problems};
+                    let available=opening;
+                    for(let i=1;i<=10;i++)available+=Number(field('b-rec-'+i)?.value)||0;
+                    latest=aggregateMonthPlan(month,days,aggregateInventoryNumber(eq.consumption),available);
+                    updateSummary();
+                    drawMonth();
                 };
                 if(!canEdit)child.saveAggCalcState=()=>{};
                 child.renderAggregatesCalcView();
@@ -544,7 +623,7 @@ function aggregateSheetApplyReceipts(row,receipts,opening,month) {
                     let offset=0;const first=child.aggregateFirstDatedRow();
                     for(let index=1;index<=10;index++){
                         const count=child.aggregateScheduledDays(index,first),hours={};
-                        for(let day=0;day<count;day++)hours[index+'_'+day]=Number(initial.calculatedDays?.[offset+day]?.hours??initial.manualMotoHours?.[index+'_'+day]??latest?.days[offset+day]?.hours??0);
+                        for(let day=0;day<count;day++)hours[index+'_'+day]=Number((initial.calculatedDays||[]).concat(initial.futureDays||[])[offset+day]?.hours??initial.manualMotoHours?.[index+'_'+day]??latest?.days[offset+day]?.hours??0);
                         if(count)child._lockedPeriodHours[index]=hours;offset+=count;
                     }
                 }
@@ -630,13 +709,19 @@ function aggregateSheetApplyReceipts(row,receipts,opening,month) {
                 };
                 applyRowLocks=restoreRows;
                 restoreRows();
+                let calculating=false;
                 const originalSave=child.saveAggCalcState;
                 const signature=()=>localStorage.getItem('aggregate_sheet_month_unlocks_v1')+'|'+sheetRole()+'|'+todayMonth()+'|'+localStorage.getItem(key)+'|'+JSON.stringify(readEquipmentReportData(period)[id]||{});
                 child.saveAggCalcState=(...args)=>{
+                    if(calculating)return;
                     if(!editable())return;
                     restoreRows();chainRows();
                     const result=originalSave(...args);
                     const calc=child.loadAggCalcState();
+                    if(latest?.future.length&&!latest.problems.length){
+                        calc.monthClosing=latest.closing;
+                        calc.futureDays=latest.future;
+                    }
                     if(latest?.days.length){calc.calculatedDays=latest.days.map(day=>({...day,hours:aggregateSheetRound(day.hours)}));localStorage.setItem(key,JSON.stringify(calc));}
                     const closing=aggregateSheetClosingBalance(calc);
                     const hoursTotal=latest?.days.length?latest.days.reduce((sum,day)=>sum+day.hours,0):null;
@@ -731,7 +816,7 @@ function aggregateSheetApplyReceipts(row,receipts,opening,month) {
                             for(let prior=1;prior<index;prior++)dayOffset+=child.aggregateScheduledDays(prior,first);
                             for(let day=0;day<child.aggregateScheduledDays(index,first);day++){
                                 const input=child.document.getElementById(`row-hours-${index}-${day}`);
-                                hours[`${index}_${day}`]=Number(input?.value??latest?.days[dayOffset+day]?.hours??0);
+                                hours[`${index}_${day}`]=Number(input?.value??latest?.days.concat(latest.future)[dayOffset+day]?.hours??0);
                             }
                             rowLocks[index]={row:{...calc.rows[offset],receiptDate:child.document.getElementById(`b-receipt-date-${index}`).value},hours};
                             const fresh=readEquipmentReportData(period);
@@ -777,7 +862,7 @@ function aggregateSheetApplyReceipts(row,receipts,opening,month) {
                     if(start){start.value=String(opening);start.readOnly=true;start.title='Залишок на кінець попереднього місяця';}
                     restoreRows();
                     chainRows();child.updateVariantBSummary();
-                    const result=recalc(...args);restoreRows();chainRows();child.updateVariantBSummary();child.saveAggCalcState();return result;
+                    let result;calculating=true;try{result=recalc(...args);}finally{calculating=false;}restoreRows();chainRows();child.updateVariantBSummary();child.saveAggCalcState();return result;
                 };
                 child.triggerRecalc();
                 const ratesBox=child.document.getElementById('eq-rates-info-box');

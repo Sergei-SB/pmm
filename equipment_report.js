@@ -51,6 +51,7 @@ function equipmentCalculatedSnapshot(calc) {
     const rate=number(calc.customCons);
     const actual=Array.isArray(calc.calculatedDays)?calc.calculatedDays.reduce((sum,day)=>sum+Number(day.hours||0),0):null;
     const hours=actual!==null?Math.round(actual*100)/100:(rate>0?Math.round(Math.max(0,spent)/rate*100)/100:0);
+    if(Number.isFinite(calc.monthClosing))closing=calc.monthClosing;
     return {closing,hours};
 }
 
