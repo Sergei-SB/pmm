@@ -126,7 +126,8 @@ function aggregateAllWaybills() {
 function aggregateSheetOpening(row,previous) {
     const carried=previous&&!previous._excluded?previous.nextFuel:undefined;
     const present=value=>value!==undefined&&value!==null&&String(value).trim()!=='';
-    return evaluateExpression(present(carried)?carried:(present(row.prevFuel)?row.prevFuel:0));
+    const value=evaluateExpression(present(carried)?carried:(present(row.prevFuel)?row.prevFuel:0));
+    return present(carried)||row._autoCarried?Math.round(value):value;
 }
 
 function aggregateMonthPlan(month,all,rate,available) {
@@ -588,7 +589,7 @@ function aggregateSheetApplyReceipts(row,receipts,opening,month) {
                     title.style.cursor='pointer';
                     title.textContent='План '+dm(future[0].date)+'–'+dm(future.at(-1).date)+' включно: '+plan.reserve+' л · за мотогодинами залишиться '+plan.after+' л';
                     detail.append(title,future.map(d=>dm(d.date)+' — '+d.hours+' год / '+aggregateSheetRound(d.hours*plan.rate)+' л').join('   •   '));
-                    if(last)note.append(' Переноситься за останнім рядком: '+field('b-end-'+last).value+' л.');
+                    if(last)note.append(' Переноситься за останнім рядком: '+equipmentWholeCarry(field('b-end-'+last).value)+' л.');
                     note.append(detail);
                 };
                 const updateSummary=child.updateVariantBSummary;
@@ -637,7 +638,7 @@ function aggregateSheetApplyReceipts(row,receipts,opening,month) {
                 };
                 if(!canEdit)child.saveAggCalcState=()=>{};
                 child.renderAggregatesCalcView();
-                const openingInfo=child.document.createElement('p');openingInfo.style.cssText='margin:0 0 8px;font-size:12px;color:#2c3e50';openingInfo.textContent='Залишок з попереднього місяця: '+fmt(opening)+' л'+(child._openingBalancePeriod?' · враховано з 1 числа; невитрачене пальне переходить до заправки.':'');child.document.querySelector('h3')?.parentElement.after(openingInfo);
+                const openingInfo=child.document.createElement('p');openingInfo.style.cssText='margin:0 0 8px;font-size:12px;color:#2c3e50';openingInfo.textContent='Залишок з попереднього місяця: '+(Number.isInteger(opening)?String(opening):fmt(opening))+' л'+(child._openingBalancePeriod?' · враховано з 1 числа; невитрачене пальне переходить до заправки.':'');child.document.querySelector('h3')?.parentElement.after(openingInfo);
                 const rowLocks={...row._rowLocks};
                 child._lockedPeriodHours={};
                 if(!canEdit){

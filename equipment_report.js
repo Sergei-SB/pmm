@@ -619,8 +619,13 @@ function getPreviousEquipmentPeriodKey(currentPeriod) {
 }
 
 // Keep calendar totals separate from the balance available after the planned interval.
+function equipmentWholeCarry(value) {
+    if(value==null||String(value).trim()==='')return value;
+    const liters=Number(String(value).replace(',','.'));
+    return Number.isFinite(liters)?Math.round(liters):value;
+}
 function equipmentPlanCarry(month,id,entry,plan) {
-    if(!month)return entry?.nextFuel;
+    if(!month)return equipmentWholeCarry(entry?.nextFuel);
     if(!plan){
         const key='aggregate_waybill_calculator:'+month+':'+id;
         try{
@@ -634,11 +639,11 @@ function equipmentPlanCarry(month,id,entry,plan) {
             const r=plan.rows[i];
             if(!(Number(r.days)>0||Number(r.rec)>0)||!String(r.end??'').trim())continue;
             const balance=Number(String(r.end).replace(',','.'));
-            if(Number.isFinite(balance)&&balance>=0)return balance;
+            if(Number.isFinite(balance)&&balance>=0)return equipmentWholeCarry(balance);
             break;
         }
     }
-    return entry?.nextFuel;
+    return equipmentWholeCarry(entry?.nextFuel);
 }
 function propagateNextFuelToNextPeriod(periodStr, reportData) {
     if (!periodStr || !reportData) return;
