@@ -545,6 +545,17 @@ function aggregateSheetApplyReceipts(row,receipts,opening,month) {
                     const last=Array.from({length:10},(_,n)=>10-n).find(i=>
                         (Number(field('b-days-'+i)?.value)>0 || Number(field('b-rec-'+i)?.value)>0) &&
                         String(field('b-end-'+i)?.value??'').trim()!=='');
+                    // Sum underlying rows once, including the opening interval already shown in the first receipt.
+                    const summarySpent=field('sum-b-spent');
+                    if(summarySpent){
+                        let total=0;
+                        for(let i=1;i<=10;i++){
+                            const value=Number(String(field('b-spent-'+i)?.value??'').replace(',','.'));
+                            if(Number.isFinite(value))total+=value;
+                        }
+                        summarySpent.textContent=aggregateSheetRound(total).toLocaleString('uk-UA',{useGrouping:false,maximumFractionDigits:2});
+                        summarySpent.title='Сума витрат за весь період, включно з днями наступного місяця';
+                    }
                     const summaryEnd=field('sum-b-end');
                     if(summaryEnd&&last){
                         const end=Number(field('b-end-'+last).value.replace(',','.'));
@@ -564,7 +575,6 @@ function aggregateSheetApplyReceipts(row,receipts,opening,month) {
                     const {days,future,hours,spent,closing,oil}=plan;
                     const set=(id,value)=>{if(field(id))field(id).textContent=value;};
                     set('sum-b-days',days.length);
-                    set('sum-b-spent',spent.toFixed(child._integerFuelSummary?0:1));
                     set('top-total-days-sub','('+days.length+' дн)');
                     for(const id of ['top-total-hours','verif-total-hours'])set(id,hours+' год');
                     set('verif-total-fuel',spent+' л');
