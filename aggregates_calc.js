@@ -970,6 +970,7 @@ function triggerRecalc() {
     let allDailyOils = [];
     let allDayColors = [];
     const calculatedPeriodFuel = {};
+    let fuelRemainder = 0;
 
     const periodColors = ['#ffffff', '#f4f6f7', '#eaf2f8', '#fef9e7', '#f2f4f4'];
 
@@ -1058,7 +1059,12 @@ function triggerRecalc() {
             const hoursStep = isIntegerHours ? 1 : 0.1;
             const fuelStep = hourlyRate * hoursStep;
             const dailyLimit = Math.floor(hourlyRate * maxDailyHours / fuelStep + 1e-9);
-            const requestedUnits = Math.floor(targetFuelToSpend / fuelStep + 1e-9);
+            // Carry fractional units across automatic periods with entered balances.
+            const endField = document.getElementById('b-end-' + i);
+            const reconcile = !isIntegerHours && endField?.dataset?.manualEnd === 'true' && endField.value !== '';
+            const budget = targetFuelToSpend + (reconcile ? fuelRemainder : 0);
+            const requestedUnits = Math.floor(budget / fuelStep + 1e-9);
+            if (reconcile) fuelRemainder = Math.max(0, budget - requestedUnits * fuelStep);
             let remaining = Math.min(requestedUnits, dailyLimit * periodDays);
 
             for (let d = 0; d < periodDays; d++) {
