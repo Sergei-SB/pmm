@@ -542,6 +542,14 @@ function aggregateSheetApplyReceipts(row,receipts,opening,month) {
                 const dm=date=>date.slice(5).split('-').reverse().join('.');
                 const drawMonth=()=>{
                     const plan=latest;
+                    const last=Array.from({length:10},(_,n)=>10-n).find(i=>
+                        (Number(field('b-days-'+i)?.value)>0 || Number(field('b-rec-'+i)?.value)>0) &&
+                        String(field('b-end-'+i)?.value??'').trim()!=='');
+                    const summaryEnd=field('sum-b-end');
+                    if(summaryEnd&&last){
+                        const end=Number(field('b-end-'+last).value.replace(',','.'));
+                        if(Number.isFinite(end))summaryEnd.textContent=end.toLocaleString('uk-UA',{useGrouping:false,maximumFractionDigits:8});
+                    }
                     let note=field('month-plan-note');
                     const prior=previousPlan?.futureDays?.filter(d=>d.date.startsWith(month+'-'))||[];
                     if(!note&&field('sum-b-days')){
@@ -556,7 +564,6 @@ function aggregateSheetApplyReceipts(row,receipts,opening,month) {
                     const {days,future,hours,spent,closing,oil}=plan;
                     const set=(id,value)=>{if(field(id))field(id).textContent=value;};
                     set('sum-b-days',days.length);
-                    set('sum-b-end',closing.toFixed(child._integerFuelSummary?0:1));
                     set('sum-b-spent',spent.toFixed(child._integerFuelSummary?0:1));
                     set('top-total-days-sub','('+days.length+' дн)');
                     for(const id of ['top-total-hours','verif-total-hours'])set(id,hours+' год');
@@ -571,7 +578,6 @@ function aggregateSheetApplyReceipts(row,receipts,opening,month) {
                     title.style.cursor='pointer';
                     title.textContent='План '+dm(future[0].date)+'–'+dm(future.at(-1).date)+' включно: '+plan.reserve+' л · за мотогодинами залишиться '+plan.after+' л';
                     detail.append(title,future.map(d=>dm(d.date)+' — '+d.hours+' год / '+aggregateSheetRound(d.hours*plan.rate)+' л').join('   •   '));
-                    const last=Array.from({length:10},(_,n)=>10-n).find(i=>Number(field('b-days-'+i)?.value)>0&&field('b-end-'+i)?.value!=='');
                     if(last)note.append(' Переноситься за останнім рядком: '+field('b-end-'+last).value+' л.');
                     note.append(detail);
                 };
