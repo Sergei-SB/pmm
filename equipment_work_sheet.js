@@ -553,13 +553,13 @@ function aggregateSheetApplyReceipts(row,receipts,opening,month) {
                             const value=Number(String(field('b-spent-'+i)?.value??'').replace(',','.'));
                             if(Number.isFinite(value))total+=value;
                         }
-                        summarySpent.textContent=aggregateSheetRound(total).toLocaleString('uk-UA',{useGrouping:false,maximumFractionDigits:2});
+                        summarySpent.textContent=aggregateSheetRound(total).toLocaleString('uk-UA',{useGrouping:false,maximumFractionDigits:child._integerFuelSummary?0:2});
                         summarySpent.title='Сума витрат за весь період, включно з днями наступного місяця';
                     }
                     const summaryEnd=field('sum-b-end');
                     if(summaryEnd&&last){
                         const end=Number(field('b-end-'+last).value.replace(',','.'));
-                        if(Number.isFinite(end))summaryEnd.textContent=end.toLocaleString('uk-UA',{useGrouping:false,maximumFractionDigits:8});
+                        if(Number.isFinite(end))summaryEnd.textContent=end.toLocaleString('uk-UA',{useGrouping:false,maximumFractionDigits:child._integerFuelSummary?0:8});
                     }
                     let note=field('month-plan-note');
                     const prior=previousPlan?.futureDays?.filter(d=>d.date.startsWith(month+'-'))||[];
