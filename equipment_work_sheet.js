@@ -39,6 +39,21 @@ function aggregateSheetCalculate(state, receipts, rate) {
     }
     return {rows,totalFuel,totalHours,totalOil,totalReceived,balance,errors};
 }
+function aggregateCurrentEquipment(item,inventory){
+    const serial=v=>String(v??'').normalize('NFKC').toUpperCase().replace(/\s+/g,'');
+    const key=serial(item.serialNumber);
+    const rows=inventory.filter(e=>e.category===item.category);
+    const exact=rows.find(e=>e.id!=null&&(item.uniqueId===e.category+'_'+e.id||item.uniqueId===({Генератор:'gen',Webasto:'web','Теплова пушка':'heat',Бензопила:'saw',Помпа:'pump',Бензомолот:'hammer'})[e.category]+'_'+e.id));
+    if(exact&&(!key||!serial(exact.serialNumber)||serial(exact.serialNumber)===key))return exact;
+    const matches=key?rows.filter(e=>serial(e.serialNumber)===key):[];
+    return matches.length===1?matches[0]:undefined;
+}
+function aggregateApplyInventoryRates(initial,original){
+    const rate=aggregateInventoryNumber(original?.consumption);
+    if(rate>0)initial.customCons=String(rate);
+    const oil=String(original?.oilNorm10Days??'').trim().replace(',','.');
+    if(/^\d+(?:\.\d*)?$/.test(oil))initial.customOil=String(aggregateInventoryNumber(oil));
+}
 function aggregateSheetInventoryRate(item, inventory) {
     const categoryItems = inventory.filter(row => row.category === item.category);
     const exact = categoryItems.find(row => `${row.category}_${row.id}` === item.uniqueId);
@@ -418,15 +433,17 @@ function aggregateSheetApplyReceipts(row,receipts,opening,month) {
         const opening=row._periodLocked?evaluateExpression(row.prevFuel):aggregateSheetOpening(row,previousClosing!==null?{...previous,nextFuel:previousClosing}:previous);
         const receipts=aggregateSheetReceipts(row,month);
         const inventory=getAllEquipmentList();
-        const original=inventory.find(e=>e.category===item.category&&`${e.category}_${e.id}`===id);
-        const rate=aggregateInventoryNumber(row._workSheet?.rate)||rateFor(item);
+        const original=aggregateCurrentEquipment(item,inventory);
+        const monthLocked=()=>{let unlocks={};try{unlocks=JSON.parse(localStorage.getItem('aggregate_sheet_month_unlocks_v1')||'{}');}catch(_){}return aggregateSheetMonthLocked(month,unlocks);};
+        const useInventory=!row._periodLocked&&(!monthLocked()||row._monthUnlocked===true);
+        const rate=(useInventory&&aggregateInventoryNumber(original?.consumption))||aggregateInventoryNumber(row._workSheet?.rate)||rateFor(item);
         const oil=aggregateInventoryNumber(original?.oilNorm10Days);
         const base=reportFingerprint(readEquipmentReportData(period)[id]||{});
         const key='aggregate_waybill_calculator:'+month+':'+id;
         const root=document.createElement('section');root.id='aggregate-work-sheet-page';root.className='aggregate-sheet-page';
         const sheetRole=()=>window.getCurrentAppRole?.()??(typeof currentRole!=='undefined'?currentRole:'user');
         const todayMonth=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Kyiv',year:'numeric',month:'2-digit'}).format(new Date());
-        const monthLocked=()=>{let unlocks={};try{unlocks=JSON.parse(localStorage.getItem('aggregate_sheet_month_unlocks_v1')||'{}');}catch(_){}return aggregateSheetMonthLocked(month,unlocks);};
+
         const editable=()=>{const entry=readEquipmentReportData(period)[id]||row;return (!monthLocked()||entry._monthUnlocked===true)&&!entry._periodLocked&&aggregateSheetCanEdit(sheetRole(),month,todayMonth());};
         const canEdit=editable();
         document.body.classList.add('aggregate-sheet-active');
@@ -532,6 +549,7 @@ function aggregateSheetApplyReceipts(row,receipts,opening,month) {
                 child._aggregateReceiptRowCount=initial.rows[0]?.openingBalancePeriod?7:6;
                 child._openingBalancePeriod=initial.rows[0]?.openingBalancePeriod;
                 if(initial.rows.slice(child._aggregateReceiptRowCount).some(row=>Number(row.days)>0||Number(row.rec)>0))throw new Error('У збереженому листі понад 6 заповнених рядків. Дані збережено без змін.');
+                if(useInventory)aggregateApplyInventoryRates(initial,original);
                 initial.rows[0].start=String(opening);
                 if(canEdit){localStorage.setItem(key,JSON.stringify(initial));localStorage.setItem(key+':source',base);}else{const readOnlyState=initial;child.loadAggCalcState=()=>JSON.parse(JSON.stringify(readOnlyState));}
                 child.equipmentReportEscape=equipmentReportEscape;
