@@ -444,7 +444,12 @@ function aggregateSheetApplyReceipts(row,receipts,opening,month) {
         const sheetRole=()=>window.getCurrentAppRole?.()??(typeof currentRole!=='undefined'?currentRole:'user');
         const todayMonth=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Kyiv',year:'numeric',month:'2-digit'}).format(new Date());
 
-        const editable=()=>{const entry=readEquipmentReportData(period)[id]||row;return (!monthLocked()||entry._monthUnlocked===true)&&!entry._periodLocked&&aggregateSheetCanEdit(sheetRole(),month,todayMonth());};
+        const liveReport=()=>{
+            let pending={};
+            try{pending=JSON.parse(localStorage.getItem('__sync_pending_v1')||'{}');}catch(_){}
+            return aggregateSharedRecord('equipment_report_data_'+period,readEquipmentReportData(period),window.pmmSharedStateSnapshot,pending);
+        };
+        const editable=()=>{const entry=liveReport()[id]||row;return (!monthLocked()||entry._monthUnlocked===true)&&!entry._periodLocked&&aggregateSheetCanEdit(sheetRole(),month,todayMonth());};
         const canEdit=editable();
         document.body.classList.add('aggregate-sheet-active');
         if(!style.isConnected)document.head.append(style);
@@ -659,6 +664,9 @@ function aggregateSheetApplyReceipts(row,receipts,opening,month) {
                 child.renderAggregatesCalcView();
                 const openingInfo=child.document.createElement('p');openingInfo.style.cssText='margin:0 0 8px;font-size:12px;color:#2c3e50';openingInfo.textContent='Залишок з попереднього місяця: '+(Number.isInteger(opening)?String(opening):fmt(opening))+' л'+(child._openingBalancePeriod?' · враховано з 1 числа; невитрачене пальне переходить до заправки.':'');child.document.querySelector('h3')?.parentElement.after(openingInfo);
                 const rowLocks={...row._rowLocks};
+                const paintLock=(button,locked)=>{
+                    button.innerHTML='<svg aria-hidden="true" width="16" height="17" viewBox="0 0 20 20" style="display:block"><path d="'+(locked?'M5 9V6a5 5 0 0 1 10 0v3':'M5 9V6a5 5 0 0 1 10 0')+'" stroke="#263746" stroke-width="2" fill="none"/><rect x="3" y="9" width="14" height="10" rx="2" stroke="#263746" fill="'+(locked?'#ffc247':'#c4eddf')+'"/><path stroke="#263746" stroke-width="2" d="M10 12v4"/></svg>';
+                };
                 child._lockedPeriodHours={};
                 if(!canEdit){
                     let offset=0;const first=child.aggregateFirstDatedRow();
@@ -752,7 +760,7 @@ function aggregateSheetApplyReceipts(row,receipts,opening,month) {
                 restoreRows();
                 let calculating=false;
                 const originalSave=child.saveAggCalcState;
-                const signature=()=>localStorage.getItem('aggregate_sheet_month_unlocks_v1')+'|'+sheetRole()+'|'+todayMonth()+'|'+localStorage.getItem(key)+'|'+JSON.stringify(readEquipmentReportData(period)[id]||{});
+                const signature=()=>localStorage.getItem('aggregate_sheet_month_unlocks_v1')+'|'+sheetRole()+'|'+todayMonth()+'|'+localStorage.getItem(key)+'|'+JSON.stringify(liveReport()[id]||{});
                 child.saveAggCalcState=(...args)=>{
                     if(calculating)return;
                     if(!editable())return;
@@ -827,7 +835,7 @@ function aggregateSheetApplyReceipts(row,receipts,opening,month) {
                     [...receiptTable.tBodies[0].rows].forEach((tableRow,offset)=>{
                         const index=offset+1,cell=child.document.createElement('td'),button=child.document.createElement('button');
                         if(offset===0&&child._openingBalancePeriod){tableRow.hidden=true;tableRow.style.display='none';}
-                        cell.style.cssText='width:24px;text-align:center;padding:0';button.type='button';button.dataset.sheetRowUnlock=String(index);button.textContent=rowLocks[index]||!editable()?'🔒':'🔓';
+                        cell.style.cssText='width:24px;text-align:center;padding:0';button.type='button';button.dataset.sheetRowUnlock=String(index);paintLock(button,!!rowLocks[index]||!editable());
                         button.title=!editable()?'Розблокувати агрегатний лист':rowLocks[index]?(aggregateSheetCanUnlock(sheetRole())?'Розблокувати період':'Період зафіксовано'):'Зафіксувати цей період';button.setAttribute('aria-label',button.title+', рядок '+index);
                         button.setAttribute('aria-pressed',String(!!rowLocks[index]||!editable()));button.disabled=!aggregateSheetCanUseRowLock(sheetRole(),editable(),!!rowLocks[index]);
                         button.style.cssText='border:0;background:transparent;padding:2px;cursor:pointer;font-size:13px';
@@ -865,12 +873,29 @@ function aggregateSheetApplyReceipts(row,receipts,opening,month) {
                             localStorage.setItem('equipment_report_data_'+period,JSON.stringify(fresh));
                             current.base=reportFingerprint(fresh[id]);
                             restoreRows();child.saveAggCalcState();
-                            button.textContent='🔒';button.disabled=!aggregateSheetCanUnlock(sheetRole());button.setAttribute('aria-pressed','true');button.title=aggregateSheetCanUnlock(sheetRole())?'Розблокувати період':'Період зафіксовано';
-                            child.document.getElementById('btn-reset-agg-calc').disabled=true;
+                            paintLock(button,true);button.disabled=!aggregateSheetCanUnlock(sheetRole());button.setAttribute('aria-pressed','true');button.title=aggregateSheetCanUnlock(sheetRole())?'Розблокувати період':'Період зафіксовано';
+                            updateReset();
                         };
                         cell.append(button);tableRow.prepend(cell);
                     });
-                    if(Object.keys(rowLocks).length)child.document.getElementById('btn-reset-agg-calc').disabled=true;
+                    const reset=field('btn-reset-agg-calc');
+                    function updateReset(){
+                        reset.disabled=!editable();
+                        reset.title=reset.disabled?'Лист заблоковано або доступний лише для перегляду':Object.keys(rowLocks).length?'Очистити лише незаблоковані рядки':'Очистити розрахунок';
+                    }
+                    updateReset();
+                    reset.onclick=()=>{
+                        if(!editable()){updateReset();return;}
+                        if(current.signature!==signature()){current=null;openFromHash();return;}
+                        if(Object.keys(rowLocks).length&&!child.confirm('Очистити тільки відкриті рядки? Зафіксовані рядки залишаться.'))return;
+                        latest=null;
+                        field('month-plan-note')?.remove();
+                        child.resetAggregatesCalc();
+                        restoreRows();
+                        chainRows();
+                        child.updateVariantBSummary();
+                        syncReceiptAmounts();
+                    };
                 }
                 child.document.getElementById('agg-waybill-number')?.parentElement.parentElement.remove();
                 const title=child.document.querySelector('h3');
