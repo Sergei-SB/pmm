@@ -78,7 +78,19 @@
         try { return rawGetItem.call(window.localStorage, key); } catch (e) { return null; }
     }
     function localSet(key, value) {
-        try { rawSetItem.call(window.localStorage, key, value); } catch (e) {}
+        try {
+            rawSetItem.call(window.localStorage, key, value);
+            if (storageErrors) delete storageErrors[key];
+        } catch (e) {
+            if (storageErrors) {
+                const first = !storageErrors[key];
+                storageErrors[key] = true;
+                setStatus('Браузер не зберіг частину змін');
+                if (first) callIfExists('showDevNotification', ['Помилка запису в браузері. Збережіть резервний JSON перед закриттям сторінки.', '#e74c3c']);
+            }
+            // Do not advance a remote revision when the data write failed.
+            throw e;
+        }
     }
     function localRemove(key) {
         try { rawRemoveItem.call(window.localStorage, key); } catch (e) {}

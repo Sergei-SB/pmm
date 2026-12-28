@@ -560,6 +560,7 @@ function aggregateSheetApplyReceipts(row,receipts,opening,month) {
             if(!frame.isConnected||current?.root!==root)return;
             child=frame.contentWindow;
             try {
+                window.installPmmStorage?.(child);
                 child._aggregateCalcStateKey=key;child._aggregateCalcYear=month.slice(0,4);child._aggregateReceiptRowCount=6;
                 let initial;
                 let draft;
