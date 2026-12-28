@@ -202,12 +202,12 @@ function renderAggregatesCalcView() {
     let html = `
         <div style="margin:0 auto 12px;max-width:1050px">
             <div style="display:inline-flex;align-items:stretch;gap:0;max-width:100%;vertical-align:middle">
-                <button type="button" class="action-btn" onclick="openAggregateWaybillChooser()" style="height:31px;margin:0;padding:6px 12px;border:1px solid #27ae60;border-radius:4px 0 0 4px;background:#27ae60;color:white;white-space:nowrap;box-sizing:border-box;font-size:13px;font-weight:bold;cursor:pointer">За № агрегатного листа</button>
+                <button type="button" class="action-btn" onclick="openAggregateWaybillChooser()" style="height:31px;margin:0;padding:6px 12px;border:1px solid #27ae60;border-radius:4px 0 0 4px;background:#27ae60;color:white;white-space:nowrap;box-sizing:border-box;font-size:13px;font-weight:bold;cursor:pointer">Пошук по № агрегатного листа</button>
                 <input type="text" id="agg-waybill-number" aria-label="Номер агрегатного листа зі звіту по обладнанню"
-                    placeholder="№" autocomplete="off" value="${equipmentReportEscape(savedState?.waybillNumber || '')}"
+                    placeholder="№ агрегатного листа" autocomplete="off" value=""
                     oninput="saveAggCalcState(); document.getElementById('agg-waybill-status').textContent = '';"
                     onkeydown="if(event.key === 'Enter'){event.preventDefault();openAggregateWaybillChooser();}"
-                    style="width:96px;min-width:0;height:31px;margin:0;padding:6px 8px;border:1px solid #27ae60;border-left:0;border-radius:0 4px 4px 0;background:white;box-sizing:border-box;font-size:13px;font-weight:bold;text-align:center;outline-offset:2px">
+                    style="width:184px;min-width:0;height:31px;margin:0;padding:6px 8px;border:1px solid #27ae60;border-left:0;border-radius:0 4px 4px 0;background:white;box-sizing:border-box;font-size:13px;font-weight:bold;text-align:center;outline-offset:2px">
             </div>
             <div id="agg-waybill-status" role="status" style="font-size:12px;color:#555"></div>
         </div>
