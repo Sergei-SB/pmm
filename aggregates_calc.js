@@ -35,6 +35,7 @@ function saveAggCalcState() {
         }
 
         const state = {
+            balancedFuel: !!window._balancedFuel,
             scheduleRepairVersion: loadAggCalcState()?.scheduleRepairVersion,
             waybillNumber: document.getElementById('agg-waybill-number')?.value || '',
             selectedAggIndex: window._selectedAggIndex !== undefined ? window._selectedAggIndex : 'custom',
@@ -154,6 +155,16 @@ function renderAggregatesCalcView() {
     if (!container) return;
 
     const savedState = loadAggCalcState();
+    window._balancedFuel = !!savedState?.balancedFuel;
+    // Opt in only on a real edit. Loading, printing and locking legacy sheets stay unchanged.
+    if (!window._fuelEditListener) {
+        window._fuelEditListener = event => {
+            if (event.isTrusted && /^(?:b-(?:end|rec|start|days|receipt-date)-\d+|calc-max-daily-hours|custom-cons-input)$/.test(event.target.id))
+                window._balancedFuel = true;
+        };
+        document.addEventListener('input', window._fuelEditListener, true);
+        document.addEventListener('change', window._fuelEditListener, true);
+    }
     window._integerFuelSummary = !!savedState?.integerFuelSummary;
 
     if (savedState) {
@@ -275,11 +286,11 @@ function renderAggregatesCalcView() {
         html += `
             <tr>
                 <td style="padding: 2px; border: 1px solid #bdc3c7;"><input type="number" step="1" min="0" max="31" id="b-days-${i}" value="${rowData.days || ''}" oninput="onDaysInputChange(${i})" style="width: 100%; border: none; text-align: center; font-size: 11px; padding: 3px;" placeholder=""></td>
-                <td style="padding: 2px; border: 1px solid #bdc3c7;"><input type="number" step="0.1" id="b-start-${i}" data-auto="${rowData.autoStart === true}" value="${rowData.start || ''}" oninput="this.dataset.auto='false'; calculateVariantBRow(${i})" style="width: 100%; border: none; text-align: center; font-size: 11px; padding: 3px;" placeholder=""></td>
-                <td style="padding: 2px; border: 1px solid #bdc3c7;"><input type="number" step="0.1" id="b-rec-${i}" value="${rowData.rec || ''}" oninput="calculateVariantBRow(${i})" style="width: 100%; border: none; text-align: center; font-size: 11px; padding: 3px;" placeholder=""></td>
+                <td style="padding: 2px; border: 1px solid #bdc3c7;"><input type="number" step="0.01" id="b-start-${i}" data-auto="${rowData.autoStart === true}" value="${rowData.start || ''}" oninput="this.dataset.auto='false'; calculateVariantBRow(${i})" style="width: 100%; border: none; text-align: center; font-size: 11px; padding: 3px;" placeholder=""></td>
+                <td style="padding: 2px; border: 1px solid #bdc3c7;"><input type="number" step="0.01" id="b-rec-${i}" value="${rowData.rec || ''}" oninput="calculateVariantBRow(${i})" style="width: 100%; border: none; text-align: center; font-size: 11px; padding: 3px;" placeholder=""></td>
                 <td style="padding:2px;"><div style="display:flex;align-items:center;position:relative;"><input type="text" inputmode="numeric" maxlength="5" placeholder="дд.мм" id="b-receipt-date-${i}" aria-label="Дата отримання пального, рядок ${i}" value="${aggregateReceiptDayMonth(rowData.receiptDate)}" oninput="formatAggregateReceiptInput(this); onDaysInputChange(${i})" style="width:100%;box-sizing:border-box;font-size:11px;padding:2px;"><input type="date" aria-label="Вибрати дату в календарі, рядок ${i}" onchange="pickAggregateReceiptDate(this,${i})" style="position:absolute;right:0;bottom:0;width:1px;height:1px;opacity:0;" tabindex="-1"><button type="button" aria-label="Відкрити календар" onclick="openAggregateReceiptPicker(this.previousElementSibling)" style="padding:0 3px;cursor:pointer;">📅</button></div></td>
-                <td style="padding: 2px; border: 1px solid #bdc3c7;"><input type="number" step="0.1" id="b-end-${i}" data-manual-end="${rowData.manualEnd === true}" value="${rowData.end || ''}" onfocus="this.dataset.editing='true'" oninput="this.dataset.manualEnd='true'; calculateVariantBRow(${i})" onblur="this.dataset.editing='false'; calculateVariantBRow(${i})" onkeydown="if(event.key==='Enter') this.blur()" style="width: 100%; border: none; text-align: center; font-size: 11px; padding: 3px;" placeholder=""></td>
-                <td style="padding: 2px; border: 1px solid #bdc3c7;"><input type="number" step="0.1" id="b-spent-${i}" value="${rowData.spent || ''}" readonly style="width: 100%; border: none; text-align: center; font-size: 11px; padding: 3px; font-weight: bold; color: #c0392b; background: #f9f9f9;" placeholder=""></td>
+                <td style="padding: 2px; border: 1px solid #bdc3c7;"><input type="number" step="0.01" id="b-end-${i}" data-manual-end="${rowData.manualEnd === true}" value="${rowData.end || ''}" onfocus="this.dataset.editing='true'" oninput="this.dataset.manualEnd='true'; calculateVariantBRow(${i})" onblur="this.dataset.editing='false'; calculateVariantBRow(${i})" onkeydown="if(event.key==='Enter') this.blur()" style="width: 100%; border: none; text-align: center; font-size: 11px; padding: 3px;" placeholder=""></td>
+                <td style="padding: 2px; border: 1px solid #bdc3c7;"><input type="number" step="0.01" id="b-spent-${i}" value="${rowData.spent || ''}" readonly style="width: 100%; border: none; text-align: center; font-size: 11px; padding: 3px; font-weight: bold; color: #c0392b; background: #f9f9f9;" placeholder=""></td>
             </tr>
         `;
     }
@@ -516,7 +527,7 @@ function updateVariantBSummary() {
     let totalSpent = 0;
 
     let foundFirstStart = false;
-    const formatFuel = value => window._integerFuelSummary ? value.toFixed(0) : value.toFixed(1);
+    const formatFuel = value => window._integerFuelSummary ? value.toFixed(0) : value.toFixed(window._balancedFuel ? 2 : 1);
 
     for (let i = 1; i <= 10; i++) {
         const daysIn = document.getElementById(`b-days-${i}`);
@@ -790,6 +801,7 @@ function toggleAggCalcMode() {
 }
 
 function setAggHoursMode(isInteger) {
+    if (!!isInteger !== !!window._isIntegerHours) window._balancedFuel = true;
     window._isIntegerHours = !!isInteger;
 
     // Якщо перемикаємо у Цілі (0), округлюємо всі збережені ручні мото-години
@@ -1061,9 +1073,12 @@ function triggerRecalc() {
             const dailyLimit = Math.floor(hourlyRate * maxDailyHours / fuelStep + 1e-9);
             // Carry fractional units across automatic periods with entered balances.
             const endField = document.getElementById('b-end-' + i);
-            const reconcile = !isIntegerHours && endField?.dataset?.manualEnd === 'true' && endField.value !== '';
+            const reconcile = (window._balancedFuel || !isIntegerHours) && endField?.dataset?.manualEnd === 'true' && endField.value !== '';
             const budget = targetFuelToSpend + (reconcile ? fuelRemainder : 0);
-            const requestedUnits = Math.floor(budget / fuelStep + 1e-9);
+            const balanced = window._balancedFuel && reconcile;
+            const requestedUnits = balanced
+                ? Math.max(0, Math.round(budget / fuelStep + 1e-9))
+                : Math.floor(budget / fuelStep + 1e-9);
             if (reconcile) fuelRemainder = Math.max(0, budget - requestedUnits * fuelStep);
             let remaining = Math.min(requestedUnits, dailyLimit * periodDays);
 
@@ -1074,6 +1089,26 @@ function triggerRecalc() {
                 periodDailyFuels.push(Number((allocated * fuelStep).toFixed(6)));
                 remaining -= allocated;
                 remainingWeight -= weights[d];
+            }
+            if (balanced) {
+                // Pair half-cent days within this interval without changing its hours.
+                const units = periodDailyFuels.map(f => Math.round(f / fuelStep));
+                const cents = n => Math.round((n * fuelStep + 1e-10) * 100);
+                const ideal = cents(Math.min(requestedUnits, dailyLimit * periodDays));
+                let actual = units.reduce((sum,n) => sum + cents(n), 0);
+                for (let a = 0; a < units.length && actual !== ideal; a++) {
+                    if (!units[a]) continue;
+                    for (let b = 0; b < units.length; b++) {
+                        if (a === b || units[b] >= dailyLimit) continue;
+                        const delta = cents(units[a]-1)+cents(units[b]+1)-cents(units[a])-cents(units[b]);
+                        if (Math.abs(actual+delta-ideal) >= Math.abs(actual-ideal)) continue;
+                        units[a]--; units[b]++; actual += delta;
+                        break;
+                    }
+                }
+                periodDailyFuels = units.map(n => n * fuelStep);
+                // Carry only rounding error, never unmet hours from a capped period.
+                fuelRemainder = requestedUnits > dailyLimit * periodDays ? 0 : budget - actual / 100;
             }
             targetFuelToSpend = periodDailyFuels.reduce((sum, fuel) => sum + fuel, 0);
         }
