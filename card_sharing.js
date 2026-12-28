@@ -13,26 +13,13 @@
  function cache(card){localStorage.setItem(card.key,JSON.stringify(card.draft));if(card.unsaved)localStorage.setItem(card.key+'_pending',JSON.stringify({snapshot:card.draft,version:card.version}));else localStorage.removeItem(card.key+'_pending');}
  async function request(card,action,fields={}){
   const session=sessions.get(card.owner)||sessions.get('developer');
-  if(card.owner!=='user'&&!session)throw Error('Зміни збережено на цьому пристрої; для синхронізації потрібна чинна сесія ролі.');
+  if(card.owner!=='user'&&!session)throw Error('Локальний режим. Для синхронізації увійдіть у свою роль.');
   const base=window.APP_SERVER_URL||'https://pmm-server.onrender.com';
   const response=await fetch(base+'/api/vehicle-cards/'+encodeURIComponent(card.id)+'/'+encodeURIComponent(card.period),{
    method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,session,viewRole:card.owner,...fields}),signal:AbortSignal.timeout(20000)});
   if(response.status===401)sessions.delete(card.owner);
   if(!response.ok){const error=Error(response.status===409?'Інший користувач цієї ролі змінив картку. Локальні зміни збережено; потрібно звірити версії.':'Не вдалося синхронізувати картку. Ваші зміни залишилися на цьому пристрої.');error.conflict=response.status===409;throw error;}
   return response.json();
- }
- let prompting=false;
- function reconnect(card){
-  if(!card||card!==active||card.owner!=='developer'||currentRole()!=='developer'||sessions.has('developer')||prompting||card.prompted||card.transferring||document.hidden||!document.querySelector('#card-view.active')||document.getElementById?.('custom-admin-modal')||typeof window.showCustomPasswordModal!=='function')return;
-  prompting=true;card.prompted=true;
-  window.showCustomPasswordModal('Вхід Розробника для отримання карток із сервера',async pwd=>{
-   try{
-    if(!pwd||currentRole()!=='developer')return;
-    if(await window.verifyRolePassword('developer',pwd)){
-     if(active){active.prompted=false;active.refreshDue=true;resume(active);}
-    }else{card.prompted=false;message(card,'Вхід не підтверджено.',true);}
-   }finally{prompting=false;}
-  });
  }
  function activity(d){
   if(!d?.topFields)return false;
@@ -211,7 +198,6 @@
   const before=card.version;
   try{const data=await request(card,'read');
    if(card.owner==='developer'){
-    card.prompted=false;
     const remote=data.draft;
     data.draft=bestAvailable(card.id+':'+card.period,remote);
     if(active===card&&!card.unsaved&&!card.conflict)message(card,data.draft!==remote?'Завантажено збережену копію з маршрутами.':activity(remote)?'Картку отримано із сервера.':'На сервері немає заповнених маршрутів за цей період.');
@@ -243,7 +229,7 @@
    if(card.unsaved){if(!card.ready){if((card.version&&card.version!==data.version)||(!card.version&&data.draft)){card.conflict=true;message(card,'На сервері вже є інша версія цієї ролі. Локальні зміни збережено.',true);return;}card.version=data.version;card.ready=true;}}
    else{const changed=clean(card.draft)!==clean(data.draft);card.draft=data.draft;card.version=data.version;card.ready=true;cache(card);if(changed&&currentRole()===card.owner&&(active===card||(active?.id===card.id&&window.getPrevPeriodKey?.(active.period)===card.period)))redraw();}
    enqueueSave(card);
-  }catch(error){if(card.unsaved||card.owner==='developer')message(card,error.message,true);reconnect(card);}finally{card.fetching=false;resume(card);}
+  }catch(error){if(card.unsaved||card.owner==='developer')message(card,error.message,true);}finally{card.fetching=false;resume(card);}
  }
  function renderControls(){
   controls.replaceChildren();controls.hidden=role!=='developer';if(!active||role!=='developer')return;
@@ -286,7 +272,7 @@
   refreshRole(){const next=currentRole();if(role===next){if(panel)panel.hidden=next!=='developer';return;}role=next;resetLibrary();active=null;cards.clear();controls.replaceChildren();status.textContent='';status.hidden=true;redraw();},
   read(id,period){if(role!==currentRole())this.refreshRole();const name=key(id,period);
    if(active?.key!==name){active=cards.get(name);if(!active){const queued=local(name+'_pending');active={id,period,key:name,owner:role,draft:queued?.snapshot??local(name),version:queued?.version,unsaved:Boolean(queued),ready:false};cards.set(name,active);}status.hidden=true;status.textContent='';fetchCard(active);}
-   renderControls();if(role==='developer'&&!sessions.has(role))setTimeout(()=>reconnect(active),200);return this.previous(id,period);
+   renderControls();return this.previous(id,period);
   },
   previous(id,p){const name=key(id,p,currentRole());let card=cards.get(name);if(!card){const queued=local(name+'_pending');card={id,period:p,key:name,owner:currentRole(),draft:queued?.snapshot??local(name),version:queued?.version,unsaved:Boolean(queued),ready:false};cards.set(name,card);}if(!card.ready&&!card.fetching)fetchCard(card);return JSON.stringify(card.draft);},
   canSave(id,p){return Boolean(active?.key===key(id,p,currentRole()));},
