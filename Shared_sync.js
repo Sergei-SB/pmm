@@ -549,7 +549,7 @@
             dot.style.boxShadow = '0 0 6px ' + statusColor;
         }
         if (label) {
-            label.textContent = statusText;
+            if (label.textContent !== statusText) label.textContent = statusText;
             label.style.cursor = 'pointer';
             label.title = 'Переглянути незбережені зміни та конфлікти';
             label.onclick = function () {
@@ -1021,8 +1021,10 @@
 
                 var shouldRefresh = (changed > 0) || isInitial || propertiesReconciled || registryReconciled || routesReconciled;
                 awaitingFirstPull = false;
-                saveMeta();
-                savePending();
+                if (wasFirstPull || shouldRefresh || Object.keys(incomingKeys).length || getLastRev() !== since || storageErrors[META_KEY] || storageErrors[PENDING_KEY]) {
+                    saveMeta();
+                    savePending();
+                }
 
                 if (shouldRefresh) refreshAllViewsSafely();
                 setStatus(Object.keys(pending).some(function (key) { return pending[key].blocked; }) ? 'conflict' : 'ok');
@@ -1235,6 +1237,13 @@
     function refreshAllViewsSafely() {
         if (typeof document === 'undefined' || !document.body) return;
         var focusInfo = captureFocus();
+        // Navigation renders the selected table with current storage when it opens.
+        function visible(id) {
+            // Report save hooks can read populated inputs even while another tab is active.
+            if (id === 'equipment-report' || id === 'report') return true;
+            var section = document.getElementById(id + '-view');
+            return !section || !section.classList || section.classList.contains('active');
+        }
 
         callIfExists('reloadCarsFromStorage');
         callIfExists('loadCarsModifications');
@@ -1247,23 +1256,23 @@
         else callIfExists('populatePeriodDropdown');
 
         callIfExists('populateCarSelector');
-        callIfExists('renderCarsTable');
-        callIfExists('loadCarDataForActivePeriod');
-        callIfExists('renderReportTable');
-        callIfExists('updateReportTotals');
-        callIfExists('renderEquipmentReportView');
-        callIfExists('updateEquipmentReportTotals');
-        callIfExists('renderSubdivisionsView');
+        if (visible('base')) callIfExists('renderCarsTable');
+        if (visible('card')) callIfExists('loadCarDataForActivePeriod');
+        if (visible('report')) callIfExists('renderReportTable');
+        if (visible('report')) callIfExists('updateReportTotals');
+        if (visible('equipment-report')) callIfExists('renderEquipmentReportView');
+        if (visible('equipment-report')) callIfExists('updateEquipmentReportTotals');
+        if (visible('subdivisions')) callIfExists('renderSubdivisionsView');
         // All categories share a wrapper; redraw only the selected one.
-        if (!callIfExists('switchEquipmentTab', [typeof currentEquipmentTabName !== 'undefined' ? currentEquipmentTabName : 'generators'])) {
+        if (visible('generators') && !callIfExists('switchEquipmentTab', [typeof currentEquipmentTabName !== 'undefined' ? currentEquipmentTabName : 'generators'])) {
             callIfExists('renderGeneratorsView');
         }
-        callIfExists('refreshAggregatesEquipmentList');
+        if (visible('aggregates-calc')) callIfExists('refreshAggregatesEquipmentList');
         callIfExists('refreshAggregateWorkSheet');
-        callIfExists('renderDestroyedEquipmentView');
-        if (window.activeReportCarId) callIfExists('renderCarDetailsData');
-        callIfExists('renderDocumentsMainView');
-        if (getRole() === 'developer') callIfExists('renderDeveloperPanel');
+        if (visible('destroyed')) callIfExists('renderDestroyedEquipmentView');
+        if (visible('car-details') && window.activeReportCarId) callIfExists('renderCarDetailsData');
+        if (visible('documents')) callIfExists('renderDocumentsMainView');
+        if (visible('dev-panel') && getRole() === 'developer') callIfExists('renderDeveloperPanel');
         callIfExists('updateEnvelopeBlinkState');
         callIfExists('applyReportRolePermissions');
         callIfExists('updateRoleUI');
