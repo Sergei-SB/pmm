@@ -67,8 +67,12 @@
   };
   controls.append(button);
  }
+ function isCardField(el){
+  return !!el?.closest?.('#card-view') && el.id!=='car-search-input' && !el.closest('.card-period-box') && !el.closest('.vehicle-card-header');
+ }
  document.addEventListener?.('input',e=>{
-  if(active&&active.owner!=='developer'&&e.isTrusted&&e.target.closest?.('#card-view')&&!e.target.closest('.card-period-box'))active.touched=true;
+  if(active?.preview&&e.isTrusted&&isCardField(e.target))active.edited=true;
+  if(active&&active.owner!=='developer'&&e.isTrusted&&isCardField(e.target) && (e.target.isContentEditable || /^(INPUT|TEXTAREA)$/.test(e.target.tagName)))active.touched=true;
  },true);
  function cache(card){localStorage.setItem(card.key,JSON.stringify(card.draft));if(card.unsaved)localStorage.setItem(card.key+'_pending',JSON.stringify({snapshot:card.draft,version:card.version}));else localStorage.removeItem(card.key+'_pending');}
  async function request(card,action,fields={}){
@@ -77,6 +81,7 @@
   const base=window.APP_SERVER_URL||'https://pmm-server.onrender.com';
   const response=await fetch(base+'/api/vehicle-cards/'+encodeURIComponent(card.id)+'/'+encodeURIComponent(card.period),{
    method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,session,viewRole:card.owner,includeDeveloperView:action==='read'&&(!session||card.owner!=='developer'),...fields}),signal:AbortSignal.timeout(20000)});
+  if(response.status===401&&session&&action==='read'&&card.owner!=='developer'){if(session===sessions.get(card.owner))expire(card.owner);return request({...card,owner:'user'},'read');}
   if(response.status===401&&session===sessions.get(card.owner)){expire(card.owner);if(card.owner==='developer')throw Error('Сесія завершилась. Увійдіть для синхронізації картки.');}
   if(!response.ok){const error=Error(response.status===409?'Інший користувач цієї ролі змінив картку. Локальні зміни збережено; потрібно звірити версії.':'Не вдалося синхронізувати картку. Ваші зміни залишилися на цьому пристрої.');error.conflict=response.status===409;throw error;}
   return response.json();
@@ -96,7 +101,7 @@
  }
  function editing(){
   const el=document.activeElement;
-  return el?.closest?.('#card-view') && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName));
+  return isCardField(el) && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName));
  }
  function resume(card){
   if(!card.refreshDue || card.fetching || card.saving || card.conflict || document.hidden || editing())return;
@@ -249,7 +254,7 @@
  window.addEventListener?.('focus',onSharedUpdate);
  document.addEventListener?.('visibilitychange',onSharedUpdate);
  document.addEventListener?.('focusout',e=>{
-  if(e.target?.closest?.('#card-view') && active?.owner==='developer')setTimeout(onSharedUpdate,0);
+  if(isCardField(e.target) && active)setTimeout(onSharedUpdate,0);
  });
  function enqueueSave(card){
   if(!sessions.has('developer')||card.owner!=='developer'||card.transferring||!card.unsaved||!card.ready||card.conflict||card.saving)return;card.saving=true;
@@ -265,8 +270,12 @@
 
    if(card.owner==='developer'&&!authorized){
     if(sessions.has('developer')){card.refreshDue=true;return;}
-    if(card.unsaved||activity(card.draft)||editing()||active!==card||currentRole()!=='developer')return;
-    if(activity(data.developerView)&&!card.draft){card.draft=data.developerView;redraw();}
+    if(card.unsaved||card.conflict||currentRole()!=='developer'||cards.get(card.key)!==card||active===card&&editing())return;
+    const view=data.developerView;
+    if(!view || (!card.preview && activity(card.draft)) || clean(card.draft)===clean(view))return;
+    card.preview=true;card.edited=false;
+    card.draft=view;
+    if(active===card || (active?.id===card.id && window.getPrevPeriodKey?.(active.period)===card.period && !editing()))redraw();
     return;
    }
    if(card.owner!=='developer'){
@@ -281,6 +290,7 @@
     return;
    }
    if(card.owner==='developer'){
+    if(card.preview){card.preview=false;card.draft=local(card.key);card.ready=false;card.version=undefined;}
     const remote=data.draft;
     if(card.transferring||cards.get(card.key)!==card||currentRole()!==card.owner||card.saving||before!==card.version)return;
     if(activity(card.draft)&&!activity(remote)&&!card.conflict){
@@ -326,7 +336,7 @@
    if(card.unsaved){if(!card.ready){if((card.version&&card.version!==data.version)||(!card.version&&data.draft)){card.conflict=true;message(card,'На сервері вже є інша версія цієї ролі. Локальні зміни збережено.',true);return;}card.version=data.version;card.ready=true;}}
    else{const changed=clean(card.draft)!==clean(data.draft);card.draft=data.draft;card.version=data.version;card.ready=true;cache(card);if(changed&&currentRole()===card.owner&&(active===card||(active?.id===card.id&&window.getPrevPeriodKey?.(active.period)===card.period)))redraw();}
    enqueueSave(card);
-  }catch(error){if(card.unsaved||card.owner==='developer')message(card,error.message,true);}finally{card.fetching=false;resume(card);}
+  }catch(error){message(card,error.message,true);}finally{card.fetching=false;resume(card);}
  }
  function renderControls(){
   controls.replaceChildren();controls.hidden=role!=='developer';if(!active||role!=='developer')return;
@@ -338,7 +348,8 @@
   };
  }
  window.vehicleCardSharing={
-  markPersonalEdit(id,p){if(this.canSave(id,p))active.touched=true;},
+  markPersonalEdit(id,p){if(this.canSave(id,p)){active.touched=true;active.edited=true;}},
+  showingPreview:()=>Boolean(active?.preview),
   personalMode:()=>currentRole()!=='developer',
   syncCurrent(id,p){
    if(!this.canSave(id,p)||role!=='developer'||active.conflict)return;
@@ -357,7 +368,7 @@
     card.capture=value=>{snapshot=value;};
     try{saveCarRoutesForPeriod(p,id,true);}finally{delete card.capture;}
     if(!snapshot)throw Error('Дочекайтеся завантаження картки й повторіть.');
-    card.draft=snapshot;card.unsaved=true;cache(card);
+    card.preview=false;card.draft=snapshot;card.unsaved=true;cache(card);
     await pending;
     if(!sessions.has('developer'))throw Error('Увійдіть повторно як Розробник і повторіть перенесення.');
     const result=await request(card,'transfer',{snapshot,note});
@@ -373,16 +384,16 @@
   calculatorChanged(){if(currentRole()==='developer'){calcDirty=true;scheduleLibrary(1200);}},
   reportKey(id,p){return currentRole()==='developer' && localStorage.getItem(key(id,p,'developer')) ? key(id,p,'developer') : 'isolated_car_routes_'+p+'_'+id;},
   storageKey:(id,p)=>key(id,p,currentRole()),
-  setSession(owner,token,restored=false){if(owner==='developer'){sessionEpoch++;if(!restored)remember(token);}if(typeof token==='string'&&token)sessions.set(owner,token);else sessions.delete(owner);try{sessionStorage.setItem(sessionKey,JSON.stringify(Object.fromEntries(sessions)));}catch{}if(owner==='developer'){resetLibrary();status.textContent='';status.hidden=true;}if(token&&owner===role&&active){if(owner==='developer'&&activity(active.draft))active.publish=true;fetchCard(active);}},
+  setSession(owner,token,restored=false){if(owner==='developer'){sessionEpoch++;if(!restored)remember(token);}if(typeof token==='string'&&token)sessions.set(owner,token);else sessions.delete(owner);try{sessionStorage.setItem(sessionKey,JSON.stringify(Object.fromEntries(sessions)));}catch{}if(owner==='developer'){resetLibrary();status.textContent='';status.hidden=true;}if(token&&owner===role&&active){if(owner==='developer'&&!active.preview&&activity(active.draft))active.publish=true;fetchCard(active);}},
   refreshRole(){restore();const next=currentRole();if(role===next){if(panel)panel.hidden=next!=='developer';return;}role=next;resetLibrary();active=null;cards.clear();controls.replaceChildren();status.textContent='';status.hidden=true;redraw();},
   read(id,period){if(role!==currentRole())this.refreshRole();const name=key(id,period);
-   if(active?.key!==name){active=cards.get(name);if(!active){const queued=local(name+'_pending');active={id,period,key:name,owner:role,draft:queued?.snapshot??local(name),version:queued?.version,unsaved:Boolean(queued),ready:false};cards.set(name,active);}status.hidden=true;status.textContent='';fetchCard(active);}
+   if(active?.key!==name){active=cards.get(name);if(active&&role!=='developer'){active.personal=false;active.touched=false;active.draft=active.original??local(name);}if(!active){const queued=local(name+'_pending');active={id,period,key:name,owner:role,draft:queued?.snapshot??local(name),version:queued?.version,unsaved:Boolean(queued),ready:false};cards.set(name,active);}status.hidden=true;status.textContent='';fetchCard(active);}
    renderControls();updateView(active);return this.previous(id,period);
   },
   previous(id,p){const name=key(id,p,currentRole());let card=cards.get(name);if(!card){const queued=local(name+'_pending');card={id,period:p,key:name,owner:currentRole(),draft:queued?.snapshot??local(name),version:queued?.version,unsaved:Boolean(queued),ready:false};cards.set(name,card);}if(!card.ready&&!card.fetching)fetchCard(card);return JSON.stringify(card.draft);},
   canSave(id,p){return Boolean(active?.key===key(id,p,currentRole()));},
   saveCurrent(id,p){saveCarRoutesForPeriod(p,id,true);},
-  save(id,p,snapshot){if(!this.canSave(id,p))return;const card=active;if(card.capture){card.capture(snapshot);return;}if(clean(card.draft)===clean(snapshot))return;
+  save(id,p,snapshot){if(!this.canSave(id,p))return;const card=active;if(card.preview&&!card.edited&&!card.capture)return;if(card.capture){card.capture(snapshot);return;}if(clean(card.draft)===clean(snapshot))return;
    if(card.owner!=='developer'){
 
     if(!card.touched&&!card.personal)return;

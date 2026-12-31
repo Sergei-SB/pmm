@@ -366,7 +366,7 @@ function loadCarDataForActivePeriod() {
     try {
         const sharing = window.vehicleCardSharing;
         const received = sharing?.read(currentCarId, period);
-        const stored = sharing?.personalMode?.() ? received : localStorage.getItem(dataKey) || received;
+        const stored = (sharing?.personalMode?.() || sharing?.showingPreview?.()) ? received : localStorage.getItem(dataKey) || received;
         if (stored) periodData = JSON.parse(stored);
     } catch (e) {}
 
@@ -658,6 +658,11 @@ function saveCarRoutesForPeriod(periodToSave, carIdToSave, isManualSave = false)
     }
     if (sharing?.personalMode?.()) {
         if (isManualSave) sharing.markPersonalEdit?.(targetCarId, period);
+        sharing.save(targetCarId, period, {topFields, rows: rowsData});
+        return;
+    }
+    if (sharing?.showingPreview?.()) {
+        if (isManualSave) sharing.markPersonalEdit(targetCarId, period);
         sharing.save(targetCarId, period, {topFields, rows: rowsData});
         return;
     }
