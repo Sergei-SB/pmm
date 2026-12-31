@@ -2043,6 +2043,7 @@ function importDataFromJson(input) {
 }
 
 function transferDataToReport() {
+    if(window.vehicleCardSharing?.personalMode?.()) return alert('Особисті зміни не переносяться у звіт.');
     let targetCarId = (typeof currentCarId !== 'undefined' && currentCarId) ? currentCarId : 
                       ((typeof activeDetailCarId !== 'undefined' && activeDetailCarId) ? activeDetailCarId : null);
 

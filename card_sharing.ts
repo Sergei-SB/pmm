@@ -8,6 +8,20 @@ type Snapshot = {topFields: Record<string, unknown>; rows: unknown[]};
 export type CardDrafts = Record<string, Partial<Record<Role, Snapshot>>>;
 export type SharedCards = Record<string, Partial<Record<Recipient, {snapshot: Snapshot; sentAt: string}>>>;
 
+// Public card fields only. Do not include internal metadata, locks, or archived versions.
+function sharedPreview(source?: Snapshot | null) {
+  if (!source?.topFields || !Array.isArray(source.rows)) return null;
+  const scalar = (v:unknown) => typeof v==='string'||typeof v==='number' ? v : '';
+  const fields=['fuelStart','fuelReceived','fuelSpent','savedFuelLeft','adblueStart','adblueReceived','savedAdblueLeft','odo1','odo2','armoredBzDistance','gyurzaBzKm'];
+  const topFields=Object.fromEntries(fields.filter(k=>source.topFields[k]!=null).map(k=>[k,scalar(source.topFields[k])]));
+  const rows=source.rows.map((row:any)=>({
+    name:scalar(row?.name),time:scalar(row?.time),routeDay:scalar(row?.routeDay),
+    inputs:Array.isArray(row?.inputs)?row.inputs.slice(0,10).map(scalar):[],
+    driverOdometer:scalar(row?.driverOdometer),driverManualTotal:scalar(row?.driverManualTotal),km:scalar(row?.km)
+  }));
+  return {topFields,rows};
+}
+
 export function installCardSharing(app: Express, storage: {
   transfer?: (id:string,period:string,card:Snapshot,note:string)=>Promise<void>;
   developerSync?: (body: {cards: Record<string,Snapshot>; device: string; calculator?: Record<string,unknown>; since?: string}) => Promise<unknown>;
@@ -64,6 +78,9 @@ export function installCardSharing(app: Express, storage: {
       if (action === 'read') {
         const {drafts, shared, legacyDraft} = await storage.read(carId, period);
         res.json({
+          // Preview never participates in the recipient's edit version or write path.
+          ...(role !== 'developer' && req.body.includeDeveloperView === true
+            ? {developerView: sharedPreview(drafts[key]?.developer ?? legacyDraft)} : {}),
           draft: current({drafts, shared}) ?? (role === 'developer' ? legacyDraft ?? null : null),
           version: version(current({drafts, shared})),
         });

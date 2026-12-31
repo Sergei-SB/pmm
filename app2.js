@@ -232,6 +232,7 @@ window.saveActiveCardPeriodData = function() {
     }
 
     saveCarRoutesForPeriod(period, targetCarId, true);
+    if (window.vehicleCardSharing?.personalMode?.()) return;
 
     if (typeof saveCarsModificationsToStorage === 'function') {
         saveCarsModificationsToStorage();
@@ -364,7 +365,7 @@ function loadCarDataForActivePeriod() {
     try {
         const sharing = window.vehicleCardSharing;
         const received = sharing?.read(currentCarId, period);
-        const stored = localStorage.getItem(dataKey) || received;
+        const stored = sharing?.personalMode?.() ? received : localStorage.getItem(dataKey) || received;
         if (stored) periodData = JSON.parse(stored);
     } catch (e) {}
 
@@ -653,6 +654,11 @@ function saveCarRoutesForPeriod(periodToSave, carIdToSave, isManualSave = false)
             topFields.odo1 = previous.odo1 ?? '';
             if (Object.hasOwn(previous, 'trailerOdometerBase')) topFields.trailerOdometerBase = previous.trailerOdometerBase;
         }
+    }
+    if (sharing?.personalMode?.()) {
+        if (isManualSave) sharing.markPersonalEdit?.(targetCarId, period);
+        sharing.save(targetCarId, period, {topFields, rows: rowsData});
+        return;
     }
     writeCarRouteSnapshot(dataKey, topFields, rowsData);
     if (sharing?.canSave(targetCarId, period)) sharing.save(targetCarId, period, {topFields, rows: rowsData});

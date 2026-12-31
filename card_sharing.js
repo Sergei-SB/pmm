@@ -10,14 +10,37 @@
  const local=name=>{try{return JSON.parse(localStorage.getItem(name)||'null');}catch{return null;}};
  const redraw=()=>{if(typeof loadCarDataForActivePeriod==='function')loadCarDataForActivePeriod();};
  const message=(card,text,error=false)=>{if(active!==card||currentRole()!==card.owner)return;status.textContent=text;status.hidden=card.owner!=='developer'&&!error;};
+
+ const personalKey=card=>card.key+'_private_v1';
+ function updateView(card){
+  if(active!==card||card.owner==='developer')return;
+  const own=local(personalKey(card));
+  controls.replaceChildren(); controls.hidden=!own;
+  status.hidden=!card.personal;
+  status.textContent=card.personal?'Моя копія • лише в цьому браузері':card.original?'Картка розробника • правки лише для себе':'Правки лише в цьому браузері';
+  if(!own)return;
+  const button=document.createElement('button');
+  button.type='button';button.className='action-btn';
+  button.textContent=card.personal?'Показати оригінал':'Моя копія';
+  button.onclick=()=>{
+   if(active!==card||currentRole()!==card.owner)return;
+   card.personal=!card.personal;card.touched=false;
+   card.draft=card.personal?own:card.original??local(card.key);
+   redraw();
+  };
+  controls.append(button);
+ }
+ document.addEventListener?.('input',e=>{
+  if(active&&active.owner!=='developer'&&e.isTrusted&&e.target.closest?.('#card-view')&&!e.target.closest('.card-period-box'))active.touched=true;
+ },true);
  function cache(card){localStorage.setItem(card.key,JSON.stringify(card.draft));if(card.unsaved)localStorage.setItem(card.key+'_pending',JSON.stringify({snapshot:card.draft,version:card.version}));else localStorage.removeItem(card.key+'_pending');}
  async function request(card,action,fields={}){
-  const session=sessions.get(card.owner)||sessions.get('developer');
-  if(card.owner!=='user'&&!session)throw Error('Локальний режим. Для синхронізації увійдіть у свою роль.');
+  const session=card.owner==='user'?undefined:sessions.get(card.owner)||sessions.get('developer');
+  if(card.owner!=='user'&&!session&&(action!=='read'||card.owner==='developer'))throw Error('Локальний режим. Для синхронізації увійдіть у свою роль.');
   const base=window.APP_SERVER_URL||'https://pmm-server.onrender.com';
   const response=await fetch(base+'/api/vehicle-cards/'+encodeURIComponent(card.id)+'/'+encodeURIComponent(card.period),{
-   method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,session,viewRole:card.owner,...fields}),signal:AbortSignal.timeout(20000)});
-  if(response.status===401)sessions.delete(card.owner);
+   method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,session,viewRole:card.owner,includeDeveloperView:action==='read'&&card.owner!=='developer',...fields}),signal:AbortSignal.timeout(20000)});
+  if(response.status===401){sessions.delete(card.owner);}
   if(!response.ok){const error=Error(response.status===409?'Інший користувач цієї ролі змінив картку. Локальні зміни збережено; потрібно звірити версії.':'Не вдалося синхронізувати картку. Ваші зміни залишилися на цьому пристрої.');error.conflict=response.status===409;throw error;}
   return response.json();
  }
@@ -173,6 +196,7 @@
 
  function onSharedUpdate(){
   scheduleLibrary();
+  if(active&&currentRole()===active.owner&&active.owner!=='developer'&&!document.hidden){fetchCard(active);return;}
   if(currentRole()!=='developer'||active?.owner!=='developer')return;
   const prev=window.getPrevPeriodKey?.(active.period);
   for(const card of [active,prev && cards.get(key(active.id,prev,'developer'))]){
@@ -187,16 +211,28 @@
   if(e.target?.closest?.('#card-view') && active?.owner==='developer')setTimeout(onSharedUpdate,0);
  });
  function enqueueSave(card){
-  if(card.transferring||!card.unsaved||!card.ready||card.conflict||card.saving)return;card.saving=true;
+  if(card.owner!=='developer'||card.transferring||!card.unsaved||!card.ready||card.conflict||card.saving)return;card.saving=true;
   pending=pending.then(async()=>{try{
    while(!card.transferring&&card.unsaved&&!card.conflict){const snapshot=card.draft;const data=await request(card,'save',{snapshot,baseVersion:card.version});card.version=data.version;if(card.draft===snapshot)card.unsaved=false;cache(card);}
    message(card,'Картку збережено для цієї ролі.');
   }catch(error){card.conflict=Boolean(error.conflict);if(card.conflict&&card.owner==='developer')syncNow();message(card,error.message,true);}finally{card.saving=false;resume(card);}});
  }
  async function fetchCard(card){
-  if(card.transferring||card.fetching||card.saving||(card.conflict&&(card.owner!=='developer'||activity(card.draft))))return;card.fetching=true;
+  if(card.transferring||card.fetching||card.saving||(card.conflict&&card.owner==='developer'&&activity(card.draft)))return;card.fetching=true;
   const before=card.version;
   try{const data=await request(card,'read');
+
+   if(card.owner!=='developer'){
+    if(cards.get(card.key)!==card||currentRole()!==card.owner)return;
+    card.ready=true;
+    card.original=data.developerView??data.draft??local(card.key);
+    if(card.personal||card.touched||(active===card&&editing()))return;
+    const changed=clean(card.draft)!==clean(card.original);
+    card.draft=card.original;
+    if(changed&&active===card)redraw();
+    else if(changed&&active?.id===card.id&&!active.personal&&!active.touched&&!editing()&&window.getPrevPeriodKey?.(active.period)===card.period)redraw();
+    return;
+   }
    if(card.owner==='developer'){
     const remote=data.draft;
     data.draft=bestAvailable(card.id+':'+card.period,remote);
@@ -241,6 +277,8 @@
   };
  }
  window.vehicleCardSharing={
+  markPersonalEdit(id,p){if(this.canSave(id,p))active.touched=true;},
+  personalMode:()=>currentRole()!=='developer',
   needsLogin(){return !sessions.has('developer');},
   async transfer(id,p,note){
    if(currentRole()!=='developer'||!this.canSave(id,p))throw Error('Відкрийте картку Розробника.');
@@ -268,16 +306,23 @@
   calculatorChanged(){if(currentRole()==='developer'){calcDirty=true;scheduleLibrary(1200);}},
   reportKey(id,p){return currentRole()==='developer' && localStorage.getItem(key(id,p,'developer')) ? key(id,p,'developer') : 'isolated_car_routes_'+p+'_'+id;},
   storageKey:(id,p)=>key(id,p,currentRole()),
-  setSession(owner,token){if(typeof token==='string'&&token)sessions.set(owner,token);else sessions.delete(owner);try{sessionStorage.setItem(sessionKey,JSON.stringify(Object.fromEntries(sessions)));}catch{}if(owner==='developer'){resetLibrary();status.textContent='';status.hidden=true;}if(owner===role&&active)fetchCard(active);},
+  setSession(owner,token){if(!token&&owner===role)if(typeof token==='string'&&token)sessions.set(owner,token);else sessions.delete(owner);try{sessionStorage.setItem(sessionKey,JSON.stringify(Object.fromEntries(sessions)));}catch{}if(owner==='developer'){resetLibrary();status.textContent='';status.hidden=true;}if(owner===role&&active)fetchCard(active);},
   refreshRole(){const next=currentRole();if(role===next){if(panel)panel.hidden=next!=='developer';return;}role=next;resetLibrary();active=null;cards.clear();controls.replaceChildren();status.textContent='';status.hidden=true;redraw();},
   read(id,period){if(role!==currentRole())this.refreshRole();const name=key(id,period);
    if(active?.key!==name){active=cards.get(name);if(!active){const queued=local(name+'_pending');active={id,period,key:name,owner:role,draft:queued?.snapshot??local(name),version:queued?.version,unsaved:Boolean(queued),ready:false};cards.set(name,active);}status.hidden=true;status.textContent='';fetchCard(active);}
-   renderControls();return this.previous(id,period);
+   renderControls();updateView(active);return this.previous(id,period);
   },
   previous(id,p){const name=key(id,p,currentRole());let card=cards.get(name);if(!card){const queued=local(name+'_pending');card={id,period:p,key:name,owner:currentRole(),draft:queued?.snapshot??local(name),version:queued?.version,unsaved:Boolean(queued),ready:false};cards.set(name,card);}if(!card.ready&&!card.fetching)fetchCard(card);return JSON.stringify(card.draft);},
   canSave(id,p){return Boolean(active?.key===key(id,p,currentRole()));},
   saveCurrent(id,p){saveCarRoutesForPeriod(p,id,true);},
-  save(id,p,snapshot){if(!this.canSave(id,p))return;const card=active;if(card.capture){card.capture(snapshot);return;}if(clean(card.draft)===clean(snapshot))return;card.draft=snapshot;card.unsaved=true;cache(card);if(card.conflict&&card.owner==='developer')syncNow();else if(card.ready)enqueueSave(card);else fetchCard(card);}
+  save(id,p,snapshot){if(!this.canSave(id,p))return;const card=active;if(card.capture){card.capture(snapshot);return;}if(clean(card.draft)===clean(snapshot))return;
+   if(card.owner!=='developer'){
+
+    if(!card.touched&&!card.personal)return;
+    localStorage.setItem(personalKey(card),JSON.stringify(snapshot));
+    card.personal=true;card.draft=snapshot;card.ready=true;updateView(card);return;
+   }
+   card.draft=snapshot;card.unsaved=true;cache(card);if(card.conflict&&card.owner==='developer')syncNow();else if(card.ready)enqueueSave(card);else fetchCard(card);}
  };
  if(typeof window.addEventListener==='function'){
   window.addEventListener('load',()=>scheduleLibrary(500));
