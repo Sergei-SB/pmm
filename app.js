@@ -1569,8 +1569,11 @@ function updateRouteTotals(renderRestoredDays = false) {
 
     if (formulasContainer) {
         const number = value => new Intl.NumberFormat('uk-UA', {maximumFractionDigits: 3, useGrouping: false}).format(value);
+        const refills = (document.getElementById('fuel-received')?.value || '').split('+').map(v => v.trim());
+        const refillText = refills.length > 1 && refills.every(v => /^\d+(?:[.,]\d+)?$/.test(v))
+            ? refills.map(v => v.replace('.', ',')).join(' + ') : number(fuelReceived);
         const summaryRow = (label, value, result = '') =>
-            `<div class="calc-row" style="grid-template-columns: 165px 230px 80px"><span class="c-label">${label}:</span><span>${value}</span><span class="c-val">${result}</span></div>`;
+            `<div class="calc-row" style="grid-template-columns: 165px 230px 80px"><span class="c-label">${label}:</span><span style="white-space:normal;overflow-wrap:anywhere">${value}</span><span class="c-val">${result}</span></div>`;
         let fuelTotal = calcResult.calculatedResults.filter(item => !['work', 'adblue'].includes(item.type) && item.resVal !== 0).map(item => number(Number(item.resVal.toFixed(2)))).join(' + ');
         if (hmmwvResult) {
             const {highwayMiles, bzMiles, highwayFuel, bzFuel} = hmmwvResult;
@@ -1592,7 +1595,7 @@ function updateRouteTotals(renderRestoredDays = false) {
             summaryRow('Всього пройдено', `${number(totalKm)} ${isMilesCar ? 'mil / ' + fmt(totalKm * vehicleMileKm(car), 1).replace('.', ',') + ' км' : 'км'}`));
         formulasContainer.insertAdjacentHTML('beforeend',
             summaryRow('Всього', `${fuelTotal ? fuelTotal + ' = ' : ''}${number(calcResult.totalFuel)} л ≈`, `${totalFuelRounded} л`) +
-            summaryRow(`Залишок ${fuelType}`, `${number(fuelStart)} + ${number(fuelReceived)} − ${fuelSpent} =`, `${fuelLeft} л`));
+            summaryRow(`Залишок ${fuelType}`, `${number(fuelStart)} + ${refillText} − ${fuelSpent} =`, `${fuelLeft} л`));
     }
 
     if (car && car.hasAdBlue) {
