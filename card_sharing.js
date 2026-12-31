@@ -11,6 +11,7 @@
  const redraw=()=>{if(typeof loadCarDataForActivePeriod==='function')loadCarDataForActivePeriod();};
  // Keep the server-limited session outside report exports and shared storage.
  let sessionEpoch=0;
+ const rejected=new Set();
  const authDB=new Promise(resolve=>{
   if(!window.indexedDB)return resolve(null);
   const req=indexedDB.open('pmm-card-auth',1);
@@ -38,12 +39,41 @@
    req.onsuccess=()=>{
     resolve();
     const item=req.result;
-    if(epoch!==sessionEpoch||currentRole()!=='developer'||!item)return;
+    if(epoch!==sessionEpoch||currentRole()!=='developer'||!item?.token||rejected.has(item.token))return;
     
     window.vehicleCardSharing.setSession('developer',item.token,true);
    };
    });
   }catch{}
+ }
+ function rejectSession(token){
+  if(!token||token!==sessions.get('developer'))return;
+  rejected.add(token);
+  // A different tab may already have replaced this credential in IndexedDB.
+  sessions.delete('developer');sessionEpoch++;
+  try{sessionStorage.setItem(sessionKey,JSON.stringify(Object.fromEntries(sessions)));}catch{}
+ }
+ async function transferWithSession(card,snapshot,note){
+  const valid=()=>active===card&&currentRole()==='developer'&&card.draft===snapshot;
+  const check=()=>{if(!valid())throw Error('Картка або роль змінилася. Повторіть перенесення з потрібної картки.');};
+  let asked=false;
+  for(let attempt=0;attempt<3;attempt++){
+   await restore();check();
+   if(!sessions.has('developer')){
+    if(asked)break;
+    asked=true;
+    const password=await new Promise(resolve=>showCustomPasswordModal('Разовий вхід Розробника для відновлення доступу. Після входу картка потрапить у звіт.',resolve));
+    check();
+    if(!password)throw Error('Вхід скасовано. Картку збережено на пристрої.');
+    const verified=await verifyRolePassword('developer',password);
+    check();
+    if(verified===false)throw Error('Невірний пароль. Картку збережено на пристрої.');
+    if(!verified||!sessions.has('developer'))break;
+   }
+   try{return await request(card,'transfer',{snapshot,note});}
+   catch(error){if(!error.unauthorized)throw error;}
+  }
+  throw Error('Не вдалося відновити доступ. Локальну картку збережено.');
  }
  function expire(owner){
   sessions.delete(owner);
@@ -91,9 +121,12 @@
   if(card.owner!=='user'&&!session&&action!=='read')throw Error('Очікує входу Розробника.');
   const base=window.APP_SERVER_URL||'https://pmm-server.onrender.com';
   const response=await fetch(base+'/api/vehicle-cards/'+encodeURIComponent(card.id)+'/'+encodeURIComponent(card.period),{
-   method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,session,viewRole:card.owner,includeDeveloperView:action==='read'&&(!session||card.owner!=='developer'),...fields}),signal:AbortSignal.timeout(20000)});
+   method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,session,viewRole:card.owner,includeDeveloperView:action==='read'&&(!session||card.owner!=='developer'),...fields}),signal:AbortSignal.timeout(action==='transfer'?90000:20000)});
   if(response.status===401&&session&&action==='read'&&card.owner!=='developer'){if(session===sessions.get(card.owner))expire(card.owner);return request({...card,owner:'user'},'read');}
-  if(response.status===401&&session===sessions.get(card.owner)){expire(card.owner);if(card.owner==='developer')throw Error('Сервер не підтвердив доступ до картки.');}
+  if(response.status===401&&card.owner==='developer'){
+   rejectSession(session);
+   throw Object.assign(Error('Сеанс недійсний. Для відновлення натисніть «Перенесення даних у Звіт».'),{unauthorized:true});
+  }
   if(!response.ok){const error=Error(response.status===409?'Інший користувач цієї ролі змінив картку. Локальні зміни збережено; потрібно звірити версії.':'Не вдалося синхронізувати картку. Ваші зміни залишилися на цьому пристрої.');error.conflict=response.status===409;throw error;}
   return response.json();
  }
@@ -203,7 +236,7 @@
     const response=await fetch((window.APP_SERVER_URL||'https://pmm-server.onrender.com')+'/api/vehicle-cards/developer-sync',{
      method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({session,device:deviceId,cards:batch,calculator,since:revision}),signal:AbortSignal.timeout(45000)});
     if(!valid())return;
-    if(response.status===401){if(session===sessions.get('developer'))expire('developer');showLibrary({});showCalculators({});revision='';firstSync=true;}
+    if(response.status===401){rejectSession(session);showLibrary({});showCalculators({});revision='';firstSync=true;}
     if(!response.ok)throw Error(response.status===401?'Сервер не підтвердив доступ.':'Синхронізація недоступна. Локальні дані збережено.');
     result=await response.json();
     if(!valid())return;
@@ -381,9 +414,7 @@
     if(!snapshot)throw Error('Дочекайтеся завантаження картки й повторіть.');
     card.preview=false;card.draft=snapshot;card.unsaved=true;cache(card);
     await pending;
-    await restore();
-    if(!sessions.has('developer'))throw Error('Сервер не підтвердив доступ. Картку збережено локально.');
-    const result=await request(card,'transfer',{snapshot,note});
+    const result=await transferWithSession(card,snapshot,note);
     if(!result.transferred)throw Error('Сервер не підтвердив перенесення.');
     card.version=result.version;card.ready=true;card.conflict=false;
     card.unsaved=card.draft!==snapshot;cache(card);
@@ -423,7 +454,6 @@
  window.addEventListener?.('focus',restore);
  window.addEventListener?.('storage',e=>{if(e.key==='isDeveloperLoggedIn'&&e.newValue==='false')expire('developer');});
  if(localStorage.getItem('isDeveloperLoggedIn')==='false')expire('developer');
- else if(sessions.has('developer')&&currentRole()==='developer')remember(sessions.get('developer'));
  else restore();
  setInterval(()=>{if(!document.hidden&&active&&currentRole()===active.owner)fetchCard(active);},5000);
 })();
