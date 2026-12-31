@@ -82,11 +82,7 @@ function aggregateWaybillMatches(items, number) {
     if (!query) return [];
     const exact = items.filter(item => normalize(item.waybillNumber) === query);
     if (exact.length) return exact;
-    // Previous number confirmed for this specific December sheet only.
-    const previousNumbers = {'2026-12:web_40:126':'124'};
-    return items.filter(item => previousNumbers[[item.waybillMonth,item.uniqueId,normalize(item.waybillNumber)].join(':')] === query ||
-        item.alternateNumbers?.some(value=>normalize(value)===query) ||
-        normalize(item.serialNumber)===query);
+    return items.filter(item => normalize(item.serialNumber)===query);
 }
 
 function aggregateDirectWaybill(items,number) {
@@ -144,9 +140,8 @@ function aggregateAllWaybills() {
         if(index<0)items.push(item);
         else {
             const local=items[index];
-            const alternateNumbers=[local.waybillNumber,...(local.alternateNumbers||[])].filter(n=>n&&String(n)!==String(item.waybillNumber));
             items[index]={...local,...item,model:item.model===item.uniqueId?local.model:item.model,
-                serialNumber:item.serialNumber||local.serialNumber,alternateNumbers};
+                serialNumber:item.serialNumber||local.serialNumber};
         }
     }
     return items.sort((a,b)=>b.waybillMonth.localeCompare(a.waybillMonth)||String(a.waybillNumber).localeCompare(String(b.waybillNumber),'uk',{numeric:true}));

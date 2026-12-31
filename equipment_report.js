@@ -166,12 +166,14 @@ function formatEquipmentRefuelDates(input, event) {
     }).join(' ');
 }
 
-function collectEquipmentReportInputs(period) {
+function collectEquipmentReportInputs(period, editedInput = null) {
     // Keep rows hidden by subdivision filters or excluded from this period.
     const data = readEquipmentReportData(period);
     document.querySelectorAll('#equipment-report-tbody .eq-rep-input').forEach(input => {
         const id = input.getAttribute('data-id'), field = input.getAttribute('data-field');
         if (!id || !field || data[id]?._periodLocked) return;
+        // A hidden or stale report must never replay its numbers during autosave.
+        if (field === 'waybillNumber' && (input !== editedInput || input.dataset.period !== period)) return;
         if (!Object.prototype.hasOwnProperty.call(data, id)) data[id] = {};
         if (/^p[123]Date$/.test(field) && data[id][field] !== input.value) {
             data[id][field + 'Year'] = equipmentHoursMonth(period)?.month.slice(0, 4);
@@ -1057,7 +1059,7 @@ function renderEquipmentReportView() {
             <td style="text-align: center;" class="eq-row-fuel-type">${equipmentReportEscape(item.fuelType)}</td>
             <td><input type="text" class="eq-rep-input" data-id="${item.uniqueId}" data-field="prevFuel" value="${itemData.prevFuel || ''}" style="width: 100%; text-align: center; border: 1px solid #ccc; padding: 4px; ${itemData._autoCarried ? 'background-color: #f0fdf4;' : ''}" ${eqLock}></td>
             <td><input type="text" class="eq-rep-input" data-id="${item.uniqueId}" data-field="prevOil" value="${itemData.prevOil || ''}" style="width: 100%; text-align: center; border: 1px solid #ccc; padding: 4px;" ${eqLock}></td>
-            <td><input type="text" class="eq-rep-input table-cell-input" data-id="${equipmentReportEscape(item.uniqueId)}" data-field="waybillNumber" aria-label="№ А/Л" value="${equipmentReportEscape(itemData.waybillNumber)}" ${eqLock}></td>
+            <td><input type="text" class="eq-rep-input table-cell-input" data-id="${equipmentReportEscape(item.uniqueId)}" data-field="waybillNumber" data-period="${equipmentReportEscape(periodStr)}" aria-label="№ А/Л" value="${equipmentReportEscape(itemData.waybillNumber)}" ${eqLock}></td>
             <td>${equipmentReportEscape(item.service)}</td>
             <td><input type="text" class="eq-rep-input" data-id="${item.uniqueId}" data-field="p1Fuel" value="${itemData.p1Fuel || ''}" style="width: 100%; text-align: center; border: 1px solid #ccc; padding: 4px;" ${eqLock}></td>
             <td><input type="text" class="eq-rep-input" data-id="${item.uniqueId}" data-field="p1Oil" value="${itemData.p1Oil || ''}" style="width: 100%; text-align: center; border: 1px solid #ccc; padding: 4px;" ${eqLock}></td>
@@ -1359,7 +1361,7 @@ document.addEventListener('input', function(e) {
         const periodStr = periodInput ? periodInput.value.trim() : "01.10-10.10";
         const storageKey = `equipment_report_data_${periodStr}`;
         
-        const reportData = collectEquipmentReportInputs(periodStr);
+        const reportData = collectEquipmentReportInputs(periodStr, e.target);
 
         localStorage.setItem(storageKey, JSON.stringify(reportData));
         propagateNextFuelToNextPeriod(periodStr, reportData);

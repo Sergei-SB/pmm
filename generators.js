@@ -380,24 +380,29 @@ function inventoryPeriodToolbar() {
 }
 
 function inventoryReportMatch(items,category,gen,requireNumber = true) {
-    const service = normalizeEquipmentGeneratorSearch(gen.service);
+    const normalizeService=value=>String(value??'').normalize('NFKC').toLocaleLowerCase('uk-UA').replace(/\s+/g,' ').trim();
+    const service = normalizeService(gen.service);
     const matching = items.filter(item => item.category === category &&
         (!requireNumber || String(item.waybillNumber ?? '').trim()));
     const prefixes={'Генератор':['Генератор','gen'],'Webasto':['Webasto','web'],'Теплова пушка':['Теплова пушка','heat'],'Бензопила':['Бензопила','saw'],'Помпа':['Помпа','pump'],'Бензомолот':['Бензомолот','hammer']};
     const identities=(prefixes[category]||[category]).map(prefix=>prefix+'_'+gen.id);
     const exact=matching.find(item=>identities.includes(String(item.uniqueId)))
         || matching.find(item=>item.rawItem?.id!=null&&String(item.rawItem.id)===String(gen.id));
-    if(exact)return exact;
+    if(exact){
+        const norm=v=>String(v??'').trim().toUpperCase().replace(/\s+/g,'');
+        const a=norm(gen.serialNumber), b=norm(exact.serialNumber);
+        if(!a||!b||a===b)return exact;
+    }
     const serial=value=>String(value??'').trim().toUpperCase().replace(/\s+/g,'');
     const matches=serial(gen.serialNumber)?matching.filter(item => serial(item.serialNumber) === serial(gen.serialNumber) &&
-        normalizeEquipmentGeneratorSearch(item.service ?? item.rawItem?.service) === service):[];
+        normalizeService(item.service ?? item.rawItem?.service) === service):[];
     return matches.length===1?matches[0]:null;
 }
 function generatorReportWaybills(category='Генератор', inventory=getGeneratorsList()) {
     const numbers=new Map();
     try {
         const items=getEquipmentReportItems(inventoryReportPeriod());
-        for(const gen of inventory){const item=inventoryReportMatch(items,category,gen);if(item)numbers.set(category+'_'+gen.id,String(item.waybillNumber));}
+        for(const gen of inventory){const item=inventoryReportMatch(items,category,gen,false);if(String(item?.waybillNumber??"").trim())numbers.set(category+'_'+gen.id,String(item.waybillNumber??""));}
     }catch(_){}
     return numbers;
 }
@@ -415,7 +420,7 @@ function saveInventoryWaybillNumber(input) {
     try {
         const items = getEquipmentReportItems(period, true);
         const identity = {id: itemId, serialNumber: serial, service};
-        const match = inventoryReportMatch(items, category, identity) ?? inventoryReportMatch(items, category, identity, false);
+        const match = inventoryReportMatch(items, category, identity, false);
         const reportId = match?.uniqueId;
         const data = readEquipmentReportData(period);
         const row = data[reportId] ?? {};
@@ -423,6 +428,11 @@ function saveInventoryWaybillNumber(input) {
             throw new Error('Редагування номера недоступне для цього обладнання або періоду.');
         }
         const value = input.value.trim();
+        const stored = String(row.waybillNumber ?? '').trim();
+        if (stored !== input.defaultValue.trim() && stored !== value) {
+            input.defaultValue = stored;
+            throw new Error('Номер уже змінився на іншому пристрої. Перевірте актуальний № А/Л.');
+        }
         data[reportId] = {...row, waybillNumber: value};
         localStorage.setItem('equipment_report_data_' + period, JSON.stringify(data));
         input.value = value;
