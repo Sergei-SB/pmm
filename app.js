@@ -800,6 +800,8 @@ function renderCarsTable(filterQuery = '') {
 
     const searchInput = document.getElementById('base-search-input');
     const query = filterQuery !== '' ? filterQuery : (searchInput ? searchInput.value : '');
+    const normalizeModel = value => String(value ?? '').toUpperCase().replace(/[\s\p{Pd}]+/gu, '');
+    const modelQuery = normalizeModel(document.getElementById('base-model-search')?.value);
     const vinSearch = document.getElementById('base-vin-search');
     const vinQuery = document.documentElement.classList.contains('registry-admin-columns')
         ? (vinSearch?.value || '').trim().toUpperCase() : '';
@@ -818,6 +820,7 @@ function renderCarsTable(filterQuery = '') {
             return false;
         }
 
+        if (modelQuery && !normalizeModel(car.model).includes(modelQuery)) return false;
         if (vinQuery && !String(car.vin ?? '').toUpperCase().includes(vinQuery)) return false;
         if (selectedPlate !== 'all' && (car.plate || '').trim() !== selectedPlate) {
             return false;
