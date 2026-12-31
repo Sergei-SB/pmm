@@ -79,12 +79,19 @@ function aggregateSheetSaveReport(data,id,state,result,canEdit) {
 function aggregateWaybillMatches(items, number) {
     const normalize = value => String(value ?? '').normalize('NFKC').trim().toLocaleLowerCase('uk-UA').replace(/^(?:no|#)\s*(?=\d)/u,'').replace(/^0+(?=\d+$)/,'');
     const query = normalize(number);
-    return query ? items.filter(item => normalize(item.waybillNumber) === query) : [];
+    if (!query) return [];
+    const exact = items.filter(item => normalize(item.waybillNumber) === query);
+    if (exact.length) return exact;
+    // Previous number confirmed for this specific December sheet only.
+    const previousNumbers = {'2026-12:web_40:126':'124'};
+    return items.filter(item => previousNumbers[[item.waybillMonth,item.uniqueId,normalize(item.waybillNumber)].join(':')] === query ||
+        item.alternateNumbers?.some(value=>normalize(value)===query) ||
+        normalize(item.serialNumber)===query);
 }
 
 function aggregateDirectWaybill(items,number) {
     const matches = aggregateWaybillMatches(items, number);
-    const services = new Set(matches.map(item => normalizeEquipmentGeneratorSearch(item.service ?? item.rawItem?.service)));
+    const services = new Set(matches.map(item => String(item.service ?? item.rawItem?.service ?? '').normalize('NFKC').toLocaleLowerCase('uk-UA').replace(/\s+/g,' ').trim()));
     const newest=matches.reduce((m,row)=>row.waybillMonth>m?row.waybillMonth:m,'');
     if (services.size > 1 || new Set(matches.filter(row=>(row.waybillMonth||'')===newest).map(row=>row.uniqueId)).size>1) return null;
     return matches.sort((a,b)=>String(b.waybillMonth||'').localeCompare(String(a.waybillMonth||'')))[0]||null;
@@ -135,6 +142,12 @@ function aggregateAllWaybills() {
         const key=item.waybillMonth+'|'+item.uniqueId;
         const index=items.findIndex(row=>row.waybillMonth+'|'+row.uniqueId===key);
         if(index<0)items.push(item);
+        else {
+            const local=items[index];
+            const alternateNumbers=[local.waybillNumber,...(local.alternateNumbers||[])].filter(n=>n&&String(n)!==String(item.waybillNumber));
+            items[index]={...local,...item,model:item.model===item.uniqueId?local.model:item.model,
+                serialNumber:item.serialNumber||local.serialNumber,alternateNumbers};
+        }
     }
     return items.sort((a,b)=>b.waybillMonth.localeCompare(a.waybillMonth)||String(a.waybillNumber).localeCompare(String(b.waybillNumber),'uk',{numeric:true}));
 }
@@ -370,7 +383,7 @@ function aggregateSheetApplyReceipts(row,receipts,opening,month) {
         if (!options) return;
         const status = document.getElementById('agg-waybill-status');
         try {
-            saveCurrentEquipmentReportSilently();
+
             const period = equipmentFullMonth(equipmentReportPeriod());
             const items = aggregateAllWaybills();
             options.replaceChildren();
@@ -399,7 +412,7 @@ function aggregateSheetApplyReceipts(row,receipts,opening,month) {
         }catch(error){if(status)status.textContent=error.message;return;}
         finally{window._aggregateWaybillSearchBusy=false;}
         if(status)status.textContent='';
-        saveCurrentEquipmentReportSilently();
+
         const period=equipmentFullMonth(equipmentReportPeriod());
         const monthInfo=equipmentHoursMonth(period);
         if (!monthInfo) return;
@@ -443,7 +456,10 @@ function aggregateSheetApplyReceipts(row,receipts,opening,month) {
         const params=new URLSearchParams(location.hash.split('?')[1]),id=params.get('id'),month=params.get('month');
         if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(month||''))return;
         const period=equipmentFullMonth('01.'+month.slice(5)+'.'+month.slice(0,4));
-        const item=getEquipmentReportItems(period).find(row=>row.uniqueId===id)||aggregateSharedWaybills(window.pmmSharedStateSnapshot).find(row=>row.uniqueId===id&&row.waybillMonth===month);
+        const localItem=getEquipmentReportItems(period).find(row=>row.uniqueId===id);
+        const sharedItem=aggregateSharedWaybills(window.pmmSharedStateSnapshot).find(row=>row.uniqueId===id&&row.waybillMonth===month);
+        const item=sharedItem?{...localItem,...sharedItem,model:sharedItem.model===id?localItem?.model||id:sharedItem.model,
+            serialNumber:sharedItem.serialNumber||localItem?.serialNumber}:localItem;
         if(!item){alert('Агрегат не знайдено у вибраному звіті.');return;}
         let syncPending={};try{syncPending=JSON.parse(localStorage.getItem('__sync_pending_v1')||'{}');}catch(_){}
         const report=aggregateSharedRecord('equipment_report_data_'+period,readEquipmentReportData(period),window.pmmSharedStateSnapshot,syncPending),row=report[id]||{};
@@ -536,15 +552,20 @@ function aggregateSheetApplyReceipts(row,receipts,opening,month) {
             searchResults.textContent='Шукаю лист у спільній базі…';
             try{if(typeof window.refreshPmmSharedState==='function')await window.refreshPmmSharedState();}
             catch(error){searchResults.textContent=error.message;return;}
-            const candidate=aggregateDirectWaybill(aggregateAllWaybills(),query);
-            if(candidate){location.hash='aggregate-work-sheet?'+new URLSearchParams({id:candidate.uniqueId,month:candidate.waybillMonth});return;}
-            const matches = aggregateWaybillMatches(aggregateAllWaybills(), query);
+            const available=aggregateAllWaybills();const candidate=aggregateDirectWaybill(available,query);
+            if(candidate){
+                const next='#aggregate-work-sheet?'+new URLSearchParams({id:candidate.uniqueId,month:candidate.waybillMonth});
+                if(next===location.hash){searchResults.textContent='';current?.refresh?.();}
+                else location.hash=next;
+                return;
+            }
+            const matches = aggregateWaybillMatches(available, query);
             if (matches.length) {
                 searchResults.replaceChildren(...matches.map(item => {
                     const link = document.createElement('a');
                     link.className = 'action-btn';
                     link.href = '#aggregate-work-sheet?' + new URLSearchParams({id:item.uniqueId, month:item.waybillMonth});
-                    link.textContent = [item.waybillMonth, item.service || item.rawItem?.service || 'Без служби', item.model, item.serialNumber, item.subdivision].filter(Boolean).join(' · ');
+                    link.textContent = [item.waybillMonth, "№ "+item.waybillNumber, item.service || item.rawItem?.service || 'Без служби', item.model, item.serialNumber, item.subdivision].filter(Boolean).join(' · ');
                     return link;
                 }));
                 return;
@@ -794,7 +815,7 @@ function aggregateSheetApplyReceipts(row,receipts,opening,month) {
                 restoreRows();
                 let calculating=false;
                 const originalSave=child.saveAggCalcState;
-                const signature=()=>localStorage.getItem('aggregate_sheet_month_unlocks_v1')+'|'+sheetRole()+'|'+todayMonth()+'|'+localStorage.getItem(key)+'|'+JSON.stringify(liveReport()[id]||{});
+                const signature=()=>JSON.stringify(window.pmmSharedStateSnapshot?.[key]||null)+'|'+localStorage.getItem('aggregate_sheet_month_unlocks_v1')+'|'+sheetRole()+'|'+todayMonth()+'|'+localStorage.getItem(key)+'|'+JSON.stringify(liveReport()[id]||{});
                 child.saveAggCalcState=(...args)=>{
                     if(calculating)return;
                     if(!editable())return;
@@ -1053,10 +1074,11 @@ function aggregateSheetApplyReceipts(row,receipts,opening,month) {
         if(event.target.closest('.nav-btn'))window.closeAggregateWorkSheet();
     },true);
     document.addEventListener('DOMContentLoaded',()=>{
-        const navigation=window.performance?.getEntriesByType?.('navigation')?.[0];
-        if(navigation?.type==='reload'&&location.hash.startsWith('#aggregate-work-sheet?')){
-            window.closeAggregateWorkSheet();window.switchView?.('base');return;
-        }
-        setTimeout(openFromHash,250);
+        const target=location.hash;
+        if(!target.startsWith('#aggregate-work-sheet?'))return;
+        (async()=>{
+            try {await window.refreshPmmSharedState?.();}catch(_){ /* use offline records */ }
+            if(location.hash===target&&!current)openFromHash();
+        })();
     });
 })();
