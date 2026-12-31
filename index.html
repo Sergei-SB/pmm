@@ -661,6 +661,7 @@ var LZString=function(){function o(o,r){if(!t[o]){t[o]={};for(var n=0;n<o.length
                         <tr data-permission-key="card_spec_engine_no" data-permission-name="№ двигуна" data-permission-group="card"><td>№ двигуна</td><td id="spec-engine-no">—</td></tr>
                         <tr data-permission-key="card_spec_driver" data-permission-name="Водій / Старший водій" data-permission-group="card"><td>Водій / Старший водій</td><td id="spec-driver">—</td></tr>
                         <tr data-permission-key="card_spec_consumption" data-permission-name="Витрата палива на л/100 км" data-permission-group="card"><td>Витрата палива на л/100 км</td><td id="spec-consumption">—</td></tr>
+                        <tr id="adblue-rate-row" hidden style="display:none"><td><label for="vehicle-adblue-rate">Використання AdBlue</label></td><td><input id="vehicle-adblue-rate" disabled type="text" inputmode="decimal" style="width:85px;text-align:center" title="Частка від витрати пального. 0,05 = 5%" placeholder="0,05"></td></tr>
                     </table>
                 </div>
             </div>
@@ -1025,7 +1026,7 @@ var LZString=function(){function o(o,r){if(!t[o]){t[o]={};for(var n=0;n<o.length
     <script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
     <script src="cars.js?v=20261206-category-persistence"></script>
-    <script src="formulas.js?v=20261226-mile-one"></script>
+    <script src="formulas.js?v=20261231-adblue"></script>
     <script src="report.js?v=20261231-personal"></script>
     <script src="deputy_tech_report.js?v=20261212-norm-scope"></script>
     <script src="excel_filter.js?v=20261211-hammers"></script>
@@ -1038,7 +1039,7 @@ var LZString=function(){function o(o,r){if(!t[o]){t[o]={};for(var n=0;n<o.length
     <script src="pumps.js?v=20261212-personnel-filters-waybill-edit"></script>
     <script src="hammers.js?v=20261212-personnel-filters-waybill-edit"></script>
     <script src="utils.js?v=20261206-category-persistence"></script>
-    <script src="car_details_view.js?v=20261226-mile-one"></script>
+    <script src="car_details_view.js?v=20261231-adblue"></script>
     <script src="role_login.js?v=20261125-card-sharing"></script>
     <script src="admin.js?v=20261112-server-passwords"></script>
     <script src="moderator.js?v=20261112-server-passwords"></script>
@@ -1052,8 +1053,8 @@ var LZString=function(){function o(o,r){if(!t[o]){t[o]={};for(var n=0;n<o.length
     <script src="equipment_range_report.js?v=20261117"></script>
     <script src="driver_routes.js?v=20261226-mile-one"></script>
     <script src="route_trailer.js?v=20261226-mile-one"></script>
-    <script src="daily_routes.js?v=20261128-miles-16-miles-161"></script>
-    <script src="app.js?v=20261231-miles"></script>
+    <script src="daily_routes.js?v=20261231-adblue"></script>
+    <script src="app.js?v=20261231-adblue"></script>
     <script src="card_sharing.js?v=20261231-personal"></script>
     <script src="app2.js?v=20261231-personal"></script>
     <script src="aggregates_calc.js?v=20261228-search2"></script>

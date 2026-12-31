@@ -22,7 +22,7 @@
     };
     document.addEventListener('DOMContentLoaded', syncMode);
 
-    window.calculateDailyRoutes = function (rows, baseRate, carFormulas, isMiles) {
+    window.calculateDailyRoutes = function (rows, baseRate, carFormulas, isMiles, adBlueRate) {
         const groups = [];
         let lastDay = 0;
         for (const row of rows) {
@@ -45,7 +45,7 @@
                 km: evaluateExpression(row.querySelector('.total-col')?.value),
                 tkm: evaluateExpression(row.querySelector('.row-tkm')?.value)
             })).filter(route => route.km || route.tkm);
-            const result = calculateRouteFuel(routes, baseRate, carFormulas, isMiles);
+            const result = calculateRouteFuel(routes, baseRate, carFormulas, isMiles, adBlueRate);
             group.distance = routes.reduce((sum, route) => sum + route.km, 0);
             group.isMiles = Boolean(isMiles);
             group.result = result;

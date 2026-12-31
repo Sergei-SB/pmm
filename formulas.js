@@ -20,7 +20,12 @@ function isKharkivKyivRoute(name) {
     return /^харків\s*[-–—]\s*київ$/iu.test(String(name ?? '').trim());
 }
 
-function calculateRouteFuel(rows, baseRate, carFormulas = [1, 2, 3, 4], isMiles = false) {
+function vehicleAdBlueRate(car) {
+    const raw = String(car?.adBlueRate ?? '').trim().replace(',', '.');
+    return /^(?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+)$/.test(raw) && Number(raw) <= 1 ? Number(raw) : 0.05;
+}
+
+function calculateRouteFuel(rows, baseRate, carFormulas = [1, 2, 3, 4], isMiles = false, adBlueRate = 0.05) {
     let totalBzKm = 0;
     let totalCityKm = 0;
     let totalHighwayKm = 0;
@@ -194,7 +199,7 @@ function calculateRouteFuel(rows, baseRate, carFormulas = [1, 2, 3, 4], isMiles 
                 resVal = (km * 0.9) / 100;
             } else if (formula.type === 'adblue') {
                 km = totalFuel;
-                resVal = totalFuel * 0.05;
+                resVal = totalFuel * adBlueRate;
             } else {
                 km = kmMap[formula.type] || 0;
                 resVal = (km * multiplier * baseRate / 100) * formula.coeff;

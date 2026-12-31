@@ -264,7 +264,7 @@ function loadCarsModifications() {
                 'vehicleType', 'category', 'subdivision', 'consumption',
                 'fuelType', 'year', 'transmission', 'tankCapacity', 'drive',
                 'emptyWeight', 'totalWeight', 'gears', 'engineVolume', 'kw',
-                'hasAdBlue', 'isMiles', 'formulas', 'destroyDate', 'destroyTime', 'destroyLocation',
+                'hasAdBlue', 'adBlueRate', 'isMiles', 'formulas', 'destroyDate', 'destroyTime', 'destroyLocation',
                 'summerTyres', 'winterTyres'
             ];
             carsData.forEach(car => {
@@ -1012,6 +1012,45 @@ function getCarCategoryDisplayName(car) {
 }
 window.getCarCategoryDisplayName = getCarCategoryDisplayName;
 
+function renderVehicleAdBlueRate(car) {
+    const row = document.getElementById('adblue-rate-row');
+    if (!row) return;
+    const developer = () => (window.getCurrentAppRole?.() ?? window.currentRole) === 'developer';
+    row.hidden = !car?.hasAdBlue || !developer();
+    row.style.display = row.hidden ? 'none' : '';
+    const input = document.getElementById('vehicle-adblue-rate');
+    input.disabled = row.hidden;
+    if (row.hidden) return;
+    const formatted = () => String(vehicleAdBlueRate(car)).replace('.', ',');
+    if (document.activeElement !== input || input.dataset.carId !== String(car.id)) input.value = formatted();
+    input.dataset.carId = String(car.id);
+    input.onchange = () => {
+        if (!developer() || !car.hasAdBlue || Number(car.id) !== Number(currentCarId)) return;
+        const raw = input.value.trim().replace(',', '.');
+        if (raw && (!/^(?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+)$/.test(raw) || Number(raw)>1)) {
+            input.value = formatted();
+            alert('Введіть коефіцієнт від 0 до 1, наприклад 0,05.');
+            return;
+        }
+        const rate = raw ? Number(raw) : 0.05;
+        try {
+            const key = 'cars_modifications_data';
+            const mods = JSON.parse(localStorage.getItem(key) || '{}');
+            if (!mods || typeof mods !== 'object' || Array.isArray(mods)) throw Error();
+            mods[car.id] = {...mods[car.id], adBlueRate: rate};
+            localStorage.setItem(key, JSON.stringify(mods));
+        } catch {
+            input.value = formatted();
+            alert('Не вдалося зберегти норму AdBlue.');
+            return;
+        }
+        car.adBlueRate = rate;
+        input.value = formatted();
+        updateRouteTotals();
+    };
+    input.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); input.blur(); } };
+}
+
 function loadCarCard(carId) {
     currentCarId = carId;
     const safeCars = (typeof carsData !== 'undefined' && Array.isArray(carsData)) ? carsData : [];
@@ -1340,6 +1379,8 @@ function updateRouteTotals(renderRestoredDays = false) {
 
     const truckActive = isCarTruck(car);
     const hasAdBlue = car && car.hasAdBlue;
+    renderVehicleAdBlueRate(car);
+    const adBlueRate = vehicleAdBlueRate(car);
 
     let presetButtonsHtml = `
         <button type="button" class="preset-btn" onclick="applyPresetToActiveRow('Виконання БЗ Харків')">Виконання БЗ Харків</button>
@@ -1410,9 +1451,9 @@ function updateRouteTotals(renderRestoredDays = false) {
     if (!hmmwvResult && window.isDailyRouteCalculation?.()) {
         const dailyFormulas = carFormulas.filter(id => id !== 7);
         if (hasAdBlue) dailyFormulas.push(7);
-        dailyResult = window.calculateDailyRoutes(rows, baseRate, dailyFormulas, isMilesCar);
+        dailyResult = window.calculateDailyRoutes(rows, baseRate, dailyFormulas, isMilesCar, adBlueRate);
     }
-    const calcResult = hmmwvResult || dailyResult || calculateRouteFuel(rows, baseRate, carFormulas, isMilesCar);
+    const calcResult = hmmwvResult || dailyResult || calculateRouteFuel(rows, baseRate, carFormulas, isMilesCar, adBlueRate);
 
     totalFuelRounded = Math.round(calcResult.totalFuel);
 
@@ -1480,7 +1521,7 @@ function updateRouteTotals(renderRestoredDays = false) {
                     <div class="calc-row">
                         <span class="c-label">${item.label}</span>
                         <span class="c-km">${fmtKm(item.km, isMilesCar)}</span>
-                        <span class="c-rate">* 0.05</span>
+                        <span class="c-rate">* ${String(adBlueRate).replace('.', ',')}</span>
                         <span class="c-mod"></span>
                         <span class="c-eq">=</span>
                         <span class="c-val">${Math.round(item.resVal)} л</span>
