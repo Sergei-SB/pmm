@@ -56,24 +56,13 @@
  async function transferWithSession(card,snapshot,note){
   const valid=()=>active===card&&currentRole()==='developer'&&card.draft===snapshot;
   const check=()=>{if(!valid())throw Error('Картка або роль змінилася. Повторіть перенесення з потрібної картки.');};
-  let asked=false;
-  for(let attempt=0;attempt<3;attempt++){
+  for(let attempt=0;attempt<2;attempt++){
    await restore();check();
-   if(!sessions.has('developer')){
-    if(asked)break;
-    asked=true;
-    const password=await new Promise(resolve=>showCustomPasswordModal('Разовий вхід Розробника для відновлення доступу. Після входу картка потрапить у звіт.',resolve));
-    check();
-    if(!password)throw Error('Вхід скасовано. Картку збережено на пристрої.');
-    const verified=await verifyRolePassword('developer',password);
-    check();
-    if(verified===false)throw Error('Невірний пароль. Картку збережено на пристрої.');
-    if(!verified||!sessions.has('developer'))break;
-   }
+   if(!sessions.has('developer'))break;
    try{return await request(card,'transfer',{snapshot,note});}
    catch(error){if(!error.unauthorized)throw error;}
   }
-  throw Error('Не вдалося відновити доступ. Локальну картку збережено.');
+  throw Error('Картку збережено локально. Для запису на сервер потрібен вхід через меню Розробника.');
  }
  function expire(owner){
   sessions.delete(owner);
@@ -125,7 +114,7 @@
   if(response.status===401&&session&&action==='read'&&card.owner!=='developer'){if(session===sessions.get(card.owner))expire(card.owner);return request({...card,owner:'user'},'read');}
   if(response.status===401&&card.owner==='developer'){
    rejectSession(session);
-   throw Object.assign(Error('Сеанс недійсний. Для відновлення натисніть «Перенесення даних у Звіт».'),{unauthorized:true});
+   throw Object.assign(Error('Немає активного сеансу на сервері.'),{unauthorized:true});
   }
   if(!response.ok){const error=Error(response.status===409?'Інший користувач цієї ролі змінив картку. Локальні зміни збережено; потрібно звірити версії.':'Не вдалося синхронізувати картку. Ваші зміни залишилися на цьому пристрої.');error.conflict=response.status===409;throw error;}
   return response.json();
