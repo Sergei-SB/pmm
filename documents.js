@@ -1716,6 +1716,8 @@ function ensureTransferDataButtonAndDevImportButton() {
 }
 
 window.executeTransferCarDataToReport = async function () {
+    const transferRole = window.getCurrentAppRole?.() ?? window.currentRole;
+    if (!['developer','admin'].includes(transferRole)) return;
     const period = (typeof getStrictActivePeriod === 'function')
         ? getStrictActivePeriod()
         : (document.getElementById('card-period-select')?.value || document.getElementById('car-period-select')?.value || '01.10-10.10');
@@ -1743,11 +1745,11 @@ window.executeTransferCarDataToReport = async function () {
             }catch{showDocToast('Картку та звіт збережено на сервері. Оновіть сторінку для перегляду звіту.','#b45309');}
         }catch(e){
             if(window.vehicleCardSharing?.needsLogin?.()){
-                window.showCustomPasswordModal('Вхід Розробника для перенесення',async pwd=>{
-                    if(pwd && await window.verifyRolePassword('developer',pwd)){
-                        if(window.vehicleCardSharing.canSave(carId,period))window.executeTransferCarDataToReport();
-                    }else showDocToast('Вхід не підтверджено. Дані не перенесено.','#dc2626');
-                });
+                const status = document.querySelector('.card-period-box [role="status"]');
+                if(status){
+                    status.hidden=false;
+                    status.textContent='Дані не перенесено. Увійдіть у свою роль через меню.';
+                }
                 return;
             }
             showDocToast('Перенесення не підтверджено. '+escapeHtml(e.message),'#dc2626');
