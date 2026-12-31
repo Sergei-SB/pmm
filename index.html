@@ -402,7 +402,7 @@ var LZString=function(){function o(o,r){if(!t[o]){t[o]={};for(var n=0;n<o.length
                 ✉️
             </button>
 
-            <input type="text" id="base-search-input" placeholder="Пошук по авто, номеру, водію..." oninput="filterBaseTable(this.value)" style="padding: 6px; width: 220px; border-radius: 4px; border: none;" autocomplete="off">
+            <input type="text" id="base-search-input" placeholder="Пошук по авто, номеру, водію..." oninput="filterBaseTable(this.value)" style="padding: 6px; width: 220px; border-radius: 4px; border: none;" autocomplete="off" spellcheck="false" aria-autocomplete="none">
             <button type="button" id="dev-notes-bell" class="nav-btn" hidden aria-label="Нотатки">🔔</button>
             <style>#presence-online-badge{display:none!important}html.registry-developer #presence-online-badge{display:inline-flex!important}</style>
             <span id="presence-online-badge" role="status" aria-live="polite" title="Людей зараз на сайті" style="display:inline-flex;align-items:center;gap:7px;white-space:nowrap;color:#fff;font-size:14px;padding:4px 9px;border:1px solid #52697c;border-radius:5px;background:#34495e"><span aria-hidden="true" style="font-family:'Segoe UI Emoji','Apple Color Emoji','Noto Color Emoji',sans-serif;font-size:21px;line-height:1">🧑‍🤝‍🧑</span><strong id="presence-online-count" style="min-width:12px;text-align:center;font-variant-numeric:tabular-nums">—</strong><span aria-hidden="true" style="width:6px;height:6px;border-radius:50%;background:#2ecc71"></span></span>
@@ -502,8 +502,7 @@ var LZString=function(){function o(o,r){if(!t[o]){t[o]={};for(var n=0;n<o.length
 
                 <div class="search-box" style="margin: 0;">
                     <label for="car-search-input">Пошук авто:</label>
-                    <input type="text" id="car-search-input" list="cars-list" placeholder="Введіть номер або модель..." oninput="handleCarSearchInput(this.value, event)" onkeydown="if(event.key==='Enter') handleCarSearchInput(this.value, event)" autocomplete="off">
-                    <datalist id="cars-list"></datalist>
+                    <input type="text" id="car-search-input" placeholder="Введіть номер або модель..." oninput="handleCarSearchInput(this.value, event)" onkeydown="if(event.key==='Enter') handleCarSearchInput(this.value, event)" autocomplete="off" spellcheck="false" aria-autocomplete="none">
                 </div>
 
                 <div class="card-period-box" style="display: flex; align-items: center; gap: 10px; background: #ecf0f1; padding: 6px 12px; border-radius: 4px; border: 1px solid #bdc3c7;">
