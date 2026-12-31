@@ -402,7 +402,7 @@ var LZString=function(){function o(o,r){if(!t[o]){t[o]={};for(var n=0;n<o.length
                 ✉️
             </button>
 
-            <input type="text" id="base-search-input" placeholder="Пошук по авто, номеру, водію..." oninput="filterBaseTable(this.value)" style="padding: 6px; width: 220px; border-radius: 4px; border: none;" autocomplete="off" spellcheck="false" aria-autocomplete="none">
+            <input type="text" id="base-search-input" placeholder="Пошук по авто, номеру, водію..." style="padding: 6px; width: 220px; border-radius: 4px; border: none;" autocomplete="off" spellcheck="false" aria-autocomplete="list" aria-expanded="false" aria-controls="pmm-vehicle-choices" oninput="pmmVehicleSearch(this, event)" onkeydown="pmmVehicleSearchKey(this, event)">
             <button type="button" id="dev-notes-bell" class="nav-btn" hidden aria-label="Нотатки">🔔</button>
             <style>#presence-online-badge{display:none!important}html.registry-developer #presence-online-badge{display:inline-flex!important}</style>
             <span id="presence-online-badge" role="status" aria-live="polite" title="Людей зараз на сайті" style="display:inline-flex;align-items:center;gap:7px;white-space:nowrap;color:#fff;font-size:14px;padding:4px 9px;border:1px solid #52697c;border-radius:5px;background:#34495e"><span aria-hidden="true" style="font-family:'Segoe UI Emoji','Apple Color Emoji','Noto Color Emoji',sans-serif;font-size:21px;line-height:1">🧑‍🤝‍🧑</span><strong id="presence-online-count" style="min-width:12px;text-align:center;font-variant-numeric:tabular-nums">—</strong><span aria-hidden="true" style="width:6px;height:6px;border-radius:50%;background:#2ecc71"></span></span>
@@ -502,7 +502,7 @@ var LZString=function(){function o(o,r){if(!t[o]){t[o]={};for(var n=0;n<o.length
 
                 <div class="search-box" style="margin: 0;">
                     <label for="car-search-input">Пошук авто:</label>
-                    <input type="text" id="car-search-input" placeholder="Введіть номер або модель..." oninput="handleCarSearchInput(this.value, event)" onkeydown="if(event.key==='Enter') handleCarSearchInput(this.value, event)" autocomplete="off" spellcheck="false" aria-autocomplete="none">
+                    <input type="text" id="car-search-input" placeholder="Введіть номер або модель..." autocomplete="off" spellcheck="false" aria-autocomplete="list" aria-expanded="false" aria-controls="pmm-vehicle-choices" oninput="pmmVehicleSearch(this, event)" onkeydown="pmmVehicleSearchKey(this, event)">
                 </div>
 
                 <div class="card-period-box" style="display: flex; align-items: center; gap: 10px; background: #ecf0f1; padding: 6px 12px; border-radius: 4px; border: 1px solid #bdc3c7;">
@@ -1069,5 +1069,116 @@ var LZString=function(){function o(o,r){if(!t[o]){t[o]={};for(var n=0;n<o.length
     <script src="sync_conflicts.js?v=20261108-registry-additions"></script>
     <script src="Shared_sync.js?v=20261230-fast"></script>
     <script src="permission_editor.js?v=20261125-spec-row-markers"></script>
+    <style>
+#pmm-vehicle-choices { position:fixed; z-index:10020; padding:4px; background:white; color:#253746; border:1px solid #a8b5bf; border-radius:5px; box-shadow:0 5px 18px #0003; max-height:min(260px,40vh); overflow-y:auto; box-sizing:border-box; }
+#pmm-vehicle-choices[hidden] { display:none!important; }
+#pmm-vehicle-choices button { display:block; width:100%; padding:8px 10px; border:0; text-align:left; border-radius:3px; cursor:pointer; background:white; color:#253746; font:13px Arial,sans-serif; white-space:normal; }
+#pmm-vehicle-choices button:hover, #pmm-vehicle-choices button:focus { background:#e3edf5; outline:none; }
+    </style>
+    <div id="pmm-vehicle-choices" role="group" aria-label="Виберіть автомобіль" hidden></div>
+    <script id="pmm-vehicle-search">
+(() => {
+ const popup = document.getElementById('pmm-vehicle-choices');
+ let owner = null;
+ const clean = value => String(value ?? '').trim().toUpperCase();
+ const isBase = input => input.id === 'base-search-input';
+ const allCars = () => (typeof carsData !== 'undefined' && Array.isArray(carsData) ? carsData : []).filter(car => !isItemDestroyed(car.note));
+ const visibleCars = cars => {
+  const ids = new Set(Array.from(document.querySelectorAll('#cars-tbody span[onclick^="openCarCard("]'), el => (el.getAttribute('onclick') || '').match(/openCarCard\(\s*(\d+)\s*\)/)?.[1]));
+  return cars.filter(car => ids.has(String(car.id)));
+ };
+ const plateKey = value => clean(value).replace(/\s+/g, '');
+ function findMatches(cars, raw) {
+  const q = clean(raw);
+  if (!q) return [];
+  if (/^\d+$/.test(q)) {
+   const numeric = cars.filter(car => (String(car.plate || '').match(/\d+/g) || []).includes(q));
+   if (numeric.length) return numeric;
+   const partial = cars.filter(car => String(car.plate || '').includes(q));
+   if (partial.length) return partial;
+  }
+  const key = plateKey(q);
+  const exactPlate = cars.filter(car => plateKey(car.plate) === key || String(car.plate || '').split('/').some(part => plateKey(part) === key));
+  if (exactPlate.length) return exactPlate;
+  const label = cars.filter(car => clean(car.plate + ' — ' + car.model) === q);
+  if (label.length) return label;
+  const exactModel = cars.filter(car => clean(car.model) === q);
+  if (exactModel.length) return exactModel;
+  return cars.filter(car => plateKey(car.plate).includes(key) || clean(car.model).includes(q));
+ }
+ function close() {
+  if (owner) owner.setAttribute('aria-expanded','false');
+  popup.hidden = true;
+  popup.replaceChildren();
+  owner = null;
+ }
+ function position() {
+  if (!owner || !owner.getClientRects().length) { close(); return; }
+  const r = owner.getBoundingClientRect();
+  const width = Math.min(Math.max(r.width,330),window.innerWidth-16);
+  popup.style.width = width+'px';
+  popup.style.left = Math.max(8,Math.min(r.right-width,window.innerWidth-width-8))+'px';
+  popup.style.top = Math.min(r.bottom+4,Math.max(8,window.innerHeight-popup.offsetHeight-8))+'px';
+ }
+ function choose(input, car) {
+  close();
+  if (isBase(input)) {
+   input.value = car.plate || '';
+   filterBaseTable(input.value);
+  } else {
+   input.value = '';
+   input.blur();
+   loadCarCard(car.id);
+  }
+ }
+ function show(input, matches) {
+  close();
+  owner = input;
+  for (const car of matches) {
+   const button = document.createElement('button');
+   button.type = 'button';
+   button.textContent = (car.plate || '—') + ' — ' + (car.model || '');
+   button.addEventListener('click', () => choose(input, car));
+   button.addEventListener('keydown', e => {
+    if (e.key === 'Escape') { e.preventDefault(); close(); input.focus(); }
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+     e.preventDefault();
+     (e.key === 'ArrowDown' ? button.nextElementSibling : button.previousElementSibling)?.focus();
+    }
+   });
+   popup.appendChild(button);
+  }
+  input.setAttribute('aria-expanded','true');
+  popup.hidden = false;
+  position();
+ }
+ function search(input, event, enter=false) {
+  if (event?.isComposing) return;
+  const q = clean(input.value);
+  if (isBase(input)) filterBaseTable(input.value);
+  close();
+  if (!q || (!enter && q.length < 3)) return;
+  let cars = allCars();
+  if (isBase(input)) cars = visibleCars(cars);
+  const matches = findMatches(cars,q);
+  if (matches.length > 1) {
+   if (/\d/.test(q) || enter) show(input,matches);
+  } else if (matches.length === 1 && !isBase(input)) choose(input,matches[0]);
+ }
+ window.pmmVehicleSearch = (input,event) => search(input,event);
+ window.pmmVehicleSearchKey = (input,event) => {
+  if (event.isComposing) return;
+  if (event.key === 'Escape') { close(); return; }
+  if (event.key === 'ArrowDown' && owner === input && !popup.hidden) {
+   event.preventDefault(); popup.firstElementChild?.focus(); return;
+  }
+  if (event.key === 'Enter') { event.preventDefault(); search(input,event,true); }
+ };
+ document.addEventListener('pointerdown', e => { if (owner && e.target !== owner && !popup.contains(e.target)) close(); });
+ document.addEventListener('focusin', e => { if (owner && e.target !== owner && !popup.contains(e.target)) close(); });
+ window.addEventListener('resize',position);
+ window.addEventListener('scroll',position,true);
+})();
+    </script>
 </body>
 </html>
