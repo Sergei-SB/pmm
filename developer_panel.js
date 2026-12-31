@@ -322,7 +322,7 @@ function getRoleDisplayName(role) {
 }
 
 
-window.selectRole = function(role) {
+window.selectRole = async function(role) {
     if (typeof currentRole !== 'undefined' && role === currentRole && role !== 'developer') {
         updateRoleUI();
         return;
@@ -331,7 +331,12 @@ window.selectRole = function(role) {
     const secCfg = getRoleSecurityConfig();
 
 
-    if (window.isDeveloperLoggedIn && !(role === 'developer' && window.vehicleCardSharing?.needsLogin?.())) {
+    let developerAuthorized = window.isDeveloperLoggedIn;
+    if (developerAuthorized && role === 'developer' && window.vehicleCardSharing) {
+        const verified = await window.vehicleCardSharing.validateDeveloperSession();
+        if (verified === false) developerAuthorized = false;
+    }
+    if (developerAuthorized) {
         window.currentRole = role;
         currentRole = role;
         try {
@@ -433,6 +438,7 @@ window.logoutDeveloperSession = function() {
     currentRole = "user";
     try {
         localStorage.setItem('currentRole', 'user');
+        localStorage.setItem('app_current_role', 'user');
         localStorage.setItem('isDeveloperLoggedIn', 'false');
     } catch(e) {}
     addSecurityLog('info', 'Вихід із режиму Розробника', 'Сесію супер-доступу завершено');

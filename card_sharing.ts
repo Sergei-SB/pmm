@@ -43,6 +43,11 @@ export function installCardSharing(app: Express, storage: {
     next();
   });
 
+  app.post('/api/vehicle-cards/session', (req,res) => {
+    const auth=lookup(req.body?.session);
+    if(!auth || auth.expires<=Date.now())return void res.sendStatus(401);
+    res.json({ok:true,role:auth.role});
+  });
   app.post('/api/vehicle-cards/logout', async (req,res) => {
     const token=req.body?.session;
     try {

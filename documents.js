@@ -1735,7 +1735,10 @@ window.executeTransferCarDataToReport = async function () {
         if(btn)btn.disabled=true;
         try {
             const saved=await window.vehicleCardSharing.transfer(carId,period,car.note||'');
-            if(saved?.queued)return;
+            if(saved?.queued){
+                showDocToast('Картку збережено. Серверний запис очікує відновлення сесії; повторну відправку буде виконано автоматично.','#b45309');
+                return;
+            }
             try {
                 await window.refreshPmmSharedState();
                 if(!JSON.parse(localStorage.getItem('report_data_'+period)||'{}')[carId]?.readingsTransferred)throw Error();

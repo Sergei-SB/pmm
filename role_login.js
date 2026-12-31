@@ -49,8 +49,8 @@ async function verifyRolePassword(role, password) {
         }
         if (response.ok) {
             const result = await response.json();
-            if (result.ok === true) {
-                window.vehicleCardSharing?.setSession(role, result.cardSession);
+            if (result.ok === true && /^[a-f0-9]{64}$/.test(result.cardSession || '') && window.vehicleCardSharing) {
+                await window.vehicleCardSharing.setSession(role, result.cardSession);
                 return true;
             }
         }

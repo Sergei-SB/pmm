@@ -716,7 +716,9 @@ function printTenDaysReport() {
     const periodInput = document.getElementById('report-custom-period');
     const periodValue = periodInput ? periodInput.value : 'десятиденний період';
 
-    let tableHtml = tableElement ? tableElement.outerHTML : '<p>Таблиця звіту не знайдена</p>';
+    let printable = tableElement?.cloneNode(true);
+    printable?.querySelector('#report-plate-filter')?.remove();
+    let tableHtml = printable ? printable.outerHTML : '<p>Таблиця звіту не знайдена</p>';
 
     let html = `
         <!DOCTYPE html>
@@ -918,6 +920,14 @@ function getTenDayVehicleValues(car, saved, previousReport, previousCard, card) 
     };
 }
 
+function normalizeReportPlate(value) {
+    const letters = {А:'A',В:'B',С:'C',Е:'E',Н:'H',І:'I',К:'K',М:'M',О:'O',Р:'P',Т:'T',Х:'X',У:'Y'};
+    return String(value ?? '').toUpperCase().replace(/[АВСЕНІКМОРТХУ]/g, ch => letters[ch]).replace(/[^A-ZА-ЯІЇЄҐ0-9]/g, '');
+}
+function matchesReportPlate(plate, query) {
+    const needle = normalizeReportPlate(query);
+    return !needle || normalizeReportPlate(plate).includes(needle);
+}
 function renderReportTable() {
     upgradeReportControlsUI();
     const periods = getSavedPeriodsList();
@@ -982,6 +992,7 @@ function renderReportTable() {
     const filteredCars = sourceCars.filter(car => {
         if (shouldHideItemInReport('car', car.id, car.note, periodStr)) return false;
         if (!car.plate || String(car.plate).trim() === '' || String(car.plate).trim() === '—') return false;
+        if (!matchesReportPlate(car.plate, document.getElementById('report-plate-filter')?.value)) return false;
         if (selectedSub !== 'all' && (car.subdivision || '').trim() && normalizeSubdivision(car.subdivision) !== normalizeSubdivision(selectedSub)) {
             return false;
         }
@@ -1117,6 +1128,8 @@ function updateReportTotals() {
     if (subFilterEl && subFilterEl.value !== 'all') {
         footerLabel = 'ВСЬОГО ПО ПІДРОЗДІЛУ (' + subFilterEl.value + '):';
     }
+
+    if (normalizeReportPlate(document.getElementById('report-plate-filter')?.value)) footerLabel = 'ВСЬОГО ЗА ФІЛЬТРОМ:';
 
     tfoot.innerHTML = `
         <tr style="background-color: #eaeaea; font-weight: bold; border-top: 2px solid #bdc3c7;">

@@ -23,13 +23,17 @@
   const db=await authDB;
   if(!db)return;
   try{
-   const store=db.transaction('sessions','readwrite').objectStore('sessions');
-   if(token)store.put({token},'developer');
-   else store.delete('developer');
+   await new Promise((resolve,reject)=>{
+    const tx=db.transaction('sessions','readwrite');
+    tx.oncomplete=resolve;tx.onerror=tx.onabort=reject;
+    const store=tx.objectStore('sessions');
+    if(token)store.put({token},'developer');
+    else store.delete('developer');
+   });
   }catch{}
  }
- async function restore(){
-  if(currentRole()!=='developer'||sessions.has('developer'))return;
+ async function restore(switching=false){
+  if((currentRole()!=='developer'&&!switching)||sessions.has('developer'))return;
   const epoch=sessionEpoch,db=await authDB;
   if(!db)return;
   try{
@@ -39,7 +43,7 @@
    req.onsuccess=()=>{
     resolve();
     const item=req.result;
-    if(epoch!==sessionEpoch||currentRole()!=='developer'||!item?.token||rejected.has(item.token))return;
+    if(epoch!==sessionEpoch||(currentRole()!=='developer'&&!switching)||!item?.token||rejected.has(item.token))return;
     
     window.vehicleCardSharing.setSession('developer',item.token,true);
    };
@@ -53,6 +57,25 @@
   sessions.delete('developer');sessionEpoch++;
   try{sessionStorage.setItem(sessionKey,JSON.stringify(Object.fromEntries(sessions)));}catch{}
  }
+ async function validateDeveloperSession(){
+  for(let attempt=0;attempt<2;attempt++){
+   await restore(true);
+   const session=sessions.get('developer');
+   if(!session)return false;
+   try{
+    const response=await fetch((window.APP_SERVER_URL||'https://pmm-server.onrender.com')+'/api/vehicle-cards/session',{
+     method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({session}),
+     cache:'no-store',signal:AbortSignal.timeout(70000)});
+    if(response.status===401){rejectSession(session);continue;}
+    if(!response.ok)return null;
+    const result=await response.json();
+    if(result.ok&&result.role==='developer'&&session===sessions.get('developer'))return true;
+    if(session!==sessions.get('developer'))continue;
+    rejectSession(session);
+   }catch{return null;}
+  }
+  return false;
+ }
  async function transferWithSession(card,snapshot,note){
   const valid=()=>active===card&&currentRole()==='developer'&&card.draft===snapshot;
   const check=()=>{if(!valid())throw Error('Картка або роль змінилася. Повторіть перенесення з потрібної картки.');};
@@ -64,7 +87,7 @@
   }
   check();
   localStorage.setItem(card.key+'_reportQueue',JSON.stringify({snapshot,note,version:card.version}));
-  message(card,'У черзі до звіту · очікує входу Розробника');
+  status.textContent='';status.hidden=true;
   return {queued:true};
  }
  let draining=false;
@@ -447,6 +470,7 @@
    if(active.unsaved&&active.ready)enqueueSave(active);else fetchCard(active);
   },
   needsLogin(){return !sessions.has('developer');},
+  validateDeveloperSession,
   async transfer(id,p,note){
    if(currentRole()!=='developer'||!this.canSave(id,p))throw Error('Відкрийте картку Розробника.');
    const card=active;
@@ -474,7 +498,19 @@
   calculatorChanged(){if(currentRole()==='developer'){calcDirty=true;scheduleLibrary(1200);}},
   reportKey(id,p){return currentRole()==='developer' && localStorage.getItem(key(id,p,'developer')) ? key(id,p,'developer') : 'isolated_car_routes_'+p+'_'+id;},
   storageKey:(id,p)=>key(id,p,currentRole()),
-  setSession(owner,token,restored=false){if(owner==='developer'){sessionEpoch++;if(!restored){if(!token)revoke(sessions.get(owner));remember(token);}}if(typeof token==='string'&&token)sessions.set(owner,token);else sessions.delete(owner);try{sessionStorage.setItem(sessionKey,JSON.stringify(Object.fromEntries(sessions)));}catch{}if(owner==='developer'){resetLibrary();status.textContent='';status.hidden=true;}if(token&&owner==='developer')setTimeout(flushReports,800);if(token&&owner===role&&active){if(owner==='developer'&&!active.preview&&activity(active.draft))active.publish=true;fetchCard(active);}},
+  setSession(owner,token,restored=false){
+   let persisted=Promise.resolve();
+   if(owner==='developer'){
+    sessionEpoch++;
+    if(!restored){if(!token)revoke(sessions.get(owner));persisted=remember(token);}
+   }
+   if(typeof token==='string'&&token)sessions.set(owner,token);else sessions.delete(owner);
+   try{sessionStorage.setItem(sessionKey,JSON.stringify(Object.fromEntries(sessions)));}catch{}
+   if(owner==='developer'){resetLibrary();status.textContent='';status.hidden=true;}
+   if(token&&owner==='developer')persisted.then(()=>setTimeout(flushReports,100));
+   if(token&&owner===role&&active){if(owner==='developer'&&!active.preview&&activity(active.draft))active.publish=true;fetchCard(active);}
+   return persisted;
+  },
   refreshRole(){restore();const next=currentRole();if(role===next){if(panel)panel.hidden=next!=='developer';return;}role=next;resetLibrary();active=null;cards.clear();controls.replaceChildren();status.textContent='';status.hidden=true;redraw();},
   read(id,period){if(role!==currentRole())this.refreshRole();const name=key(id,period);
    if(active?.key!==name){active=cards.get(name);if(active&&role!=='developer'){active.personal=false;active.touched=false;active.draft=active.original??local(name);}if(!active){const queued=local(name+'_pending');active={id,period,key:name,owner:role,draft:queued?.snapshot??local(name),version:queued?.version,unsaved:Boolean(queued),ready:false};cards.set(name,active);}status.hidden=true;status.textContent='';fetchCard(active);}
@@ -500,7 +536,7 @@
  }
  const toolbar=document.querySelector('.card-period-box');if(toolbar)toolbar.append(controls,status);
  window.addEventListener?.('online',()=>{restore();onSharedUpdate();});
- window.addEventListener?.('focus',restore);
+ window.addEventListener?.('focus',()=>restore());
  window.addEventListener?.('storage',e=>{if(e.key==='isDeveloperLoggedIn'&&e.newValue==='false')expire('developer');});
  if(localStorage.getItem('isDeveloperLoggedIn')==='false')expire('developer');
  else restore();
