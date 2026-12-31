@@ -9,14 +9,42 @@
  const clean=v=>v&&JSON.stringify({...v,topFields:{...v.topFields,updatedAt:undefined}});
  const local=name=>{try{return JSON.parse(localStorage.getItem(name)||'null');}catch{return null;}};
  const redraw=()=>{if(typeof loadCarDataForActivePeriod==='function')loadCarDataForActivePeriod();};
- const connect=document.createElement('button');
- connect.type='button';connect.textContent='Увійти й синхронізувати';
- const showLogin=()=>{connect.hidden=currentRole()!=='developer'||sessions.has('developer');};
- connect.addEventListener?.("click",()=>{if(currentRole()==='developer')window.developerPanelSelectRole?.('developer');});
+ // Keep the server-limited session outside report exports and shared storage.
+ let sessionEpoch=0;
+ const authDB=new Promise(resolve=>{
+  if(!window.indexedDB)return resolve(null);
+  const req=indexedDB.open('pmm-card-auth',1);
+  req.onupgradeneeded=()=>req.result.createObjectStore('sessions');
+  req.onsuccess=()=>resolve(req.result);
+  req.onerror=req.onblocked=()=>resolve(null);
+ }).catch(()=>null);
+ async function remember(token){
+  const db=await authDB;
+  if(!db)return;
+  try{
+   const store=db.transaction('sessions','readwrite').objectStore('sessions');
+   if(token)store.put({token,until:Date.now()+8*3600000},'developer');
+   else store.delete('developer');
+  }catch{}
+ }
+ async function restore(){
+  if(currentRole()!=='developer'||sessions.has('developer'))return;
+  const epoch=sessionEpoch,db=await authDB;
+  if(!db)return;
+  try{
+   const req=db.transaction('sessions').objectStore('sessions').get('developer');
+   req.onsuccess=()=>{
+    const item=req.result;
+    if(epoch!==sessionEpoch||currentRole()!=='developer'||!item)return;
+    if(item.until<=Date.now()){remember(null);return;}
+    window.vehicleCardSharing.setSession('developer',item.token,true);
+   };
+  }catch{}
+ }
  function expire(owner){
   sessions.delete(owner);
+  if(owner==='developer'){sessionEpoch++;remember(null);}
   try{sessionStorage.setItem(sessionKey,JSON.stringify(Object.fromEntries(sessions)));}catch{}
-  showLogin();
  }
  const message=(card,text,error=false)=>{if(active!==card||currentRole()!==card.owner)return;status.textContent=text;status.hidden=card.owner!=='developer'&&!error;};
 
@@ -45,10 +73,10 @@
  function cache(card){localStorage.setItem(card.key,JSON.stringify(card.draft));if(card.unsaved)localStorage.setItem(card.key+'_pending',JSON.stringify({snapshot:card.draft,version:card.version}));else localStorage.removeItem(card.key+'_pending');}
  async function request(card,action,fields={}){
   const session=card.owner==='user'?undefined:sessions.get(card.owner)||sessions.get('developer');
-  if(card.owner!=='user'&&!session&&(action!=='read'||card.owner==='developer'))throw Error('Зміни лише на цьому пристрої. Увійдіть для синхронізації.');
+  if(card.owner!=='user'&&!session&&action!=='read')throw Error('Очікує входу Розробника.');
   const base=window.APP_SERVER_URL||'https://pmm-server.onrender.com';
   const response=await fetch(base+'/api/vehicle-cards/'+encodeURIComponent(card.id)+'/'+encodeURIComponent(card.period),{
-   method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,session,viewRole:card.owner,includeDeveloperView:action==='read'&&card.owner!=='developer',...fields}),signal:AbortSignal.timeout(20000)});
+   method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,session,viewRole:card.owner,includeDeveloperView:action==='read'&&(!session||card.owner!=='developer'),...fields}),signal:AbortSignal.timeout(20000)});
   if(response.status===401&&session===sessions.get(card.owner)){expire(card.owner);if(card.owner==='developer')throw Error('Сесія завершилась. Увійдіть для синхронізації картки.');}
   if(!response.ok){const error=Error(response.status===409?'Інший користувач цієї ролі змінив картку. Локальні зміни збережено; потрібно звірити версії.':'Не вдалося синхронізувати картку. Ваші зміни залишилися на цьому пристрої.');error.conflict=response.status===409;throw error;}
   return response.json();
@@ -173,7 +201,10 @@
     const [car,period]=id.split(':'),name=key(car,period,'developer'),card=cards.get(name);
     if(!draft?.topFields||!Array.isArray(draft.rows))continue;
     const saved=local(name);
-    if(activity(saved)&&!activity(original))continue;
+    if(activity(saved)&&!activity(original)){
+     if(!card&&local(name+'_pending'))window.vehicleCardSharing.previous(car,period);
+     continue;
+    }
     const queued=local(name+'_pending');
     const archived=Object.values(variants[id]||{}).some(v=>clean(v.card)===clean(queued?.snapshot));
     if(queued && !card?.transferring && !card?.saving && !card?.fetching && !(card && card===active && editing()) &&
@@ -221,7 +252,7 @@
   if(e.target?.closest?.('#card-view') && active?.owner==='developer')setTimeout(onSharedUpdate,0);
  });
  function enqueueSave(card){
-  if(card.owner!=='developer'||card.transferring||!card.unsaved||!card.ready||card.conflict||card.saving)return;card.saving=true;
+  if(!sessions.has('developer')||card.owner!=='developer'||card.transferring||!card.unsaved||!card.ready||card.conflict||card.saving)return;card.saving=true;
   pending=pending.then(async()=>{try{
    while(!card.transferring&&card.unsaved&&!card.conflict){const snapshot=card.draft;const data=await request(card,'save',{snapshot,baseVersion:card.version});card.version=data.version;if(card.draft===snapshot)card.unsaved=false;cache(card);}
    if(!card.unsaved&&!card.conflict)message(card,'Картку збережено на сервері для всіх користувачів.');
@@ -229,9 +260,15 @@
  }
  async function fetchCard(card){
   if(card.transferring||card.fetching||card.saving||(card.conflict&&card.owner==='developer'&&activity(card.draft)))return;card.fetching=true;
-  const before=card.version;
+  const before=card.version,authorized=sessions.get('developer');
   try{const data=await request(card,'read');
 
+   if(card.owner==='developer'&&!authorized){
+    if(sessions.has('developer')){card.refreshDue=true;return;}
+    if(card.unsaved||activity(card.draft)||editing()||active!==card||currentRole()!=='developer')return;
+    if(activity(data.developerView)&&!card.draft){card.draft=data.developerView;redraw();}
+    return;
+   }
    if(card.owner!=='developer'){
     if(cards.get(card.key)!==card||currentRole()!==card.owner)return;
     card.ready=true;
@@ -249,7 +286,7 @@
     if(activity(card.draft)&&!activity(remote)&&!card.conflict){
      const t=remote?.topFields;
      const blank=t&&String(t.odo1)===String(t.odo2)?{...remote,topFields:{...t,odo2:''}}:remote;
-     if((card.unsaved||card.publish)&&(!card.version||card.version===data.version)&&(!remote||richerThan(blank,card.draft))){
+     if((card.unsaved||card.publish||active===card)&&(!card.version||card.version===data.version)&&(!remote||richerThan(blank,card.draft))){
       card.publish=false;card.version=data.version;card.ready=true;card.unsaved=true;cache(card);enqueueSave(card);return;
      }
      if(!card.unsaved&&!card.publish){message(card,'Маршрути лише на цьому пристрої. Натисніть «Зберегти зміни».');return;}
@@ -284,7 +321,7 @@
     localStorage.setItem(card.key+'_recovered_'+Date.now(),JSON.stringify({snapshot:card.draft,version:card.version}));
     card.unsaved=false;card.conflict=false;
    }
-   if(card.unsaved && clean(card.draft)===clean(data.draft)){card.unsaved=false;card.ready=true;card.version=data.version;cache(card);return;}
+   if(card.unsaved && clean(card.draft)===clean(data.draft)){message(card,'Синхронізовано');card.unsaved=false;card.ready=true;card.version=data.version;cache(card);return;}
    if(card.conflict)return;
    if(card.unsaved){if(!card.ready){if((card.version&&card.version!==data.version)||(!card.version&&data.draft)){card.conflict=true;message(card,'На сервері вже є інша версія цієї ролі. Локальні зміни збережено.',true);return;}card.version=data.version;card.ready=true;}}
    else{const changed=clean(card.draft)!==clean(data.draft);card.draft=data.draft;card.version=data.version;card.ready=true;cache(card);if(changed&&currentRole()===card.owner&&(active===card||(active?.id===card.id&&window.getPrevPeriodKey?.(active.period)===card.period)))redraw();}
@@ -306,7 +343,7 @@
   syncCurrent(id,p){
    if(!this.canSave(id,p)||role!=='developer'||active.conflict)return;
    active.publish=true;
-   if(!sessions.has(role)){showLogin();message(active,'Зміни лише на цьому пристрої. Увійдіть для синхронізації.');return;}
+   if(!sessions.has(role)){message(active,'Очікує входу Розробника.');restore();return;}
    if(active.unsaved&&active.ready)enqueueSave(active);else fetchCard(active);
   },
   needsLogin(){return !sessions.has('developer');},
@@ -336,8 +373,8 @@
   calculatorChanged(){if(currentRole()==='developer'){calcDirty=true;scheduleLibrary(1200);}},
   reportKey(id,p){return currentRole()==='developer' && localStorage.getItem(key(id,p,'developer')) ? key(id,p,'developer') : 'isolated_car_routes_'+p+'_'+id;},
   storageKey:(id,p)=>key(id,p,currentRole()),
-  setSession(owner,token){if(typeof token==='string'&&token)sessions.set(owner,token);else sessions.delete(owner);try{sessionStorage.setItem(sessionKey,JSON.stringify(Object.fromEntries(sessions)));}catch{}if(owner==='developer'){resetLibrary();status.textContent='';status.hidden=true;}showLogin();if(token&&owner===role&&active){if(owner==='developer'&&activity(active.draft))active.publish=true;fetchCard(active);}},
-  refreshRole(){showLogin();const next=currentRole();if(role===next){if(panel)panel.hidden=next!=='developer';return;}role=next;resetLibrary();active=null;cards.clear();controls.replaceChildren();status.textContent='';status.hidden=true;redraw();},
+  setSession(owner,token,restored=false){if(owner==='developer'){sessionEpoch++;if(!restored)remember(token);}if(typeof token==='string'&&token)sessions.set(owner,token);else sessions.delete(owner);try{sessionStorage.setItem(sessionKey,JSON.stringify(Object.fromEntries(sessions)));}catch{}if(owner==='developer'){resetLibrary();status.textContent='';status.hidden=true;}if(token&&owner===role&&active){if(owner==='developer'&&activity(active.draft))active.publish=true;fetchCard(active);}},
+  refreshRole(){restore();const next=currentRole();if(role===next){if(panel)panel.hidden=next!=='developer';return;}role=next;resetLibrary();active=null;cards.clear();controls.replaceChildren();status.textContent='';status.hidden=true;redraw();},
   read(id,period){if(role!==currentRole())this.refreshRole();const name=key(id,period);
    if(active?.key!==name){active=cards.get(name);if(!active){const queued=local(name+'_pending');active={id,period,key:name,owner:role,draft:queued?.snapshot??local(name),version:queued?.version,unsaved:Boolean(queued),ready:false};cards.set(name,active);}status.hidden=true;status.textContent='';fetchCard(active);}
    renderControls();updateView(active);return this.previous(id,period);
@@ -358,6 +395,11 @@
   window.addEventListener('load',()=>scheduleLibrary(500));
   setInterval(()=>scheduleLibrary(),30000);
  }
- const toolbar=document.querySelector('.card-period-box');if(toolbar)toolbar.append(controls,connect,status);showLogin();
+ const toolbar=document.querySelector('.card-period-box');if(toolbar)toolbar.append(controls,status);
+ window.addEventListener?.('online',()=>{restore();onSharedUpdate();});
+ window.addEventListener?.('focus',restore);
+ window.addEventListener?.('storage',e=>{if(e.key==='isDeveloperLoggedIn'&&e.newValue==='false')expire('developer');});
+ if(sessions.has('developer')&&currentRole()==='developer')remember(sessions.get('developer'));
+ else restore();
  setInterval(()=>{if(!document.hidden&&active&&currentRole()===active.owner)fetchCard(active);},5000);
 })();
