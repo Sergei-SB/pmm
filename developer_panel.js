@@ -331,7 +331,7 @@ window.selectRole = function(role) {
     const secCfg = getRoleSecurityConfig();
 
 
-    if (window.isDeveloperLoggedIn) {
+    if (window.isDeveloperLoggedIn && !(role === 'developer' && window.vehicleCardSharing?.needsLogin?.())) {
         window.currentRole = role;
         currentRole = role;
         try {
@@ -428,6 +428,7 @@ window.selectRole = function(role) {
 };
 
 window.logoutDeveloperSession = function() {
+    window.vehicleCardSharing?.setSession('developer', null);
     window.isDeveloperLoggedIn = false;
     currentRole = "user";
     try {

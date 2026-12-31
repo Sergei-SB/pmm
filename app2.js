@@ -238,6 +238,7 @@ window.saveActiveCardPeriodData = function() {
         saveCarsModificationsToStorage();
     }
 
+    if (window.vehicleCardSharing?.syncCurrent) return window.vehicleCardSharing.syncCurrent(targetCarId, period);
     const fuelLeft = document.getElementById('fuel-left')?.textContent?.trim() || '0';
     const odoEnd = document.getElementById('odo-2')?.value || document.getElementById('odo-1')?.value || '0';
     const safeCars = (typeof carsData !== 'undefined' && Array.isArray(carsData)) ? carsData : [];
