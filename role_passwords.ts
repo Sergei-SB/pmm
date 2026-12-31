@@ -10,7 +10,7 @@ export function installRolePasswordRoute(
   app: Express,
   canUsePersonalPassword: (id: string, role: Role) => boolean,
   env = process.env,
-  issueCardSession?: (role: Role) => string
+  issueCardSession?: (role: Role) => string | Promise<string>
 ) {
   const salt = randomBytes(16);
   const credentials = new Map<Role, Buffer>();
@@ -70,7 +70,7 @@ export function installRolePasswordRoute(
         timingSafeEqual(hash, candidate) && canUsePersonalPassword(id, role));
       if (timingSafeEqual(hash, credential) || personalMatch) {
         attempts.delete(client);
-        res.json({ ok: true, cardSession: issueCardSession?.(role) });
+        res.json({ ok: true, cardSession: await issueCardSession?.(role) });
       } else {
         res.status(401).json({ ok: false });
       }

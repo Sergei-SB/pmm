@@ -23,12 +23,19 @@ function sharedPreview(source?: Snapshot | null) {
 }
 
 export function installCardSharing(app: Express, storage: {
+  developerSessions?: {has:(digest:string)=>boolean; set:(digest:string,active:boolean)=>Promise<void>};
   transfer?: (id:string,period:string,card:Snapshot,note:string)=>Promise<void>;
   developerSync?: (body: {cards: Record<string,Snapshot>; device: string; calculator?: Record<string,unknown>; since?: string}) => Promise<unknown>;
   read: (carId: string, period: string) => Promise<{drafts: CardDrafts; shared: SharedCards; legacyDraft?: Snapshot | null}>;
   change: (update: (data: {drafts: CardDrafts; shared: SharedCards}) => void) => Promise<void>;
 }) {
   const sessions = new Map<string, {role: Exclude<Role, 'user'>; expires: number}>();
+  const digest = (token:string) => createHash('sha256').update(token).digest('hex');
+  function lookup(token:unknown) {
+    if(typeof token !== 'string' || !/^[a-f0-9]{64}$/.test(token))return;
+    if(storage.developerSessions?.has(digest(token)))return {role:'developer' as const,expires:Infinity};
+    return sessions.get(token);
+  }
   const path = '/api/vehicle-cards/:carId/:period';
 
   app.use('/api/vehicle-cards', (_req, res, next) => {
@@ -36,9 +43,18 @@ export function installCardSharing(app: Express, storage: {
     next();
   });
 
+  app.post('/api/vehicle-cards/logout', async (req,res) => {
+    const token=req.body?.session;
+    try {
+      if(lookup(token)?.role==='developer' && storage.developerSessions)
+        await storage.developerSessions.set(digest(token),false);
+      sessions.delete(token);
+      res.sendStatus(204);
+    } catch { res.sendStatus(503); }
+  });
   app.post('/api/vehicle-cards/developer-sync', async (req,res) => {
     const {session, device, cards = {}, calculator, since} = req.body ?? {};
-    const auth = sessions.get(session);
+    const auth = lookup(session);
     if (!auth || auth.expires <= Date.now()) return void res.sendStatus(401);
     if (auth.role !== 'developer') return void res.sendStatus(403);
     if (!storage.developerSync) return void res.sendStatus(503);
@@ -62,7 +78,7 @@ export function installCardSharing(app: Express, storage: {
       return;
     }
     const {action, session, recipient, snapshot, viewRole, baseVersion} = req.body ?? {};
-    const authenticated = typeof session === 'string' ? sessions.get(session) : undefined;
+    const authenticated = lookup(session);
     if (session && (!authenticated || authenticated.expires <= Date.now())) {
       res.sendStatus(401);
       return;
@@ -140,7 +156,9 @@ export function installCardSharing(app: Express, storage: {
       if (session.expires <= now) sessions.delete(token);
     }
     const token = randomBytes(32).toString('hex');
-    sessions.set(token, {role, expires: now + 8 * 60 * 60 * 1000});
+    if(role==='developer' && storage.developerSessions)
+      return storage.developerSessions.set(digest(token),true).then(()=>token);
+    sessions.set(token, {role, expires: role==='developer'?Infinity:now + 8 * 60 * 60 * 1000});
     return token;
   };
 }

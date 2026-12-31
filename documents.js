@@ -1744,14 +1744,6 @@ window.executeTransferCarDataToReport = async function () {
                 showDocToast('✅ '+escapeHtml(car.plate)+' · '+escapeHtml(period)+' · Картку та Звіт (10 днів) збережено на сервері.','#16a34a');
             }catch{showDocToast('Картку та звіт збережено на сервері. Оновіть сторінку для перегляду звіту.','#b45309');}
         }catch(e){
-            if(window.vehicleCardSharing?.needsLogin?.()){
-                const status = document.querySelector('.card-period-box [role="status"]');
-                if(status){
-                    status.hidden=false;
-                    status.textContent='Дані не перенесено. Увійдіть у свою роль через меню.';
-                }
-                return;
-            }
             showDocToast('Перенесення не підтверджено. '+escapeHtml(e.message),'#dc2626');
         }finally{if(btn)btn.disabled=false;}
         return;

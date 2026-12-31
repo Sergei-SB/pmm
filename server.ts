@@ -62,6 +62,7 @@ interface Store {
   cabinetAccounts: CabinetAccount[];
   developerVariants: Record<string, Record<string, {card: NonNullable<CardDrafts[string]["developer"]>; at: string}>>;
   developerCalculators: Record<string, {state: Record<string, unknown>; at: string}>;
+  developerSessions: Record<string, true>;
   cardDrafts: CardDrafts;
   sharedCards: SharedCards;
   schemaVersion: number;
@@ -252,6 +253,7 @@ function emptyStore(): Store {
     cabinetAccounts: [],
     developerVariants: {},
     developerCalculators: {},
+    developerSessions: {},
     cardDrafts: {},
     sharedCards: {},
     schemaVersion: 2,
@@ -278,6 +280,7 @@ function normalizeStore(parsed: JsonObject): Store {
   const store = emptyStore();
   store.developerVariants = asObject(parsed.developerVariants) as Store["developerVariants"];
   store.developerCalculators = asObject(parsed.developerCalculators) as Store["developerCalculators"];
+  store.developerSessions = asObject(parsed.developerSessions) as Record<string,true>;
   store.cardDrafts = asObject(parsed.cardDrafts) as CardDrafts;
   store.sharedCards = asObject(parsed.sharedCards) as SharedCards;
   if (Array.isArray(parsed.cabinetAccounts)) {
@@ -612,6 +615,13 @@ async function startServer(): Promise<void> {
     return store.cabinetAccounts;
   }));
   const issueCardSession = installCardSharing(app, {
+    developerSessions: {
+      has: digest => store.developerSessions[digest] === true,
+      set: (digest, active) => durableChange(() => {
+        if (active) store.developerSessions[digest] = true;
+        else delete store.developerSessions[digest];
+      })
+    },
     transfer: (id,period,card,note)=>durableChange(()=>{
       const key=id+':'+period, reportKey='report_data_'+period;
       const rec=store.keys[reportKey];

@@ -23,7 +23,7 @@
   if(!db)return;
   try{
    const store=db.transaction('sessions','readwrite').objectStore('sessions');
-   if(token)store.put({token,until:Date.now()+8*3600000},'developer');
+   if(token)store.put({token},'developer');
    else store.delete('developer');
   }catch{}
  }
@@ -33,12 +33,16 @@
   if(!db)return;
   try{
    const req=db.transaction('sessions').objectStore('sessions').get('developer');
+   await new Promise(resolve=>{
+   req.onerror=()=>resolve();
    req.onsuccess=()=>{
+    resolve();
     const item=req.result;
     if(epoch!==sessionEpoch||currentRole()!=='developer'||!item)return;
-    if(item.until<=Date.now()){remember(null);return;}
+    
     window.vehicleCardSharing.setSession('developer',item.token,true);
    };
+   });
   }catch{}
  }
  function expire(owner){
@@ -75,14 +79,21 @@
   if(active&&active.owner!=='developer'&&e.isTrusted&&isCardField(e.target) && (e.target.isContentEditable || /^(INPUT|TEXTAREA)$/.test(e.target.tagName)))active.touched=true;
  },true);
  function cache(card){localStorage.setItem(card.key,JSON.stringify(card.draft));if(card.unsaved)localStorage.setItem(card.key+'_pending',JSON.stringify({snapshot:card.draft,version:card.version}));else localStorage.removeItem(card.key+'_pending');}
+ function revoke(token){
+  if(!token)return;
+  fetch((window.APP_SERVER_URL||'https://pmm-server.onrender.com')+'/api/vehicle-cards/logout',{
+   method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({session:token}),keepalive:true
+  }).then(r=>{if(!r.ok)throw Error();}).catch(()=>window.alert?.('На цьому пристрої виконано вихід. Сервер не підтвердив завершення сесії.'));
+ }
  async function request(card,action,fields={}){
+  if(card.owner==='developer'&&!sessions.has('developer'))await restore();
   const session=card.owner==='user'?undefined:sessions.get(card.owner)||sessions.get('developer');
   if(card.owner!=='user'&&!session&&action!=='read')throw Error('Очікує входу Розробника.');
   const base=window.APP_SERVER_URL||'https://pmm-server.onrender.com';
   const response=await fetch(base+'/api/vehicle-cards/'+encodeURIComponent(card.id)+'/'+encodeURIComponent(card.period),{
    method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,session,viewRole:card.owner,includeDeveloperView:action==='read'&&(!session||card.owner!=='developer'),...fields}),signal:AbortSignal.timeout(20000)});
   if(response.status===401&&session&&action==='read'&&card.owner!=='developer'){if(session===sessions.get(card.owner))expire(card.owner);return request({...card,owner:'user'},'read');}
-  if(response.status===401&&session===sessions.get(card.owner)){expire(card.owner);if(card.owner==='developer')throw Error('Сесія завершилась. Увійдіть для синхронізації картки.');}
+  if(response.status===401&&session===sessions.get(card.owner)){expire(card.owner);if(card.owner==='developer')throw Error('Сервер не підтвердив доступ до картки.');}
   if(!response.ok){const error=Error(response.status===409?'Інший користувач цієї ролі змінив картку. Локальні зміни збережено; потрібно звірити версії.':'Не вдалося синхронізувати картку. Ваші зміни залишилися на цьому пристрої.');error.conflict=response.status===409;throw error;}
   return response.json();
  }
@@ -193,7 +204,7 @@
      method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({session,device:deviceId,cards:batch,calculator,since:revision}),signal:AbortSignal.timeout(45000)});
     if(!valid())return;
     if(response.status===401){if(session===sessions.get('developer'))expire('developer');showLibrary({});showCalculators({});revision='';firstSync=true;}
-    if(!response.ok)throw Error(response.status===401?'Увійдіть повторно як Розробник':'Синхронізація недоступна. Локальні дані збережено.');
+    if(!response.ok)throw Error(response.status===401?'Сервер не підтвердив доступ.':'Синхронізація недоступна. Локальні дані збережено.');
     result=await response.json();
     if(!valid())return;
    }while(candidates.length||backups.length);
@@ -370,7 +381,8 @@
     if(!snapshot)throw Error('Дочекайтеся завантаження картки й повторіть.');
     card.preview=false;card.draft=snapshot;card.unsaved=true;cache(card);
     await pending;
-    if(!sessions.has('developer'))throw Error('Увійдіть повторно як Розробник і повторіть перенесення.');
+    await restore();
+    if(!sessions.has('developer'))throw Error('Сервер не підтвердив доступ. Картку збережено локально.');
     const result=await request(card,'transfer',{snapshot,note});
     if(!result.transferred)throw Error('Сервер не підтвердив перенесення.');
     card.version=result.version;card.ready=true;card.conflict=false;
@@ -384,7 +396,7 @@
   calculatorChanged(){if(currentRole()==='developer'){calcDirty=true;scheduleLibrary(1200);}},
   reportKey(id,p){return currentRole()==='developer' && localStorage.getItem(key(id,p,'developer')) ? key(id,p,'developer') : 'isolated_car_routes_'+p+'_'+id;},
   storageKey:(id,p)=>key(id,p,currentRole()),
-  setSession(owner,token,restored=false){if(owner==='developer'){sessionEpoch++;if(!restored)remember(token);}if(typeof token==='string'&&token)sessions.set(owner,token);else sessions.delete(owner);try{sessionStorage.setItem(sessionKey,JSON.stringify(Object.fromEntries(sessions)));}catch{}if(owner==='developer'){resetLibrary();status.textContent='';status.hidden=true;}if(token&&owner===role&&active){if(owner==='developer'&&!active.preview&&activity(active.draft))active.publish=true;fetchCard(active);}},
+  setSession(owner,token,restored=false){if(owner==='developer'){sessionEpoch++;if(!restored){if(!token)revoke(sessions.get(owner));remember(token);}}if(typeof token==='string'&&token)sessions.set(owner,token);else sessions.delete(owner);try{sessionStorage.setItem(sessionKey,JSON.stringify(Object.fromEntries(sessions)));}catch{}if(owner==='developer'){resetLibrary();status.textContent='';status.hidden=true;}if(token&&owner===role&&active){if(owner==='developer'&&!active.preview&&activity(active.draft))active.publish=true;fetchCard(active);}},
   refreshRole(){restore();const next=currentRole();if(role===next){if(panel)panel.hidden=next!=='developer';return;}role=next;resetLibrary();active=null;cards.clear();controls.replaceChildren();status.textContent='';status.hidden=true;redraw();},
   read(id,period){if(role!==currentRole())this.refreshRole();const name=key(id,period);
    if(active?.key!==name){active=cards.get(name);if(active&&role!=='developer'){active.personal=false;active.touched=false;active.draft=active.original??local(name);}if(!active){const queued=local(name+'_pending');active={id,period,key:name,owner:role,draft:queued?.snapshot??local(name),version:queued?.version,unsaved:Boolean(queued),ready:false};cards.set(name,active);}status.hidden=true;status.textContent='';fetchCard(active);}
@@ -410,7 +422,8 @@
  window.addEventListener?.('online',()=>{restore();onSharedUpdate();});
  window.addEventListener?.('focus',restore);
  window.addEventListener?.('storage',e=>{if(e.key==='isDeveloperLoggedIn'&&e.newValue==='false')expire('developer');});
- if(sessions.has('developer')&&currentRole()==='developer')remember(sessions.get('developer'));
+ if(localStorage.getItem('isDeveloperLoggedIn')==='false')expire('developer');
+ else if(sessions.has('developer')&&currentRole()==='developer')remember(sessions.get('developer'));
  else restore();
  setInterval(()=>{if(!document.hidden&&active&&currentRole()===active.owner)fetchCard(active);},5000);
 })();
