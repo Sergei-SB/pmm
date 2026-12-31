@@ -13,12 +13,25 @@ function sharedPreview(source?: Snapshot | null) {
   if (!source?.topFields || !Array.isArray(source.rows)) return null;
   const scalar = (v:unknown) => typeof v==='string'||typeof v==='number' ? v : '';
   const fields=['fuelStart','fuelReceived','fuelSpent','savedFuelLeft','adblueStart','adblueReceived','savedAdblueLeft','odo1','odo2','armoredBzDistance','gyurzaBzKm'];
-  const topFields=Object.fromEntries(fields.filter(k=>source.topFields[k]!=null).map(k=>[k,scalar(source.topFields[k])]));
-  const rows=source.rows.map((row:any)=>({
-    name:scalar(row?.name),time:scalar(row?.time),routeDay:scalar(row?.routeDay),
-    inputs:Array.isArray(row?.inputs)?row.inputs.slice(0,10).map(scalar):[],
-    driverOdometer:scalar(row?.driverOdometer),driverManualTotal:scalar(row?.driverManualTotal),km:scalar(row?.km)
-  }));
+  const topFields: Record<string, string | number | boolean> = Object.fromEntries(fields.filter(k=>source.topFields[k]!=null).map(k=>[k,scalar(source.topFields[k])]));
+  for(const field of ['armoredBzManual','gyurzaBzManual']){
+    if(typeof source.topFields[field]==='boolean')topFields[field]=source.topFields[field] as boolean;
+  }
+  const rows=source.rows.map((row:any)=>{
+    const reading=scalar(row?.driverOdometer);
+    const day=scalar(row?.routeDay);
+    const manual=scalar(row?.driverManualTotal);
+    return {
+      name:scalar(row?.name),time:scalar(row?.time),
+      ...(String(day).trim()?{routeDay:day}:{}),
+      inputs:Array.isArray(row?.inputs)?row.inputs.slice(0,10).map(scalar):[],
+      // Absence is significant. A fabricated empty manual value can replace
+      // an otherwise complete route total when the receiving card calculates.
+      ...(String(reading).trim()?{driverOdometer:reading}:{}),
+      ...(String(reading).trim() && row?.driverManualTotal != null?{driverManualTotal:manual}:{}),
+      ...(row?.km != null?{km:scalar(row.km)}:{})
+    };
+  });
   return {topFields,rows};
 }
 

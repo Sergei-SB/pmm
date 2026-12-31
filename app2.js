@@ -293,7 +293,8 @@ function getSavedCardRouteRows(rows, daily) {
     if (!Array.isArray(rows)) return [];
     const isBlankStarter = row => {
         if (!row || row.name !== 'Виконання БЗ Харків' || row.time !== '8:30' ||
-            row.trailer || row.driverOdometer != null || row.driverManualTotal != null) return false;
+            row.trailer || String(row.driverOdometer ?? '').trim() ||
+            String(row.driverManualTotal ?? '').trim()) return false;
         const inputs = row.inputs;
         if (!Array.isArray(inputs) || ![8, 10].includes(inputs.length)) return false;
         return inputs[0] === row.name && inputs[1] === row.time &&
@@ -309,6 +310,21 @@ function getSavedCardRouteRows(rows, daily) {
         return [];
     }
     return rows;
+}
+
+function restoreSavedRouteDriverState(row, saved) {
+    // The saved total in inputs[5] is authoritative for a manually entered row.
+    // Older server previews supplied empty placeholders for optional driver
+    // fields. Treat those as absent, not as a command to erase the route total.
+    const reading = (typeof saved.driverOdometer === 'string' || typeof saved.driverOdometer === 'number')
+        ? String(saved.driverOdometer).trim() : '';
+    delete row.dataset.driverOdometer;
+    delete row.dataset.driverManualTotal;
+    if (!reading) return;
+    row.dataset.driverOdometer = reading;
+    if (typeof saved.driverManualTotal === 'string' || typeof saved.driverManualTotal === 'number') {
+        row.dataset.driverManualTotal = String(saved.driverManualTotal);
+    }
 }
 
 function resolveCardPeriodCarry(previous, current, previousPeriod) {
@@ -389,12 +405,7 @@ function loadCarDataForActivePeriod() {
                         lastRow.dataset.routeLockId = rData.routeLock.id;
                         lastRow.dataset.routeLockBy = rData.routeLock.by;
                     }
-                    if (lastRow && (typeof rData.driverOdometer === 'string' || typeof rData.driverOdometer === 'number')) {
-                        lastRow.dataset.driverOdometer = String(rData.driverOdometer);
-                    }
-                    if (lastRow && typeof rData.driverManualTotal === 'string') {
-                        lastRow.dataset.driverManualTotal = rData.driverManualTotal;
-                    }
+                    if (lastRow) restoreSavedRouteDriverState(lastRow, rData);
                     if (lastRow && Array.isArray(rData.inputs)) {
                         const inputs = lastRow.querySelectorAll('input');
                         rData.inputs.forEach((val, idx) => {
