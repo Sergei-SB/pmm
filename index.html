@@ -662,6 +662,11 @@ var LZString=function(){function o(o,r){if(!t[o]){t[o]={};for(var n=0;n<o.length
                         <tr data-permission-key="card_spec_consumption" data-permission-name="Витрата палива на л/100 км" data-permission-group="card"><td>Витрата палива на л/100 км</td><td id="spec-consumption">—</td></tr>
                         <tr id="adblue-rate-row" hidden style="display:none"><td><label for="vehicle-adblue-rate">Використання AdBlue</label></td><td><input id="vehicle-adblue-rate" disabled type="text" inputmode="decimal" style="width:85px;text-align:center" title="Частка від витрати пального. 0,05 = 5%" placeholder="0,05"></td></tr>
                     </table>
+                    <button id="vehicle-age-markup-toggle" type="button" class="action-btn" hidden disabled style="display:none;margin:18px 0 0 8px;padding:8px 12px;border:0;border-radius:4px;color:white;font-size:13px;font-weight:bold;cursor:pointer" title="Вимкнути або відновити автоматичну вікову надбавку для цього автомобіля">Прибрати надбавку</button>
+                    <style>
+                        html:not(.registry-developer) #vehicle-age-markup-toggle, #vehicle-age-markup-toggle[hidden] { display:none !important; }
+                        @media print { #vehicle-age-markup-toggle { display:none !important; } }
+                    </style>
                 </div>
             </div>
         </section>
@@ -1053,7 +1058,7 @@ var LZString=function(){function o(o,r){if(!t[o]){t[o]={};for(var n=0;n<o.length
     <script src="driver_routes.js?v=20261226-mile-one"></script>
     <script src="route_trailer.js?v=20261226-mile-one"></script>
     <script src="daily_routes.js?v=20261231-adblue"></script>
-    <script src="app.js?v=20261231-refills"></script>
+    <script src="app.js?v=20270101-age-markup"></script>
     <script src="card_sharing.js?v=20261231-both8"></script>
     <script src="app2.js?v=20261231-routes9"></script>
     <script src="aggregates_calc.js?v=20261228-search2"></script>

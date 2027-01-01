@@ -264,7 +264,7 @@ function loadCarsModifications() {
                 'vehicleType', 'category', 'subdivision', 'consumption',
                 'fuelType', 'year', 'transmission', 'tankCapacity', 'drive',
                 'emptyWeight', 'totalWeight', 'gears', 'engineVolume', 'kw',
-                'hasAdBlue', 'adBlueRate', 'isMiles', 'formulas', 'destroyDate', 'destroyTime', 'destroyLocation',
+                'hasAdBlue', 'adBlueRate', 'ageMarkupDisabled', 'isMiles', 'formulas', 'destroyDate', 'destroyTime', 'destroyLocation',
                 'summerTyres', 'winterTyres'
             ];
             carsData.forEach(car => {
@@ -324,6 +324,7 @@ function saveCarsModificationsToStorage() {
             engineVolume: car.engineVolume,
             kw: car.kw,
             hasAdBlue: car.hasAdBlue,
+            ageMarkupDisabled: car.ageMarkupDisabled,
             isMiles: car.isMiles,
             formulas: car.formulas,
             destroyDate: car.destroyDate,
@@ -661,6 +662,8 @@ function syncRegistryDeveloperVisibility() {
         : (typeof currentRole !== 'undefined' ? currentRole : (window.currentRole || 'user'));
     const isDev = role === 'developer';
     document.documentElement.classList.toggle('registry-developer', isDev);
+    const currentCar = (typeof carsData !== 'undefined' && Array.isArray(carsData) && typeof currentCarId !== 'undefined') ? carsData.find(car => Number(car.id) === Number(currentCarId)) : null;
+    renderVehicleAgeMarkupControl(currentCar);
     window.refreshDeveloperNotesBell?.();
     document.documentElement.classList.toggle('registry-admin-columns', isDev || role === 'admin');
     // A hidden category filter must never leave other roles with an incomplete fleet.
@@ -1014,6 +1017,44 @@ function getCarCategoryDisplayName(car) {
     return car.category || 'Легкові автомобілі';
 }
 window.getCarCategoryDisplayName = getCarCategoryDisplayName;
+
+function vehicleAgeMarkup(car, currentOdo) {
+    if (car?.ageMarkupDisabled === true) return {percent: 0, description: ''};
+    if (currentOdo >= 400000) return {percent: 9, description: '9% для а/м віком від 14 рок. або пробігом понад 400т.км'};
+    if (currentOdo >= 250000) return {percent: 7, description: '7% для а/м віком від 11 рок. або пробігом понад 250т.км'};
+    if (currentOdo >= 150000) return {percent: 5, description: '5% для а/м віком від 8 рок. або пробігом понад 150т.км'};
+    return {percent: 0, description: ''};
+}
+
+function renderVehicleAgeMarkupControl(car) {
+    const button = document.getElementById('vehicle-age-markup-toggle');
+    if (!button) return;
+    const allowed = !!car && isRegistryDeveloper();
+    button.hidden = !allowed;
+    button.disabled = !allowed;
+    button.style.display = allowed ? 'inline-block' : 'none';
+    if (!allowed) { button.onclick = null; return; }
+    const off = car.ageMarkupDisabled === true;
+    button.textContent = off ? 'Додати надбавку' : 'Прибрати надбавку';
+    button.style.backgroundColor = off ? '#27ae60' : '#c0392b';
+    button.setAttribute('aria-pressed', String(!off));
+    button.onclick = () => {
+        if (!isRegistryDeveloper() || Number(currentCarId) !== Number(car.id)) return;
+        const disabled = car.ageMarkupDisabled !== true;
+        try {
+            const key = 'cars_modifications_data';
+            const mods = JSON.parse(localStorage.getItem(key) || '{}');
+            if (!mods || typeof mods !== 'object' || Array.isArray(mods)) throw Error('Invalid vehicle properties');
+            mods[car.id] = {...mods[car.id], ageMarkupDisabled: disabled};
+            localStorage.setItem(key, JSON.stringify(mods));
+        } catch (_) {
+            alert('Не вдалося зберегти налаштування надбавки.');
+            return;
+        }
+        car.ageMarkupDisabled = disabled;
+        updateRouteTotals();
+    };
+}
 
 function renderVehicleAdBlueRate(car) {
     const row = document.getElementById('adblue-rate-row');
@@ -1430,23 +1471,8 @@ function updateRouteTotals(renderRestoredDays = false) {
         presetGroupContainer.innerHTML = presetButtonsHtml;
     }
 
-    let markupPercent = 0;
-    let descriptionText = "";
-
-    if (currentOdo >= 400000) {
-        markupPercent = 9;
-        descriptionText = "9% для а/м віком від 14 рок. або пробігом понад 400т.км";
-    } else if (currentOdo >= 250000) {
-        markupPercent = 7;
-        descriptionText = "7% для а/м віком від 11 рок. або пробігом понад 250т.км";
-    } else if (currentOdo >= 150000) {
-        markupPercent = 5;
-        descriptionText = "5% для а/м віком від 8 рок. або пробігом понад 150т.км";
-    } else {
-        markupPercent = 0;
-        descriptionText = "";
-    }
-
+    const {percent: markupPercent, description: descriptionText} = vehicleAgeMarkup(car, currentOdo);
+    renderVehicleAgeMarkupControl(car);
     let baseRate = baseConsumption * (1 + markupPercent / 100);
 
     const hmmwvResult = group === 'gyurza' ? calculateGyurzaFuel(totalKm, window._gyurzaBzKm) : ['hmmwv','новатор'].includes(group) ? calculateHmmwvFuel(totalKm, baseConsumption, !armoredKm, window._armoredBzDistance, car) : null;
