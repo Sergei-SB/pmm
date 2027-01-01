@@ -1082,7 +1082,7 @@
                 setStatus('offline');
                 if(failLoudly)throw new Error('Не вдалося отримати номери зі спільної бази. Перевірте інтернет і повторіть пошук.');
             })
-            .then(function () {
+            .finally(function () {
                 pullInFlight = false;
                 pullSharedEvent();
             });
@@ -1510,7 +1510,7 @@
     window.pmmResolveRegistryNumber = async function (item, correction) {
         const key = 'user_cars_database_v2';
         if (getRole() !== 'developer') throw new Error('Потрібен доступ Розробника.');
-        if (manualBackupInProgress || pushInFlight || pullInFlight || awaitingFirstPull) throw new Error('Триває синхронізація. Повторіть після завершення.');
+        if (manualBackupInProgress) throw new Error('Триває інша ручна операція. Повторіть після завершення.');
         const p = pending[key];
         const matches = registryNumberCorrections(item);
         const selected = matches.find(r=>String(r.localId)===String(correction.localId) &&
@@ -1518,13 +1518,28 @@
         if (!selected || !p || !p.blocked || p.deleted || p.value!==item.local.value ||
             localGet(key)!==p.value) throw new Error('Дані змінилися. Оновіть перевірку.');
         if (typeof window.archiveLocalSiteChange!=='function') throw new Error('Історія змін недоступна.');
-        pushInFlight = true;
+        // Reserve the next mutation slot before waiting. Polling cannot start
+        // another request ahead of this explicitly selected correction.
+        manualBackupInProgress = true;
+        let ownPush = false;
         try {
+            const deadline=Date.now()+60000;
+            while (pullInFlight || pushInFlight) {
+                if (Date.now()>deadline) throw new Error('Сервер не завершив фоновий запит. Повторіть після оновлення сторінки.');
+                await new Promise(resolve=>setTimeout(resolve,100));
+            }
+            if (pending[key]!==p || p.value!==item.local.value || localGet(key)!==p.value || getRole()!=='developer')
+                throw new Error('Локальні дані змінилися. Оновіть перевірку.');
+            pushInFlight = ownPush = true;
             const check = await fetchWithTimeout(SERVER_URL+'/api/shared-state',{cache:'no-store'},PULL_TIMEOUT_MS);
             if (!check.ok) throw new Error('Сервер недоступний.');
             const fresh = (await check.json()).keys?.[key];
-            if (!fresh || fresh.deleted || fresh.rev!==item.remote.rev || fresh.value!==item.remote.value)
-                throw new Error('Серверні дані оновилися. Оновіть перевірку та повторіть.');
+            if (!fresh || fresh.deleted || typeof fresh.value!=='string')
+                throw new Error('Серверні дані недоступні.');
+            const stillValid=registryNumberCorrections(Object.assign({},item,{remote:fresh})).some(r=>
+                String(r.localId)===String(selected.localId) && String(r.serverId)===String(selected.serverId) &&
+                r.from===selected.from && r.to===selected.to);
+            if (!stillValid) throw new Error('Вибраний запис на сервері змінився. Оновіть перевірку.');
             const rows = JSON.parse(fresh.value);
             const value = JSON.stringify(rows.map(row=>String(row.id)===String(selected.serverId)
                 ? Object.assign({},row,{plate:selected.to}) : row));
@@ -1548,7 +1563,7 @@
             // Preserve the blocked local record, including its own ID and all
             // associated history. Do not choose either registry wholesale.
             return {correctedNumber:selected.to};
-        } finally {pushInFlight=false;pullSharedEvent();}
+        } finally {if(ownPush)pushInFlight=false;manualBackupInProgress=false;pullSharedEvent();}
     };
 
     window.resolvePmmSyncConflict = async function (item, choice) {
