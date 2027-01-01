@@ -11,6 +11,116 @@
 let activeCarPeriod = getDefaultPeriodByCurrentDate();
 let isRestoringState = false;
 let loadedCarRouteKey = null;
+const openingOverrideFields = {
+    fuelStart: {input: 'fuel-start', button: 'opening-fuel-edit', label: 'Редагувати початковий залишок пального'},
+    odo1: {input: 'odo-1', button: 'opening-odo-edit', label: 'Редагувати початковий одометр'}
+};
+let openingOverrideEdit = null;
+
+function isOpeningOverrideDeveloper() {
+    return (window.getCurrentAppRole?.() ?? window.currentRole ?? 'user') === 'developer';
+}
+
+function validOpeningOverride(value) {
+    const text = String(value ?? '').trim();
+    return /^\d+(?:[.,]\d+)?$/.test(text) && Number.isFinite(Number(text.replace(',', '.'))) &&
+        Number(text.replace(',', '.')) <= Number.MAX_SAFE_INTEGER;
+}
+
+function refreshOpeningOverrideControls() {
+    const developer = isOpeningOverrideDeveloper();
+    for (const [field, spec] of Object.entries(openingOverrideFields)) {
+        const input = document.getElementById(spec.input), button = document.getElementById(spec.button);
+        if (!input || !button) continue;
+        const editing = developer && openingOverrideEdit?.field === field && openingOverrideEdit.key === loadedCarRouteKey;
+        const manual = developer && input.dataset.manualOpening === 'true';
+        const ready = Boolean(loadedCarRouteKey && typeof currentCarId !== 'undefined' && currentCarId &&
+            isLoadedCarRoute(currentCarId, activeCarPeriod) && !isRestoringState);
+        button.hidden = !developer;
+        button.disabled = !ready || input.disabled;
+        button.setAttribute('aria-pressed', String(Boolean(editing)));
+        button.classList.toggle('opening-override-saved', manual);
+        button.title = spec.label + (manual ? ' (збережено вручну)' : '');
+        input.classList.toggle('opening-override-highlight', Boolean(editing || manual));
+        input.closest('td')?.classList.toggle('opening-override-highlight', Boolean(editing || manual));
+        if (developer) input.readOnly = !editing;
+    }
+}
+
+function finishOpeningOverride(cancel = false, save = true) {
+    const edit = openingOverrideEdit;
+    if (!edit) return;
+    openingOverrideEdit = null;
+    const spec = openingOverrideFields[edit.field], input = document.getElementById(spec.input);
+    if (!input || !isOpeningOverrideDeveloper() || edit.key !== loadedCarRouteKey) {
+        refreshOpeningOverrideControls(); return;
+    }
+    const invalid = !validOpeningOverride(input.value);
+    const changed = !cancel && !invalid && edit.dirty;
+    if (!changed) input.value = edit.original;
+    else {
+        input.value = input.value.trim();
+        input.dataset.manualOpening = 'true';
+        delete input.dataset.carryPeriod;
+        delete input.dataset.carryValue;
+        if (edit.field === 'odo1') {
+            const car = typeof carsData !== 'undefined' && carsData.find(c => Number(c.id) === Number(currentCarId));
+            if (document.getElementById('odo-2')?.dataset.trailerDistance !== undefined ||
+                (car && typeof getTowedVehicleCategory === 'function' && getTowedVehicleCategory(car)))
+                input.dataset.trailerBaseEdited = 'true';
+        }
+    }
+    input.removeAttribute('aria-invalid');
+    refreshOpeningOverrideControls();
+    if (!cancel && invalid && edit.dirty) {
+        const button = document.getElementById(spec.button);
+        button.title = 'Некоректне значення: введіть невід’ємне число. Попереднє значення збережено.';
+        button.setAttribute('aria-label', button.title);
+    }
+    if (typeof updateRouteTotals === 'function') updateRouteTotals();
+    if (changed && save) saveCarRoutesForPeriod(activeCarPeriod, currentCarId, true);
+}
+
+function beginOpeningOverride(field) {
+    const spec = openingOverrideFields[field];
+    if (!spec || !isOpeningOverrideDeveloper() || isRestoringState || !loadedCarRouteKey ||
+        typeof currentCarId === 'undefined' || !isLoadedCarRoute(currentCarId, activeCarPeriod)) return;
+    if (openingOverrideEdit) finishOpeningOverride();
+    const input = document.getElementById(spec.input);
+    if (!input || input.disabled) return;
+    openingOverrideEdit = {field, key: loadedCarRouteKey, original: input.value, dirty: false};
+    document.getElementById(spec.button).setAttribute('aria-label', spec.label);
+    refreshOpeningOverrideControls();
+    input.focus(); input.select();
+}
+
+function initOpeningOverrideControls() {
+    for (const [field, spec] of Object.entries(openingOverrideFields)) {
+        const input = document.getElementById(spec.input), button = document.getElementById(spec.button);
+        if (!input || !button) continue;
+        button.addEventListener('click', () => beginOpeningOverride(field));
+        input.addEventListener('input', event => {
+            if (openingOverrideEdit?.field !== field || !isOpeningOverrideDeveloper()) return;
+            // A partly typed number must never enter the autosave or carry path.
+            event.stopImmediatePropagation();
+            openingOverrideEdit.dirty = true;
+            if (validOpeningOverride(input.value)) {
+                input.removeAttribute('aria-invalid');
+                if (typeof updateRouteTotals === 'function') updateRouteTotals();
+            } else input.setAttribute('aria-invalid', 'true');
+        });
+        input.addEventListener('blur', () => {
+            if (openingOverrideEdit?.field === field) finishOpeningOverride();
+        });
+        input.addEventListener('keydown', event => {
+            if (openingOverrideEdit?.field !== field || !['Enter','Escape'].includes(event.key)) return;
+            event.preventDefault();
+            if (event.key === 'Escape') finishOpeningOverride(true);
+            input.blur();
+        });
+    }
+    refreshOpeningOverrideControls();
+}
 
 function getDefaultPeriodByCurrentDate() {
     const now = new Date();
@@ -340,7 +450,7 @@ function resolveCardPeriodCarry(previous, current, previousPeriod) {
         (row.inputs?.length > 8 && row.inputs.slice(7, 9).some(value => evaluateExpression(value) !== 0)));
     // Repair the old empty-period clone only when all duplicated balances match.
     // An independent receipt or a period with recorded driving is retained.
-    const clonedEmptyPeriod = Boolean(current && noActivity &&
+    const clonedEmptyPeriod = Boolean(current && noActivity && !top.manualOpening?.fuelStart && !top.manualOpening?.odo1 &&
         equal(top.odo1, before.odo2) && equal(top.odo2, before.odo2) &&
         equal(top.fuelStart, before.fuelStart) && equal(top.fuelReceived, before.fuelReceived) &&
         evaluateExpression(before.fuelSpent) !== 0 && evaluateExpression(top.fuelSpent) === 0 &&
@@ -356,6 +466,7 @@ function resolveCardPeriodCarry(previous, current, previousPeriod) {
         ['adblueStart','savedAdblueLeft','savedAdblueLeft'],
         ['odo1','odo2','odo2']
     ]) {
+        if (top.manualOpening?.[opening] === true) continue;
         const value = before[source];
         if (value === '' || value == null) continue;
         const marker = top.carry?.[opening];
@@ -372,6 +483,7 @@ function resolveCardPeriodCarry(previous, current, previousPeriod) {
 
 function loadCarDataForActivePeriod() {
     loadedCarRouteKey = null;
+    openingOverrideEdit = null;
     if (typeof currentCarId === 'undefined' || !currentCarId) return;
     isRestoringState = true;
 
@@ -483,6 +595,8 @@ function loadCarDataForActivePeriod() {
         const marker = periodData?.topFields?.carry?.[field];
         if (marker) { element.dataset.carryPeriod = marker.period; element.dataset.carryValue = String(marker.value); }
         else { delete element.dataset.carryPeriod; delete element.dataset.carryValue; }
+        if (periodData?.topFields?.manualOpening?.[field] === true) element.dataset.manualOpening = 'true';
+        else delete element.dataset.manualOpening;
     }
     const odo1El = document.getElementById('odo-1');
     if (odo1El) {
@@ -547,6 +661,7 @@ function loadCarDataForActivePeriod() {
 
     loadedCarRouteKey = dataKey;
     isRestoringState = false;
+    refreshOpeningOverrideControls();
 }
 
 // Обгортка: гарантує повернення isRestoringState у false навіть при помилці
@@ -585,6 +700,7 @@ function writeCarRouteSnapshot(dataKey, topFields, rowsData) {
 
 function saveCarRoutesForPeriod(periodToSave, carIdToSave, isManualSave = false) {
     if (isRestoringState) return;
+    if (openingOverrideEdit) return; // finishOpeningOverride commits the complete number, not its intermediate text.
     const targetCarId = carIdToSave || (typeof currentCarId !== 'undefined' ? currentCarId : null);
     if (!targetCarId) return;
 
@@ -647,6 +763,10 @@ function saveCarRoutesForPeriod(periodToSave, carIdToSave, isManualSave = false)
     };
     for (const [field, id] of [['fuelStart','fuel-start'],['adblueStart','adblue-start'],['odo1','odo-1']]) {
         const element = document.getElementById(id);
+        if (isOpeningOverrideDeveloper() && openingOverrideFields[field] && element?.dataset?.manualOpening === 'true') {
+            (topFields.manualOpening ||= {})[field] = true;
+            continue;
+        }
         if (element?.dataset?.carryPeriod && element.value === element.dataset.carryValue) {
             (topFields.carry ||= {})[field] = {period: element.dataset.carryPeriod, value: element.value};
         }
@@ -698,6 +818,7 @@ function saveCarRoutesForPeriod(periodToSave, carIdToSave, isManualSave = false)
                     // When it only carries a balance, advance the two readings together.
                     if (hasRoutes) return;
                     function carryBalance(start, end, value) {
+                        if (next.manualOpening?.[start] === true) return;
                         const opening = next[start] ?? '';
                         const closing = next[end] ?? '';
                         if (value === '' || (closing !== '' &&
@@ -743,6 +864,7 @@ document.addEventListener('input', function(e) {
 });
 
 document.addEventListener("DOMContentLoaded", () => {
+    initOpeningOverrideControls();
     initCardPeriodsSelect();
     hookIntoLoadCarCard();
     setTimeout(() => {

@@ -730,6 +730,7 @@ window.updateRoleUI = function() {
         input.style.cursor = canEditRoutes ? '' : 'not-allowed';
     });
     if (typeof applyRouteRowLocks === 'function') applyRouteRowLocks(canEditRoutes);
+    if (typeof refreshOpeningOverrideControls === 'function') refreshOpeningOverrideControls();
 
     // [ДЕТАЛЬНА КАРТКА АВТО (ТТХ ТА ДОКУМЕНТИ)]
     const canEditDetails = isDev || window.canRoleEdit(role, 'car_details');

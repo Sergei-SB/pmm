@@ -258,6 +258,9 @@
  let visibleDrafts={},variants={};
  function richerThan(base,next){
   if(!base?.topFields||!next?.topFields)return false;
+  // A deliberately corrected opening is authoritative even when it is zero.
+  if(['fuelStart','odo1'].some(k=>base.topFields.manualOpening?.[k]===true &&
+     (next.topFields.manualOpening?.[k]!==true||String(base.topFields[k])!==String(next.topFields[k]))))return false;
   const filled=v=>v!=null&&String(v).trim()!==''&&!/^0+([.,]0+)?$/.test(String(v).trim());
   const trips=c=>filled(c.topFields.fuelSpent)||c.rows?.some(r=>filled(r?.driverOdometer)||filled(r?.driverManualTotal)||r?.inputs?.slice(2,6).some(filled));
   return !trips(base)&&trips(next)&&['fuelReceived','fuelStart','adblueReceived','adblueStart','odo1','odo2','oilReceived','washerReceived'].every(k=>!filled(base.topFields[k])||String(base.topFields[k])===String(next.topFields[k]));

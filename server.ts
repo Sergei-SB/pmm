@@ -674,6 +674,8 @@ async function startServer(): Promise<void> {
       }
       function completes(base:Card,next:Card){
         if(hasTrips(base)||!hasTrips(next))return false;
+        if(['fuelStart','odo1'].some(k=>asObject(base.topFields.manualOpening)[k]===true &&
+          (asObject(next.topFields.manualOpening)[k]!==true || String(base.topFields[k])!==String(next.topFields[k]))))return false;
         return ['fuelReceived','fuelStart','adblueReceived','adblueStart','odo1','odo2','oilReceived','washerReceived'].every(k=>
           !filled(base.topFields[k])||String(base.topFields[k])===String(next.topFields[k]));
       }
