@@ -96,6 +96,27 @@
         node('p', 'Порівняйте обидві версії. Різні дані не замінюються автоматично. Перед вибором обидві версії записуються в історію цього браузера.', dialog);
         var message = node('p', '', dialog);
         message.setAttribute('role', 'status');
+        if (typeof window.getCurrentAppRole==='function' && window.getCurrentAppRole()==='developer' && typeof window.pmmRepairServerRegistryNumber==='function') {
+            const repair=node('details',undefined,dialog);
+            node('summary','Уточнити номер одного автомобіля на сервері',repair);
+            node('p','Лише для запису з тимчасовим номером NEW. VIN і модель мають точно збігатися; решта реєстру та звіти не змінюються.',repair);
+            const fields={};
+            for(const [key,label] of [['vin','VIN'],['model','Модель'],['from','Старий номер NEW'],['to','Новий номер']]) {
+                const field=node('label',label+' ',repair);field.style.cssText='display:inline-flex;flex-direction:column;gap:4px;margin:5px;';
+                const input=node('input',undefined,field);input.type='text';input.id='registry-repair-'+key;input.autocomplete='off';fields[key]=input;
+            }
+            const save=node('button','Підтвердити уточнення номера',repair);save.type='button';
+            const result=node('p','',repair);result.setAttribute('role','status');
+            save.onclick=async function(){
+                save.disabled=true;result.textContent='Перевіряю та записую один номер на сервері…';
+                try{
+                    const request=Object.fromEntries(Object.entries(fields).map(([key,input])=>[key,input.value]));
+                    const response=await window.pmmRepairServerRegistryNumber(request);
+                    result.style.color='#166534';result.textContent='Сервер підтвердив номер: '+response.correctedNumber+' (ID '+response.serverId+').';
+                }catch(error){result.style.color='#b91c1c';result.textContent=error.message;}
+                finally{save.disabled=false;}
+            };
+        }
         var content = node('div', undefined, dialog);
         var refresh = node('button', 'Оновити перевірку', dialog);
         refresh.type = 'button';

@@ -1507,6 +1507,68 @@
         } catch (_) { return []; }
     }
     window.pmmRegistryNumberCorrections = registryNumberCorrections;
+    // Explicit developer repair of a server placeholder by unique VIN. This
+    // does not require the browser which originally created the pending row.
+    function registryServerNumberPlan(keys, request) {
+        const registry='user_cars_database_v2', properties='cars_modifications_data';
+        const norm=x=>String(x??'').trim().toUpperCase().replace(/\s+/g,'');
+        const normPlate=x=>norm(x).replace(/[АВЕКМНОРСТХІ]/g,ch=>({'А':'A','В':'B','Е':'E','К':'K','М':'M','Н':'H','О':'O','Р':'P','С':'C','Т':'T','Х':'X','І':'I'})[ch]);
+        const vin=norm(request.vin), old=String(request.from??'').trim(), plate=String(request.to??'').trim(), model=norm(request.model);
+        if(!/^[A-Z0-9]{17}$/.test(vin)||!/^NEW\s*\d+$/i.test(old)||!plate||!model||/^NEW\s*\d+$/i.test(plate)||plate.length>60)
+            throw new Error('Вкажіть точний VIN, модель, старий номер NEW та новий номер.');
+        const base=keys[registry], mod=keys[properties];
+        if(!base||base.deleted) throw new Error('Реєстр на сервері недоступний.');
+        const rows=JSON.parse(base.value), mods=mod&&!mod.deleted?JSON.parse(mod.value):{};
+        if(!Array.isArray(rows)||!rows.every(r=>r&&r.id!=null)||new Set(rows.map(r=>String(r.id))).size!==rows.length||!mods||typeof mods!=='object'||Array.isArray(mods))
+            throw new Error('Неприпустимий формат реєстру. Зміни не записані.');
+        const matches=rows.filter(r=>norm(r.vin)===vin);
+        if(matches.length!==1) throw new Error('На сервері немає єдиного запису з цим VIN. Зміни не записані.');
+        const row=matches[0], overlay=mods[row.id]||{};
+        if(norm(row.model)!==model||(overlay.model!==undefined&&norm(overlay.model)!==model)||(overlay.vin!==undefined&&norm(overlay.vin)!==vin))
+            throw new Error('VIN або модель в характеристиках не збігаються. Зміни не записані.');
+        const valid=x=>normPlate(x)===normPlate(old)||normPlate(x)===normPlate(plate);
+        if(!valid(row.plate)||(overlay.plate!==undefined&&!valid(overlay.plate)))
+            throw new Error('Поточний номер відрізняється від очікуваного. Зміни не записані.');
+        if(rows.some(r=>r!==row&&(normPlate(r.plate)===normPlate(plate)||normPlate(mods[r.id]?.plate)===normPlate(plate)||norm(mods[r.id]?.vin)===vin)))
+            throw new Error('Новий номер або VIN вже належить іншому запису. Зміни не записані.');
+        const changes={};
+        if(row.plate!==plate) changes[registry]={value:JSON.stringify(rows.map(r=>r===row?{...r,plate}:r)),baseRev:Number(base.rev)||0,role:'developer'};
+        if(overlay.plate!==undefined&&overlay.plate!==plate) changes[properties]={value:JSON.stringify({...mods,[row.id]:{...overlay,plate}}),baseRev:Number(mod.rev)||0,role:'developer'};
+        return {changes,id:row.id,plate,model:row.model};
+    }
+    window.pmmRepairServerRegistryNumber=async function(request){
+        if(getRole()!=='developer') throw new Error('Потрібен доступ Розробника.');
+        if(manualBackupInProgress) throw new Error('Триває інша ручна операція.');
+        if(typeof window.archiveLocalSiteChange!=='function') throw new Error('Історія змін недоступна.');
+        manualBackupInProgress=true;
+        let ownPush=false;
+        async function read(){
+            const res=await fetchWithTimeout(SERVER_URL+'/api/shared-state',{cache:'no-store'},PULL_TIMEOUT_MS);
+            if(!res.ok) throw new Error('Сервер недоступний.');
+            return (await res.json()).keys||{};
+        }
+        try{
+            const deadline=Date.now()+60000;
+            while(pullInFlight||pushInFlight){
+                if(Date.now()>deadline) throw new Error('Фоновий запит не завершено.');
+                await new Promise(resolve=>setTimeout(resolve,100));
+            }
+            if(getRole()!=='developer') throw new Error('Потрібен доступ Розробника.');
+            pushInFlight=ownPush=true;
+            const keys=await read(), plan=registryServerNumberPlan(keys,request);
+            if(Object.keys(plan.changes).length){
+                for(const key of Object.keys(plan.changes)) await window.archiveLocalSiteChange('server-registry-number-correction',key,keys[key].value,plan.changes[key].value);
+                if(getRole()!=='developer') throw new Error('Потрібен доступ Розробника.');
+                const res=await fetchWithTimeout(SERVER_URL+'/api/shared-state',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({deviceId,role:'developer',changes:plan.changes,deletedKeys:[]})},PUSH_TIMEOUT_MS);
+                if(!res.ok) throw new Error('Сервер не підтвердив запис.');
+                const ack=await res.json();
+                if(!ack.ok) throw new Error('Сервер відхилив запис.');
+            }
+            const verified=await read(), after=registryServerNumberPlan(verified,request);
+            if(Object.keys(after.changes).length||String(after.id)!==String(plan.id)) throw new Error('Не всі зміни підтверджені сервером. Повторіть перевірку.');
+            return {correctedNumber:after.plate,serverId:after.id};
+        }finally{if(ownPush)pushInFlight=false;manualBackupInProgress=false;pullSharedEvent();}
+    };
     window.pmmResolveRegistryNumber = async function (item, correction) {
         const key = 'user_cars_database_v2';
         if (getRole() !== 'developer') throw new Error('Потрібен доступ Розробника.');
