@@ -385,6 +385,16 @@ const store: Store = loadStore();
 const githubStorage = configuredGitHubStorage();
 const updateClients = new Set<express.Response>();
 
+// Serve the last durably committed card while unrelated writes wait for GitHub.
+// Role maps are copied; individual snapshots are immutable and replaced on save.
+function captureCommittedCardRead(source:Store) {
+  const drafts=Object.fromEntries(Object.entries(source.cardDrafts).map(([id,roles])=>[id,{...roles}]));
+  const shared=Object.fromEntries(Object.entries(source.sharedCards).map(([id,roles])=>[id,{...roles}]));
+  const legacy=Object.fromEntries(Object.entries(source.keys).filter(([id,record])=>id.startsWith('isolated_car_routes_')&&!record.deleted).map(([id,record])=>[id,record.value]));
+  return {drafts,shared,legacy};
+}
+let committedCardRead=captureCommittedCardRead(store);
+
 function notifySharedUpdate(): void {
   const event = 'data: ' + JSON.stringify({ revision: store.revision, filesVersion: store.filesVersion }) + '\n\n';
   for (const client of updateClients) {
@@ -437,7 +447,9 @@ function durableChange<T>(change: () => T): Promise<T> {
     const previousCounter = revCounter;
     try {
       const result = change();
+      const nextCardRead=captureCommittedCardRead(store);
       await persist();
+      committedCardRead=nextCardRead;
       if (previous !== JSON.stringify(store)) notifySharedUpdate();
       return result;
     } catch (error) {
@@ -720,19 +732,17 @@ async function startServer(): Promise<void> {
       return since === revision ? {revision} : {...result,revision};
     },
     read: async (carId, period) => {
-      await mutationQueue.catch(() => {});
-      // Keep previously saved route cards available to the developer when
-      // enabling role-specific snapshots; do not publish them automatically.
+      const confirmed=committedCardRead;
       let legacyDraft = null;
-      const record = store.keys[`isolated_car_routes_${period}_${carId}`];
-      if (record && !record.deleted) {
+      const value = confirmed.legacy[`isolated_car_routes_${period}_${carId}`];
+      if (value) {
         try {
-          const card = JSON.parse(record.value);
+          const card = JSON.parse(value);
           if (card?.topFields && typeof card.topFields === 'object' &&
               !Array.isArray(card.topFields) && Array.isArray(card.rows)) legacyDraft = card;
         } catch {}
       }
-      return {drafts: store.cardDrafts, shared: store.sharedCards, legacyDraft};
+      return {drafts: confirmed.drafts, shared: confirmed.shared, legacyDraft};
     },
     change: update => durableChange(() => update({drafts: store.cardDrafts, shared: store.sharedCards})),
   });
@@ -1161,6 +1171,7 @@ async function initializeStorage(): Promise<void> {
   }
   activeBans = store.bans;
   await persist();
+  committedCardRead=captureCommittedCardRead(store);
 }
 initializeStorage().then(() => startServer()).catch((err: unknown) => {
   console.error('Не вдалося запустити сервер:', err);

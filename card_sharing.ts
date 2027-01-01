@@ -13,9 +13,15 @@ function sharedPreview(source?: Snapshot | null) {
   if (!source?.topFields || !Array.isArray(source.rows)) return null;
   const scalar = (v:unknown) => typeof v==='string'||typeof v==='number' ? v : '';
   const fields=['fuelStart','fuelReceived','fuelSpent','savedFuelLeft','adblueStart','adblueReceived','savedAdblueLeft','odo1','odo2','armoredBzDistance','gyurzaBzKm'];
-  const topFields: Record<string, string | number | boolean> = Object.fromEntries(fields.filter(k=>source.topFields[k]!=null).map(k=>[k,scalar(source.topFields[k])]));
+  const topFields: Record<string, unknown> = Object.fromEntries(fields.filter(k=>source.topFields[k]!=null).map(k=>[k,scalar(source.topFields[k])]));
   for(const field of ['armoredBzManual','gyurzaBzManual']){
     if(typeof source.topFields[field]==='boolean')topFields[field]=source.topFields[field] as boolean;
+  }
+  // Preserve only opening-override flags needed to calculate the same balances.
+  const manual=source.topFields.manualOpening as Record<string,unknown>|undefined;
+  if(manual&&typeof manual==='object'){
+    const flags=Object.fromEntries(['fuelStart','odo1'].filter(k=>manual[k]===true).map(k=>[k,true]));
+    if(Object.keys(flags).length)topFields.manualOpening=flags;
   }
   const rows=source.rows.map((row:any)=>{
     const reading=scalar(row?.driverOdometer);
@@ -111,13 +117,20 @@ export function installCardSharing(app: Express, storage: {
     try {
       if (action === 'read') {
         const {drafts, shared, legacyDraft} = await storage.read(carId, period);
-        res.json({
-          // Preview never participates in the recipient's edit version or write path.
+        // A preview is read-only; the recipient's write version stays isolated.
+        const own = current({drafts, shared});
+        const payload = {
           ...(role !== 'developer' && req.body.includeDeveloperView === true
             ? {developerView: sharedPreview(drafts[key]?.developer ?? legacyDraft)} : {}),
-          draft: current({drafts, shared}) ?? (role === 'developer' ? legacyDraft ?? null : null),
-          version: version(current({drafts, shared})),
-        });
+          draft: own ?? (role === 'developer' ? legacyDraft ?? null : null),
+          version: version(own),
+        };
+        if(role !== 'developer' && req.body.includeDeveloperView === true){
+          const viewVersion=version(payload);
+          if(req.body.knownViewVersion===viewVersion){res.json({notModified:true,viewVersion});return;}
+          res.json({...payload,viewVersion});return;
+        }
+        res.json(payload);
       } else if (action === 'save' || action === 'transfer') {
         if(action==='transfer' && (role!=='developer'||!storage.transfer))return void res.sendStatus(403);
         if (!snapshot || !snapshot.topFields || typeof snapshot.topFields !== 'object' ||

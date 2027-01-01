@@ -7,6 +7,13 @@
  let role=currentRole(),active,pending=Promise.resolve();
  const key=(id,p,owner=role)=>`__sync_local_vehicle_card_${owner}_${p}_${id}`;
  const clean=v=>v&&JSON.stringify({...v,topFields:{...v.topFields,updatedAt:undefined}});
+ // Cache only the last few confirmed, read-only previews per role; never publish them.
+ const viewCacheKey=owner=>'__sync_local_vehicle_preview_v2_'+owner;
+ function rememberedView(card){return local(viewCacheKey(card.owner))?.find?.(entry=>entry.key===card.key);}
+ function cacheView(card){
+  try{const entries=local(viewCacheKey(card.owner))||[];const next=[{key:card.key,version:card.viewVersion,original:card.original},...entries.filter(e=>e.key!==card.key)].slice(0,6);localStorage.setItem(viewCacheKey(card.owner),JSON.stringify(next));}catch{}
+ }
+ function restoreView(card){const saved=card.owner==='developer'?null:rememberedView(card);if(saved){card.original=saved.original;card.draft=saved.original;card.viewVersion=saved.version;}return card;}
  const local=name=>{try{return JSON.parse(localStorage.getItem(name)||'null');}catch{return null;}};
  const redraw=()=>{if(typeof loadCarDataForActivePeriod==='function')loadCarDataForActivePeriod();};
  // Keep the server-limited session outside report exports and shared storage.
@@ -188,7 +195,7 @@
   if(card.owner!=='user'&&!session&&action!=='read')throw Error('Очікує входу Розробника.');
   const base=window.APP_SERVER_URL||'https://pmm-server.onrender.com';
   const response=await fetch(base+'/api/vehicle-cards/'+encodeURIComponent(card.id)+'/'+encodeURIComponent(card.period),{
-   method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,session,viewRole:card.owner,includeDeveloperView:action==='read'&&(!session||card.owner!=='developer'),...fields}),signal:AbortSignal.timeout(action==='transfer'?90000:20000)});
+   method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,session,viewRole:card.owner,includeDeveloperView:action==='read'&&(!session||card.owner!=='developer'),...fields}),signal:AbortSignal.timeout(action==='read'?85000:90000)});
   if(response.status===401&&session&&action==='read'&&card.owner!=='developer'){if(session===sessions.get(card.owner))expire(card.owner);return request({...card,owner:'user'},'read');}
   if(response.status===401&&card.owner==='developer'){
    rejectSession(session);
@@ -212,7 +219,7 @@
  }
  function editing(){
   const el=document.activeElement;
-  return isCardField(el) && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName));
+  return isCardField(el) && !el.disabled && !el.readOnly && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName));
  }
  function resume(card){
   if(!card.refreshDue || card.fetching || card.saving || card.conflict || document.hidden || editing())return;
@@ -356,7 +363,11 @@
 
  function onSharedUpdate(){
   scheduleLibrary();
-  if(active&&currentRole()===active.owner&&active.owner!=='developer'&&!document.hidden){fetchCard(active);return;}
+  if(active&&currentRole()===active.owner&&active.owner!=='developer'&&!document.hidden){
+    const prev=window.getPrevPeriodKey?.(active.period);
+    const previous=prev&&cards.get(key(active.id,prev,active.owner));
+    fetchCard(active);if(previous)fetchCard(previous);return;
+   }
   if(currentRole()!=='developer'||active?.owner!=='developer')return;
   const prev=window.getPrevPeriodKey?.(active.period);
   for(const card of [active,prev && cards.get(key(active.id,prev,'developer'))]){
@@ -379,9 +390,10 @@
  }
  async function fetchCard(card){
   protectQueue(card);
-  if(card.transferring||card.fetching||card.saving||(card.conflict&&card.owner==='developer'&&activity(card.draft)))return;card.fetching=true;
+  if(card.transferring||card.fetching||card.saving||Date.now()<(card.readRetryAt||0)||(card.conflict&&card.owner==='developer'&&activity(card.draft)))return;card.fetching=true;
   const before=card.version,authorized=sessions.get('developer');
-  try{const data=await request(card,'read');
+  try{const data=await request(card,'read',card.owner!=='developer'&&card.viewVersion?{knownViewVersion:card.viewVersion}:{});
+   card.readFailures=0;card.readRetryAt=0;card.lastReadAt=Date.now();
 
    if(card.owner==='developer'&&!authorized){
     if(sessions.has('developer')){card.refreshDue=true;return;}
@@ -396,7 +408,11 @@
    if(card.owner!=='developer'){
     if(cards.get(card.key)!==card||currentRole()!==card.owner)return;
     card.ready=true;
-    card.original=data.developerView??data.draft??local(card.key);
+    if(!data.notModified){
+     card.original=data.developerView??data.draft??null;
+     card.viewVersion=data.viewVersion;cacheView(card);
+    }
+    if(active===card)updateView(card);
     if(card.personal||card.touched||(active===card&&editing()))return;
     const changed=clean(card.draft)!==clean(card.original);
     card.draft=card.original;
@@ -451,7 +467,12 @@
    if(card.unsaved){if(!card.ready){if((card.version&&card.version!==data.version)||(!card.version&&data.draft)){card.conflict=true;message(card,'На сервері вже є інша версія цієї ролі. Локальні зміни збережено.',true);return;}card.version=data.version;card.ready=true;}}
    else{const changed=clean(card.draft)!==clean(data.draft);card.draft=data.draft;card.version=data.version;card.ready=true;cache(card);if(changed&&currentRole()===card.owner&&(active===card||(active?.id===card.id&&window.getPrevPeriodKey?.(active.period)===card.period)))redraw();}
    enqueueSave(card);
-  }catch(error){message(card,error.message,true);}finally{card.fetching=false;resume(card);}
+  }catch(error){
+   card.readFailures=(card.readFailures||0)+1;
+   card.readRetryAt=Date.now()+Math.min(30000,5000*2**(card.readFailures-1));
+   if(error.name==='TimeoutError'||error.name==='AbortError'||error instanceof TypeError)message(card,'Сервер тимчасово не відповідає. Повторюю автоматично; збережені дані не видаляються.',true);
+   else message(card,error.message,true);
+  }finally{card.fetching=false;resume(card);}
  }
  function renderControls(){
   controls.replaceChildren();controls.hidden=role!=='developer';if(!active||role!=='developer')return;
@@ -516,10 +537,10 @@
   },
   refreshRole(){restore();const next=currentRole();if(role===next){if(panel)panel.hidden=next!=='developer';return;}role=next;resetLibrary();active=null;cards.clear();controls.replaceChildren();status.textContent='';status.hidden=true;redraw();},
   read(id,period){if(role!==currentRole())this.refreshRole();const name=key(id,period);
-   if(active?.key!==name){active=cards.get(name);if(active&&role!=='developer'){active.personal=false;active.touched=false;active.draft=active.original??local(name);}if(!active){const queued=local(name+'_pending');active={id,period,key:name,owner:role,draft:queued?.snapshot??local(name),version:queued?.version,unsaved:Boolean(queued),ready:false};cards.set(name,active);}status.hidden=true;status.textContent='';fetchCard(active);}
+   if(active?.key!==name){active=cards.get(name);if(active&&role!=='developer'){active.personal=false;active.touched=false;active.draft=active.original??local(name);}if(!active){const queued=local(name+'_pending');active=restoreView({id,period,key:name,owner:role,draft:queued?.snapshot??local(name),version:queued?.version,unsaved:Boolean(queued),ready:false});cards.set(name,active);}status.hidden=true;status.textContent='';fetchCard(active);}
    renderControls();updateView(active);return this.previous(id,period);
   },
-  previous(id,p){const name=key(id,p,currentRole());let card=cards.get(name);if(!card){const queued=local(name+'_pending');card={id,period:p,key:name,owner:currentRole(),draft:queued?.snapshot??local(name),version:queued?.version,unsaved:Boolean(queued),ready:false};cards.set(name,card);}if(!card.ready&&!card.fetching)fetchCard(card);return JSON.stringify(card.draft);},
+  previous(id,p){const name=key(id,p,currentRole());let card=cards.get(name);if(!card){const queued=local(name+'_pending');card=restoreView({id,period:p,key:name,owner:currentRole(),draft:queued?.snapshot??local(name),version:queued?.version,unsaved:Boolean(queued),ready:false});cards.set(name,card);}if(!card.ready&&!card.fetching)fetchCard(card);return JSON.stringify(card.draft);},
   canSave(id,p){return Boolean(active?.key===key(id,p,currentRole()));},
   saveCurrent(id,p){saveCarRoutesForPeriod(p,id,true);},
   save(id,p,snapshot){if(!this.canSave(id,p))return;const card=active;if(card.preview&&!card.edited&&!card.capture)return;if(card.capture){card.capture(snapshot);return;}if(clean(card.draft)===clean(snapshot))return;
@@ -543,5 +564,11 @@
  window.addEventListener?.('storage',e=>{if(e.key==='isDeveloperLoggedIn'&&e.newValue==='false')expire('developer');});
  if(localStorage.getItem('isDeveloperLoggedIn')==='false')expire('developer');
  else restore();
- setInterval(()=>{if(!document.hidden&&active&&currentRole()===active.owner)fetchCard(active);},5000);
+ setInterval(()=>{
+  if(document.hidden||!active||currentRole()!==active.owner)return;
+  fetchCard(active);
+  const prev=window.getPrevPeriodKey?.(active.period);
+  const previous=prev&&cards.get(key(active.id,prev,active.owner));
+  if(previous&&previous!==active&&(!previous.ready||Date.now()-(previous.lastReadAt||0)>=30000))fetchCard(previous);
+ },5000);
 })();
