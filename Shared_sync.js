@@ -330,6 +330,9 @@
                     continue;
                 }
                 if (updated.has(saved.id) || (!original && !explicit && String(car.id) !== String(saved.id))) return null;
+                // A concurrently created row with the same identity and ID may
+                // already have newer edits; do not silently discard the local version.
+                if (!original && !explicit && JSON.stringify(car) !== JSON.stringify(saved)) return null;
                 updated.add(saved.id);
                 var next = Object.assign({}, saved);
                 Object.keys(car).forEach(function (field) {
@@ -377,11 +380,47 @@
     // Reconcile only provably independent changes, including old blocked queues.
     // No version is chosen for differing edits of the same field. This also runs
     // on normal polling, so a harmless overlay mismatch needs no repeated clicks.
+    // Publish independent new registry rows even when another row is in conflict.
+    // Never upload a whole stale registry or infer an addition without a common base.
+    async function publishIndependentRegistryAdditions(p, remote) {
+        const key = 'user_cars_database_v2';
+        if (p.role !== 'developer' || getRole() !== 'developer' || !p.baseValue) return null;
+        const additions = registryAdditions(p.value, remote.value, p.baseValue);
+        if (!additions || typeof window.archiveLocalSiteChange !== 'function') return null;
+        const original = p.value, base = p.baseValue;
+        await window.archiveLocalSiteChange('safe-registry-additions', key, original, remote.value);
+        if (pending[key] !== p || p.value !== original || p.baseValue !== base ||
+            localGet(key) !== original || getRole() !== 'developer') return null;
+        const changes = {};
+        changes[key] = {value: additions.value, baseRev: Number(remote.rev) || 0, role: 'developer'};
+        // Called only while the normal pull or push owns the synchronization lock.
+        const response = await fetchWithTimeout(SERVER_URL + '/api/shared-state', {
+            method: 'POST', headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({deviceId: deviceId, role: 'developer', changes: changes, deletedKeys: []})
+        }, PUSH_TIMEOUT_MS);
+        if (!response.ok) return null;
+        const data = await response.json();
+        if (!data.ok || !Object.prototype.hasOwnProperty.call(data.applied || {}, key)) return null;
+        const value = typeof data.canonical?.[key] === 'string' ? data.canonical[key] : additions.value;
+        const confirmed = {value: value, rev: Number(data.applied[key]) || 0, deleted: false};
+        window.pmmSharedStateSnapshot = Object.assign(window.pmmSharedStateSnapshot || {}, {[key]: confirmed});
+        // The full local candidate and its original base stay intact until the
+        // remaining differences can be reconciled or reviewed. IDs never change.
+        return confirmed;
+    }
+
     async function reconcileSafeModificationsRecord(remote, key = 'cars_modifications_data') {
         var p = pending[key];
         if (!p || !p.blocked || p.deleted || !remote || remote.deleted || typeof remote.value !== 'string') return false;
         var original = p.value, base = p.baseValue;
         if (localGet(key) !== original) return false;
+        if (key === 'user_cars_database_v2' && (pullInFlight || pushInFlight)) {
+            try {
+                var confirmed = await publishIndependentRegistryAdditions(p, remote);
+                if (confirmed) remote = confirmed;
+            } catch (_) { /* Retain queue and retry on a later server read. */ }
+            if (pending[key] !== p || p.value !== original || p.baseValue !== base || localGet(key) !== original) return false;
+        }
         var merged = key === 'user_cars_database_v2'
             ? (p.role === 'developer' ? retainServerRegistry(original, remote.value, base, false) : null)
             : mergeCarModifications(original, remote.value, base, p.role === 'developer');
@@ -884,27 +923,21 @@
                     return;
                 }
 
-                // A smaller server snapshot must not silently erase a previously
-                // saved local fleet on startup. Keep server edits and add the
-                // missing local vehicles, preserving their original IDs.
-                if (key === 'user_cars_database_v2' && !pending[key] && !rec.deleted && window.__pmmHadSavedCars) {
-                    try {
-                        var localCars = JSON.parse(localGet(key) || '[]');
-                        var remoteCars = JSON.parse(rec.value);
-                        var remoteIds = new Set(remoteCars.map(function (car) { return String(car.id); }));
-                        var missingCars = localCars.filter(function (car) {
-                            return !remoteIds.has(String(car.id)) && !remoteCars.some(function (saved) {return registryVehicleMatch(car, saved);});
-                        });
-                        if (localCars.length > remoteCars.length && missingCars.length > 1) {
-                            var kept = JSON.stringify(remoteCars.concat(missingCars));
-                            localSet(key, kept);
-                            pending[key] = { value: kept, deleted: false, preBoot: false, baseValue: rec.value };
-                            meta.carBases[key] = rec.value;
-                            setKeyRev(key, incoming);
-                            changedCount += 1;
-                            return;
-                        }
-                    } catch (e) { /* Normal validation / conflict handling below. */ }
+                // Recover even ONE locally added vehicle from a known common
+                // registry base. Never resurrect a server-deleted base row.
+                if (key === 'user_cars_database_v2' && !pending[key] && !rec.deleted &&
+                    window.__pmmHadSavedCars && getRole() === 'developer') {
+                    var originalRegistry = localGet(key);
+                    var originalBase = meta.carBases[key];
+                    var additions = registryAdditions(originalRegistry, rec.value, originalBase);
+                    if (additions) {
+                        // Keep the original local candidate until the normal
+                        // reconciliation runs; unrelated changes are not lost.
+                        pending[key] = {value: originalRegistry, deleted: false, preBoot: false,
+                            baseValue: originalBase, role: 'developer', blocked: true};
+                        setStatus('conflict');
+                        return;
+                    }
                 }
 
                 if (pending[key] && !pending[key].deleted && isCarKey(key) && !rec.deleted && typeof rec.value === 'string') {
@@ -990,9 +1023,23 @@
                 var incomingKeys = data.keys || data.storage || {};
                 window.pmmSharedStateSnapshot=Object.assign(window.pmmSharedStateSnapshot||{},incomingKeys);
                 var propertiesReconciled = await reconcileSafeModificationsRecord(incomingKeys.cars_modifications_data);
-                var registryReconciled = await reconcileSafeModificationsRecord(incomingKeys.user_cars_database_v2, 'user_cars_database_v2');
+                var registryReconciled = await reconcileSafeModificationsRecord(
+                    incomingKeys.user_cars_database_v2 || window.pmmSharedStateSnapshot.user_cars_database_v2,
+                    'user_cars_database_v2');
                 var routesReconciled = await reconcileSafeRouteRecords(incomingKeys);
+                if (incomingKeys.user_cars_database_v2 &&
+                    Number(window.pmmSharedStateSnapshot.user_cars_database_v2?.rev) > Number(incomingKeys.user_cars_database_v2.rev)) {
+                    incomingKeys.user_cars_database_v2 = window.pmmSharedStateSnapshot.user_cars_database_v2;
+                }
                 var changed = applyRemoteKeys(incomingKeys, awaitingFirstPull);
+                // A conflict can be discovered by applyRemoteKeys itself, not
+                // only on the following poll. Reconcile it before advancing.
+                if (!registryReconciled && incomingKeys.user_cars_database_v2 &&
+                    pending.user_cars_database_v2?.blocked) {
+                    registryReconciled = await reconcileSafeModificationsRecord(
+                        window.pmmSharedStateSnapshot.user_cars_database_v2,
+                        'user_cars_database_v2');
+                }
                 if (incomingKeys.dev_maintenance_editor_v1) {
                     window.dispatchEvent(new Event('pmm-maintenance-sync'));
                 }
