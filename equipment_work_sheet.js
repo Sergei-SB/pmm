@@ -448,8 +448,17 @@ function aggregateSheetApplyReceipts(row,receipts,opening,month) {
             document.getElementById('aggregate-work-sheet-page')?.remove();
             document.body.classList.remove('aggregate-sheet-active');style.remove();current=null;return;
         }
-        const params=new URLSearchParams(location.hash.split('?')[1]),id=params.get('id'),month=params.get('month');
+        const params=new URLSearchParams(location.hash.split('?')[1]),id=params.get('id');
+        let month=params.get('month');
         if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(month||''))return;
+        const legacyPeriod=equipmentFullMonth('01.'+month.slice(5)+'.'+month.slice(0,4));
+        const actual=equipmentHoursMonth(legacyPeriod)?.month;
+        // Existing reports are yearless; never open the same data under a different year.
+        if(actual && actual!==month){
+            month=actual;
+            params.set('month',month);
+            history.replaceState(null,'',location.pathname+location.search+'#aggregate-work-sheet?'+params);
+        }
         const period=equipmentFullMonth('01.'+month.slice(5)+'.'+month.slice(0,4));
         const localItem=getEquipmentReportItems(period).find(row=>row.uniqueId===id);
         const sharedItem=aggregateSharedWaybills(window.pmmSharedStateSnapshot).find(row=>row.uniqueId===id&&row.waybillMonth===month);
@@ -458,7 +467,7 @@ function aggregateSheetApplyReceipts(row,receipts,opening,month) {
         if(!item){alert('Агрегат не знайдено у вибраному звіті.');return;}
         let syncPending={};try{syncPending=JSON.parse(localStorage.getItem('__sync_pending_v1')||'{}');}catch(_){}
         const report=aggregateSharedRecord('equipment_report_data_'+period,readEquipmentReportData(period),window.pmmSharedStateSnapshot,syncPending),row=report[id]||{};
-        const previousPeriod=equipmentFullMonth(period,-1);
+        const previousPeriod=equipmentFullMonth('01.'+month.slice(5)+'.'+month.slice(0,4),-1);
         const previous=aggregateSharedRecord('equipment_report_data_'+previousPeriod,readEquipmentReportData(previousPeriod),window.pmmSharedStateSnapshot,syncPending)[id];
         const previousDate=new Date(Date.UTC(Number(month.slice(0,4)),Number(month.slice(5))-2,1));
         const previousMonth=previousDate.toISOString().slice(0,7);
@@ -516,18 +525,21 @@ function aggregateSheetApplyReceipts(row,receipts,opening,month) {
         for(const saved of getSavedEquipmentPeriodsList()){
             const info=equipmentHoursMonth(saved);if(info)months.add(info.month);
         }
+        // Show one actual year for each legacy month. Include the current month.
+        const currentMonth=todayMonth();
         for(let offset=-12;offset<=12;offset++){
             const date=new Date(Date.UTC(Number(month.slice(0,4)),Number(month.slice(5))-1+offset,1));
-            months.add(date.toISOString().slice(0,7));
+            const candidate=date.toISOString().slice(0,7);
+            if(candidate<=currentMonth && equipmentHoursMonth(equipmentFullMonth('01.'+candidate.slice(5)+'.'+candidate.slice(0,4)))?.month===candidate)months.add(candidate);
         }
         for(const candidate of [...months].sort()){
             const option=document.createElement('option');option.value=candidate;
             const last=new Date(Date.UTC(Number(candidate.slice(0,4)),Number(candidate.slice(5)),0)).getUTCDate();
-            const mm=candidate.slice(5);option.textContent=`01.${mm}-${last}.${mm}`;
+            const mm=candidate.slice(5);option.textContent=`01.${mm}-${last}.${mm} ${candidate.slice(0,4)}`;
             option.title=candidate.slice(0,4);option.selected=candidate===month;periodSelect.append(option);
         }
         const changeMonth=target=>{
-            if(!target||target===month)return;
+            if(!target||target===month||target>todayMonth())return;
             location.hash='aggregate-work-sheet?'+new URLSearchParams({id,month:target});
         };
         periodSelect.onchange=()=>changeMonth(periodSelect.value);
@@ -582,7 +594,7 @@ function aggregateSheetApplyReceipts(row,receipts,opening,month) {
                 let draft;
                 try { draft=JSON.parse(localStorage.getItem(key)); } catch(_){}
                 draft=aggregateSharedRecord(key,draft,window.pmmSharedStateSnapshot,syncPending);
-                initial=aggregateSheetRestoreCalculator(draft,row._workSheet?.calculator,seed,!!window.pmmSharedStateSnapshot?.[key]||localStorage.getItem(key+':source')===base,opening);
+                initial=aggregateSheetRestoreCalculator(draft,(!row._workSheet?.month||row._workSheet.month===month)?row._workSheet?.calculator:null,seed,!!window.pmmSharedStateSnapshot?.[key]||localStorage.getItem(key+':source')===base,opening);
                 if(preparedOpeningState?.id===id&&preparedOpeningState.month===month){initial=preparedOpeningState.state;preparedOpeningState=null;}
                 const protectedSchedule=!canEdit||Object.keys(row._rowLocks||{}).length>0;
                 const repaired=aggregateRepairMonthlySchedule(initial,month,opening,protectedSchedule);

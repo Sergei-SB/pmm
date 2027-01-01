@@ -15,12 +15,39 @@ function equipmentReportPeriod() {
     return document.getElementById('eq-report-custom-period')?.value.trim() || activeEquipmentReportPeriod || '01.10-10.10';
 }
 
-function equipmentHoursMonth(period) {
-    const match = /^(\d{1,2})\.(\d{1,2})(?:\.(\d{4}))?/.exec(period);
+function equipmentHoursMonth(period, now = new Date()) {
+    const match = /^(\d{1,2})\.(\d{1,2})(?:\.(\d{4}))?/.exec(String(period || '').trim());
     if (!match || Number(match[2]) < 1 || Number(match[2]) > 12) return null;
-    const year = match[3] || new Intl.DateTimeFormat('en', {year: 'numeric', timeZone: 'Europe/Kyiv'}).format(new Date());
-    const month = year + '-' + match[2].padStart(2, '0');
-    return {month, start: month + '-' + match[1].padStart(2, '0')};
+    const mm = match[2].padStart(2, '0');
+    const today = new Intl.DateTimeFormat('sv-SE', {year:'numeric', month:'2-digit', timeZone:'Europe/Kyiv'}).format(now);
+    const currentYear = Number(today.slice(0,4));
+    // Legacy reports use DD.MM-DD.MM keys. A month after the current calendar
+    // month refers to the preceding year, not a future sheet with the same label.
+    let year = match[3] || String(currentYear - (mm > today.slice(5,7) ? 1 : 0));
+    if (!match[3] && typeof localStorage !== 'undefined') {
+        const end = new Date(Date.UTC(Number(year), Number(mm), 0)).getUTCDate();
+        const keys = [...new Set([String(period).trim(), '01.'+mm+'-'+end+'.'+mm])];
+        const candidates = new Set();
+        const add = (value) => {
+            const y = String(value ?? '');
+            if (/^\d{4}$/.test(y) && y+'-'+mm <= today) candidates.add(y);
+        };
+        for (const key of keys) {
+            try {
+                const raw = localStorage.getItem('equipment_report_data_'+key);
+                const report = JSON.parse(raw || '{}');
+                for (const row of Object.values(report || {})) {
+                    const sheetMonth = String(row?._workSheet?.month || '');
+                    if (sheetMonth.slice(5,7) === mm) add(sheetMonth.slice(0,4));
+                    for (const n of [1,2,3]) if (row?.['p'+n+'Date']) add(row['p'+n+'DateYear']);
+                }
+            } catch (_) {}
+        }
+        // Explicit saved dates take precedence; bogus future years never do.
+        if (candidates.size) year = [...candidates].sort().at(-1);
+    }
+    const month = year+'-'+mm;
+    return {month, start: month+'-'+match[1].padStart(2,'0')};
 }
 
 function equipmentHoursKey(month, id) {
@@ -556,7 +583,7 @@ function updateEquipmentReportHeaders() {
     const mm = String(monthNum).padStart(2, '0');
 
     // Кількість днів у місяці (31, 30, 28/29)
-    const curYear = (typeof currentYear !== 'undefined' && currentYear) ? currentYear : (new Date().getFullYear());
+    const curYear = Number(hoursMonth?.slice(0,4)) || new Date().getFullYear();
     const daysInMonth = new Date(curYear, monthNum, 0).getDate() || 31;
 
     const p1Label = `1-10.${mm}`;
