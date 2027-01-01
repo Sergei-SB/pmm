@@ -1526,9 +1526,11 @@
         const row=matches[0], overlay=mods[row.id]||{};
         if(norm(row.model)!==model||(overlay.model!==undefined&&norm(overlay.model)!==model)||(overlay.vin!==undefined&&norm(overlay.vin)!==vin))
             throw new Error('VIN або модель в характеристиках не збігаються. Зміни не записані.');
+        const expectedId=Number(old.replace(/^NEW\s*/i,''));
+        if(!Number.isSafeInteger(expectedId)||Number(row.id)!==expectedId) throw new Error('Інший ID серверного запису: '+row.id+'. Зміни не записані.');
         const valid=x=>normPlate(x)===normPlate(old)||normPlate(x)===normPlate(plate);
-        if(!valid(row.plate)||(overlay.plate!==undefined&&!valid(overlay.plate)))
-            throw new Error('Поточний номер відрізняється від очікуваного. Зміни не записані.');
+        if(!valid(row.plate)||(overlay.plate!==undefined&&normPlate(overlay.plate)&&!valid(overlay.plate)))
+            throw new Error('Поточний номер відрізняється від очікуваного: реєстр «'+String(row.plate??'')+'», характеристики «'+String(overlay.plate??'')+'». Зміни не записані.');
         if(rows.some(r=>r!==row&&(normPlate(r.plate)===normPlate(plate)||normPlate(mods[r.id]?.plate)===normPlate(plate)||norm(mods[r.id]?.vin)===vin)))
             throw new Error('Новий номер або VIN вже належить іншому запису. Зміни не записані.');
         const changes={};
