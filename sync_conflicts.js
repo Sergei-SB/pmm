@@ -113,6 +113,38 @@
                     var section = node('section', undefined, content);
                     section.style.cssText = 'border:1px solid #cbd5e1;border-radius:7px;margin:15px 0;padding:15px;';
                     node('h3', label(item), section).style.marginTop = '0';
+                    if (report.canUpload && typeof window.pmmRegistryNumberCorrections==='function' &&
+                        typeof window.pmmResolveRegistryNumber==='function') {
+                        const corrections=window.pmmRegistryNumberCorrections(item);
+                        if (corrections.length) {
+                            const group=node('div',undefined,section);
+                            group.style.cssText='border:1px solid #15803d;border-radius:5px;padding:10px;margin-bottom:12px;';
+                            node('strong','Уточнення номера за VIN (без заміни картки та звітів)',group);
+                            corrections.forEach(function(correction){
+                                const row=node('div',undefined,group);
+                                row.style.cssText='display:flex;align-items:center;gap:8px;margin-top:8px;flex-wrap:wrap;';
+                                node('span',correction.model+' · '+correction.from+' → '+correction.to,row);
+                                const button=node('button','Зберегти тільки номер: '+correction.to,row);
+                                button.type='button';
+                                button.style.cssText='background:#238843;color:white;border:0;border-radius:4px;padding:7px 10px;cursor:pointer;';
+                                button.onclick=async function(){
+                                    button.disabled=true;
+                                    message.textContent='Зберігаю тільки вибраний номер…';
+                                    try {
+                                        const result=await window.pmmResolveRegistryNumber(item,correction);
+                                        await load();
+                                        message.style.color='#166534';
+                                        message.textContent='Сервер підтвердив номер: '+result.correctedNumber+'. Решту змін не зачеплено.';
+                                        message.scrollIntoView({block:'nearest'});
+                                    } catch(error) {
+                                        message.style.color='#b91c1c';
+                                        message.textContent=error.message;button.disabled=false;
+                                        message.scrollIntoView({block:'nearest'});
+                                    }
+                                };
+                            });
+                        }
+                    }
                     describeDifferences(item, section);
                     var columns = node('div', undefined, section);
                     columns.style.cssText = 'display:flex;gap:14px;flex-wrap:wrap;';

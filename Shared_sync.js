@@ -1475,6 +1475,82 @@
         var item = report.conflicts.find(function (entry) { return entry.id === 'cars_modifications_data' && entry.canMerge; });
         if (item) await window.resolvePmmSyncConflict(item, 'merge');
     };
+
+    // Explicitly resolve only a registration number on a uniquely matched
+    // placeholder entry. Neither registry ID nor any other field is changed.
+    function registryNumberCorrections(item) {
+        if (!item || item.kind !== 'key' || item.id !== 'user_cars_database_v2' ||
+            item.local.deleted || item.remote.deleted) return [];
+        try {
+            const local = JSON.parse(item.local.value), remote = JSON.parse(item.remote.value);
+            if (![local, remote].every(rows => Array.isArray(rows) && rows.every(r => r && r.id != null) &&
+                new Set(rows.map(r=>String(r.id))).size === rows.length)) return [];
+            const vin = row => String(row.vin || '').trim().toUpperCase();
+            const model = row => String(row.model || '').trim().toUpperCase().replace(/\s+/g,'');
+            const plate = row => String(row.plate || '').trim().toUpperCase().replace(/\s+/g,'')
+                .replace(/[АВЕКМНОРСТХІ]/g,ch=>({'А':'A','В':'B','Е':'E','К':'K','М':'M','Н':'H','О':'O','Р':'P','С':'C','Т':'T','Х':'X','І':'I'})[ch]);
+            const placeholder = row => /^NEW\s*\d+$/i.test(String(row.plate || '').trim());
+            const results = [];
+            for (const car of local) {
+                const v = vin(car);
+                if (!/^[A-Z0-9]{17}$/.test(v) || placeholder(car) || !plate(car) || !model(car)) continue;
+                if (local.filter(r=>vin(r)===v).length !== 1) continue;
+                const matches = remote.filter(r=>vin(r)===v);
+                if (matches.length !== 1) continue;
+                const saved = matches[0];
+                if (!placeholder(saved) || model(car)!==model(saved) ||
+                    remote.some(r=>r!==saved && plate(r)===plate(car)) ||
+                    local.some(r=>r!==car && plate(r)===plate(car))) continue;
+                results.push({localId:car.id, serverId:saved.id, from:saved.plate, to:car.plate, model:car.model});
+            }
+            return results;
+        } catch (_) { return []; }
+    }
+    window.pmmRegistryNumberCorrections = registryNumberCorrections;
+    window.pmmResolveRegistryNumber = async function (item, correction) {
+        const key = 'user_cars_database_v2';
+        if (getRole() !== 'developer') throw new Error('Потрібен доступ Розробника.');
+        if (manualBackupInProgress || pushInFlight || pullInFlight || awaitingFirstPull) throw new Error('Триває синхронізація. Повторіть після завершення.');
+        const p = pending[key];
+        const matches = registryNumberCorrections(item);
+        const selected = matches.find(r=>String(r.localId)===String(correction.localId) &&
+            String(r.serverId)===String(correction.serverId) && r.from===correction.from && r.to===correction.to);
+        if (!selected || !p || !p.blocked || p.deleted || p.value!==item.local.value ||
+            localGet(key)!==p.value) throw new Error('Дані змінилися. Оновіть перевірку.');
+        if (typeof window.archiveLocalSiteChange!=='function') throw new Error('Історія змін недоступна.');
+        pushInFlight = true;
+        try {
+            const check = await fetchWithTimeout(SERVER_URL+'/api/shared-state',{cache:'no-store'},PULL_TIMEOUT_MS);
+            if (!check.ok) throw new Error('Сервер недоступний.');
+            const fresh = (await check.json()).keys?.[key];
+            if (!fresh || fresh.deleted || fresh.rev!==item.remote.rev || fresh.value!==item.remote.value)
+                throw new Error('Серверні дані оновилися. Оновіть перевірку та повторіть.');
+            const rows = JSON.parse(fresh.value);
+            const value = JSON.stringify(rows.map(row=>String(row.id)===String(selected.serverId)
+                ? Object.assign({},row,{plate:selected.to}) : row));
+            await window.archiveLocalSiteChange('registry-number-correction',key,p.value,fresh.value);
+            if (pending[key]!==p || p.value!==item.local.value || localGet(key)!==p.value || getRole()!=='developer')
+                throw new Error('Локальні дані змінилися. Оновіть перевірку.');
+            const changes = {};
+            changes[key] = {value,baseRev:Number(fresh.rev)||0,role:'developer'};
+            const response=await fetchWithTimeout(SERVER_URL+'/api/shared-state',{
+                method:'POST',headers:{'Content-Type':'application/json'},
+                body:JSON.stringify({deviceId,role:'developer',changes,deletedKeys:[]})
+            },PUSH_TIMEOUT_MS);
+            if (!response.ok) throw new Error('Сервер не підтвердив запис.');
+            const data=await response.json();
+            if (!data.ok || !Object.prototype.hasOwnProperty.call(data.applied||{},key)) throw new Error('Сервер відхилив зміну. Оновіть перевірку.');
+            const confirmed=typeof data.canonical?.[key]==='string'?data.canonical[key]:value;
+            if (!JSON.parse(confirmed).some(r=>String(r.id)===String(selected.serverId)&&r.plate===selected.to))
+                throw new Error('Сервер не підтвердив новий номер.');
+            window.pmmSharedStateSnapshot=Object.assign(window.pmmSharedStateSnapshot||{},
+                {[key]:{value:confirmed,rev:Number(data.applied[key])||0,deleted:false}});
+            // Preserve the blocked local record, including its own ID and all
+            // associated history. Do not choose either registry wholesale.
+            return {correctedNumber:selected.to};
+        } finally {pushInFlight=false;pullSharedEvent();}
+    };
+
     window.resolvePmmSyncConflict = async function (item, choice) {
         if (choice !== 'local' && choice !== 'server' && choice !== 'merge') throw new Error('Невідомий вибір');
         if (choice !== 'server' && !isAdminRole()) throw new Error('Для запису на сайт увійдіть як адмін або розробник');
