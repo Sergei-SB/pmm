@@ -1547,7 +1547,7 @@ function updateRouteTotals(renderRestoredDays = false) {
                 `;
             } else if (item.type === 'adblue') {
                 return `
-                    <div class="calc-row">
+                    <div class="calc-row" data-summary-type="adblue">
                         <span class="c-label">${item.label}</span>
                         <span class="c-km">${fmtKm(item.km, isMilesCar)}</span>
                         <span class="c-rate">* ${String(adBlueRate).replace('.', ',')}</span>
@@ -1619,8 +1619,11 @@ function updateRouteTotals(renderRestoredDays = false) {
         const fuelType = /^АБ|^бензин/i.test(String(car?.fuelType ?? '').trim()) ? 'АБ' : 'ДП';
         formulasContainer.insertAdjacentHTML('afterbegin',
             summaryRow('Всього пройдено', `${number(totalKm)} ${isMilesCar ? 'mil / ' + fmt(totalKm * vehicleMileKm(car), 1).replace('.', ',') + ' км' : 'км'}`));
+        const totalRow = summaryRow('Всього', `${fuelTotal ? fuelTotal + ' = ' : ''}${number(calcResult.totalFuel)} л ≈`, `${totalFuelRounded} л`);
+        const adBlueSummaryRow = formulasContainer.querySelector('[data-summary-type="adblue"]');
+        if (adBlueSummaryRow) adBlueSummaryRow.insertAdjacentHTML('beforebegin', totalRow);
+        else formulasContainer.insertAdjacentHTML('beforeend', totalRow);
         formulasContainer.insertAdjacentHTML('beforeend',
-            summaryRow('Всього', `${fuelTotal ? fuelTotal + ' = ' : ''}${number(calcResult.totalFuel)} л ≈`, `${totalFuelRounded} л`) +
             summaryRow(`Залишок ${fuelType}`, `${number(fuelStart)} + ${refillText} − ${fuelSpent} =`, `${fuelLeft} л`));
     }
 
