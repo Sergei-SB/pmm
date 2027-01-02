@@ -1274,6 +1274,43 @@ function addRouteRow(routeName = 'Виконання БЗ Харків', dateVal
     }
 }
 
+// Manual adjustment of the ordinary city/highway allocation for the designated vehicle.
+function hasManualCivilCity(car) {
+    const plate = String(car?.plate || '').toUpperCase().replace(/[ВКТІ]/g, ch => ({'В':'B','К':'K','Т':'T','І':'I'})[ch]).replace(/[^A-Z0-9]/g,'');
+    return /^BMW\s+530$/i.test(String(car?.model || '').trim()) && plate === 'BK504GTI581G';
+}
+function civilCityPool(result) {
+    const city=result.calculatedResults.find(item=>item.type==='city');
+    const highway=result.calculatedResults.find(item=>item.type==='highway');
+    if(!city || !highway || !Number.isFinite(city.km) || !Number.isFinite(highway.km) || city.km<0 || highway.km<0) return null;
+    return Number((city.km+highway.km).toFixed(1));
+}
+function applyCivilCityOverride(result, value, rate) {
+    const pool=civilCityPool(result);
+    if(pool===null || value===null || value==='' || !Number.isFinite(Number(value)) || !Number.isFinite(rate)) return result;
+    const city=Number(Math.max(0,Math.min(pool,Number(value))).toFixed(1));
+    const highway=Number((pool-city).toFixed(1));
+    let delta=0;
+    const calculatedResults=result.calculatedResults.map(item=>{
+        const km=item.type==='city'?city:item.type==='highway'?highway:null;
+        if(km===null)return item;
+        const coeff=formulaDefinitions[item.id].coeff;
+        const resVal=km*rate/100*coeff;
+        delta+=resVal-item.resVal;
+        return {...item,km,resVal};
+    });
+    return {...result,calculatedResults,totalFuel:result.totalFuel+delta};
+}
+function updateManualCivilCity(input) {
+    const car=(typeof carsData!=='undefined'?carsData:[]).find(row=>Number(row.id)===Number(currentCarId));
+    if(!hasManualCivilCity(car) || !isRegistryDeveloper() || (typeof isAwaitingRouteProtection==='function'&&isAwaitingRouteProtection()))return;
+    if(!input.isConnected || !input.validity.valid){input.reportValidity();return;}
+    const value=input.value.trim();
+    window._manualCivilCityKm=value===''?null:Number(value);
+    updateRouteTotals();
+    if(typeof saveCarRoutesForPeriod==='function'&&typeof getStrictActivePeriod==='function')saveCarRoutesForPeriod(getStrictActivePeriod());
+}
+
 function calculateHmmwvFuel(miles, rate, isMiles = true, bzDistance = null, car = null) {
     const multiplier = isMiles ? vehicleMileKm(car) : 1;
     const requestedBz=bzDistance==null||String(bzDistance).trim()===''?Math.round(miles*0.21):Number(String(bzDistance).replace(',','.'));
@@ -1482,7 +1519,11 @@ function updateRouteTotals(renderRestoredDays = false) {
         if (hasAdBlue) dailyFormulas.push(7);
         dailyResult = window.calculateDailyRoutes(rows, baseRate, dailyFormulas, isMilesCar, adBlueRate);
     }
-    const calcResult = hmmwvResult || dailyResult || calculateRouteFuel(rows, baseRate, carFormulas, isMilesCar, adBlueRate);
+    let calcResult = hmmwvResult || dailyResult || calculateRouteFuel(rows, baseRate, carFormulas, isMilesCar, adBlueRate);
+    const civilCityEnabled = !hmmwvResult && !dailyResult && !isMilesCar && hasManualCivilCity(car);
+    const civilPool = civilCityEnabled ? civilCityPool(calcResult) : null;
+    if (civilCityEnabled) calcResult = applyCivilCityOverride(calcResult, window._manualCivilCityKm ?? null, baseRate);
+    const canEditCity = civilPool !== null && civilPool > 0 && isRegistryDeveloper();
 
     totalFuelRounded = Math.round(calcResult.totalFuel);
 
@@ -1526,7 +1567,7 @@ function updateRouteTotals(renderRestoredDays = false) {
     const slashSeparator = document.querySelector('.slash-separator');
     if (slashSeparator) slashSeparator.style.display = 'none';
     if (formulasContainer && !hmmwvResult) {
-        formulasContainer.innerHTML = calcResult.calculatedResults.filter(item => item.km !== 0).map(item => {
+        formulasContainer.innerHTML = calcResult.calculatedResults.filter(item => item.km !== 0 || (canEditCity && item.type === 'city')).map(item => {
             if (item.type === 'work') {
                 return `
                     <div class="calc-row">
@@ -1560,7 +1601,7 @@ function updateRouteTotals(renderRestoredDays = false) {
                 return `
                     <div class="calc-row">
                         <span class="c-label">${item.label}</span>
-                        <span class="c-km">${isMilesCar ? '(' : ''}${fmtKm(item.km, isMilesCar)}</span>
+                        <span class="c-km">${canEditCity && item.type === 'city' ? `<input type="number" min="0" max="${civilPool}" step="0.1" value="${fmt(item.km, 1)}" aria-label="Пробіг містом, км" title="Вкажіть пробіг містом; порожнє поле повертає автоматичний розрахунок" style="width: 6ch; text-align: center; font: inherit;" onchange="updateManualCivilCity(this)">` : (isMilesCar ? '(' : '') + fmtKm(item.km, isMilesCar)}</span>
                         <span class="c-rate">${isMilesCar ? '× ' + String(vehicleMileKm(car)).replace('.', ',') + ') ' : ''}* <span class="current-base-rate">${fmt(baseRate, 1).replace('.', ',')}</span> / 100</span>
                         <span class="c-mod">${item.textOp}</span>
                         <span class="c-eq">=</span>

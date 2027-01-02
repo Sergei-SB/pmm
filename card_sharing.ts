@@ -12,7 +12,7 @@ export type SharedCards = Record<string, Partial<Record<Recipient, {snapshot: Sn
 function sharedPreview(source?: Snapshot | null) {
   if (!source?.topFields || !Array.isArray(source.rows)) return null;
   const scalar = (v:unknown) => typeof v==='string'||typeof v==='number' ? v : '';
-  const fields=['fuelStart','fuelReceived','fuelSpent','savedFuelLeft','adblueStart','adblueReceived','savedAdblueLeft','odo1','odo2','armoredBzDistance','gyurzaBzKm'];
+  const fields=['fuelStart','fuelReceived','fuelSpent','savedFuelLeft','adblueStart','adblueReceived','savedAdblueLeft','odo1','odo2','armoredBzDistance','gyurzaBzKm','manualCivilCityKm'];
   const topFields: Record<string, unknown> = Object.fromEntries(fields.filter(k=>source.topFields[k]!=null).map(k=>[k,scalar(source.topFields[k])]));
   for(const field of ['armoredBzManual','gyurzaBzManual']){
     if(typeof source.topFields[field]==='boolean')topFields[field]=source.topFields[field] as boolean;

@@ -589,6 +589,7 @@ function loadCarDataForActivePeriod() {
     window._armoredBzDistance = window._armoredBzManual ? (periodData?.topFields?.armoredBzDistance ?? null) : null;
     window._gyurzaBzManual = periodData?.topFields?.gyurzaBzManual === true;
     window._gyurzaBzKm = window._gyurzaBzManual ? (periodData?.topFields?.gyurzaBzKm ?? null) : null;
+    window._manualCivilCityKm = periodData?.topFields?.manualCivilCityKm ?? null;
     for (const [field, id] of [['fuelStart','fuel-start'],['adblueStart','adblue-start'],['odo1','odo-1']]) {
         const element = document.getElementById(id);
         if (!element) continue;
@@ -750,6 +751,7 @@ function saveCarRoutesForPeriod(periodToSave, carIdToSave, isManualSave = false)
         armoredBzManual: window._armoredBzManual === true,
         gyurzaBzKm: window._gyurzaBzManual ? (window._gyurzaBzKm ?? null) : null,
         gyurzaBzManual: window._gyurzaBzManual === true,
+        ...(typeof hasManualCivilCity === 'function' && hasManualCivilCity(carsData.find(car => Number(car.id) === Number(targetCarId))) ? {manualCivilCityKm: window._manualCivilCityKm ?? null} : {}),
         fuelStart: document.getElementById('fuel-start')?.value || '',
         fuelReceived: document.getElementById('fuel-received')?.value || '',
         fuelSpent: savedFuelSpentVal,
